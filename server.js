@@ -604,7 +604,7 @@ app.put('/api/tunnel-mapkeys', admin, wrap(async (req, res) => {
   if (b.clear) { await pool.query("DELETE FROM app_settings WHERE k IN ('vworld_key', 'vworld_domain', 'vworld_axis')"); vwCache = null; await audit(req, 'tunnel_mapkey', '지적도(브이월드) 인증키 지움', null); return res.json({ vworld: !!(await vwGet()).key }); }
   const key = String(b.vworldKey || '').trim(), domain = String(b.domain || '').trim().replace(/\/+$/, '');
   if (!/^[A-Za-z0-9-]{16,64}$/.test(key)) throw new HttpError(400, '브이월드 인증키 형식이 아닙니다. (예: 0A1B2C3D-…)');
-  if (!/^https?:\/\/[^\s/]+$/.test(domain)) throw new HttpError(400, '서비스 URL은 https://exec.bigpi.io 처럼 넣으세요 (인증키를 받을 때 적은 주소).');
+  if (!/^https?:\/\/[^\s/]+$/.test(domain)) throw new HttpError(400, '서비스 URL은 https://tunnel.example.com 처럼 넣으세요 (인증키를 받을 때 적은 주소).');
   const c = { key, domain }, T = [197800, 551600, 198200, 552000];   // 서울시청 주변 400m (EPSG:5186)
   let best = null, msg = '';
   for (const axis of ['en', 'ne']) { try { const r = await vwFetch(c, 5186, T, 256, 256, axis); if (r.ok) { if (!best || r.buf.length > best.n) best = { axis, n: r.buf.length }; } else msg = r.txt; } catch (e) { msg = e.message; } }

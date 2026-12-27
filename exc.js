@@ -80,7 +80,7 @@ function routes(app, { auth, admin, canMgr, needSite, wrap, audit, HttpError, st
     const b = req.body || {};
     if (b.clear) { await pool.query("DELETE FROM app_settings WHERE k IN ('exc_url', 'exc_key')"); await audit(req, 'exc_settings', '굴착관리 연동 끔', null); return res.json({ url: '', keySet: false }); }
     const cur = await conf(), url = cleanUrl(b.url), key = String(b.key || '').trim() || cur.key;
-    if (!RE_URL.test(url)) throw new HttpError(400, '굴착관리도 주소는 https://exec.bigpi.io 또는 http://192.168.0.6:8095 처럼 넣으세요 (뒤에 경로 없이).');
+    if (!RE_URL.test(url)) throw new HttpError(400, '굴착관리도 주소는 https://exec.example.com 또는 http://192.168.0.10:8095 처럼 넣으세요 (뒤에 경로 없이).');
     if (!/^[A-Za-z0-9_-]{24,100}$/.test(key)) throw new HttpError(400, '연동 키 형식이 아닙니다 — 굴착관리도 관리자 화면 🔗 터널관리 연동 키에서 만든 키를 붙여 넣으세요.');
     let n;
     try { n = (await fetchRemote({ url, key })).sites.length; } catch (e) { throw new HttpError(400, e.message); }

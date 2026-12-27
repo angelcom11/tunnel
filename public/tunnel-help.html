@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>📖 터널관리 사용법 v1.0.4</title>
+<title>📖 터널관리 사용법 v1.0.0-beta</title>
 <link rel="icon" type="image/svg+xml" href="/tunnel/icon/favicon.svg">
 <script>(()=>{let t;try{t=localStorage.getItem('tunnel.v1.theme')}catch(e){}if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t})()</script>
 <style>
@@ -45,7 +45,7 @@ table.vt{width:100%;border-collapse:collapse;font-size:13px}table.vt th,table.vt
 </head>
 <body>
 <header>
-  <h1>📖 터널관리 사용법 <small>v1.0.4</small></h1>
+  <h1>📖 터널관리 사용법 <small>v1.0.0-beta</small></h1>
   <a class="hb pri" href="/tunnel">🚇 <span class="t">터널관리 열기</span></a>
   <button class="hb" id="thBtn" title="화면 모드">🌙</button>
 </header>
@@ -94,7 +94,7 @@ table.vt{width:100%;border-collapse:collapse;font-size:13px}table.vt th,table.vt
   <p class="lead">화면은 크게 다섯 부분입니다. 그림의 빨간 번호와 아래 설명의 번호가 같습니다.</p>
   <figure><img src="/static/tunnel/help/overview.webp" alt="터널관리 전체 화면" loading="lazy" width="1440" height="1000"><figcaption>컴퓨터 화면 (가로 1440px)</figcaption></figure>
   <ol class="mk">
-    <li data-n="1"><b>제목</b> — 🚇 아이콘, 프로그램 이름, 버전입니다. <b>버전(v1.0.4)을 누르면 이 사용법</b>을 열 수 있습니다.</li>
+    <li data-n="1"><b>제목</b> — 🚇 아이콘, 프로그램 이름, 버전입니다. <b>버전(v1.0.0-beta)을 누르면 이 사용법</b>을 열 수 있습니다.</li>
     <li data-n="2"><b>내 정보·버튼</b> — 로그인한 이름, 🔐 로그인/🚪 로그아웃, 🌙 화면 모드, ⚙️ 관리(전체·공사 관리자 — 현장·사용자 관리 화면).</li>
     <li data-n="3"><b>왼쪽 작업 칸</b> — 현장·프로젝트 고르기, 📁 도면 파일, 📏 측량데이터를 다룹니다.</li>
     <li data-n="4"><b>보기 버튼 줄</b> — 3D·평면·종단·가까이 보기, 인쇄, 줌, 지도, 단면층, 구간 지정.</li>
@@ -361,7 +361,7 @@ table.vt{width:100%;border-collapse:collapse;font-size:13px}table.vt th,table.vt
   <h3>처음 한 번 — 전체 관리자</h3>
   <ol>
     <li>굴착관리도 관리자 화면 → <b>🔗 터널관리 연동 키</b> → <b>🔑 새 키 만들기</b>. 키는 그때 한 번만 보이니 📋 복사합니다.</li>
-    <li>터널관리 <b>⚙️ 관리</b> → <b>🔗 굴착관리 연동</b>에 굴착관리도 주소(예: <code>https://exec.bigpi.io</code>)와 키를 넣고 <b>💾 저장·연결 시험</b>. "굴착관리도 현장 N곳이 보입니다"가 나오면 됩니다.</li>
+    <li>터널관리 <b>⚙️ 관리</b> → <b>🔗 굴착관리 연동</b>에 굴착관리도 주소(예: <code>https://exec.example.com</code>)와 키를 넣고 <b>💾 저장·연결 시험</b>. "굴착관리도 현장 N곳이 보입니다"가 나오면 됩니다.</li>
   </ol>
   <h3>현장마다 — 현장 관리자 이상</h3>
   <ol>
@@ -393,7 +393,7 @@ table.vt{width:100%;border-collapse:collapse;font-size:13px}table.vt th,table.vt
 <section id="history">
   <h2>📝 바뀐 점</h2>
   <table class="vt"><thead><tr><th>버전</th><th>바뀐 점</th></tr></thead><tbody>
-    <tr><td><b>분리 (시험 중)</b><br><small>2026-12-28</small></td><td>🚇 터널관리를 굴착관리도에서 떼어 <b>따로 도는 프로그램</b>으로 — DB·설정·계정 따로(처음에 공사명·현장·사용자·지적도 키·아이콘을 한 번 복사) · 머리글 아래 <b>🔗 굴착관리 연동</b> 탭(굴착관리도 읽기 전용 키로 방향·누계 굴진만 30분마다 가져옴) · ⚙️ 관리 화면에 🔗 굴착관리 연동 주소·키</td></tr>
+    <tr><td><b>터널관리 1.0.0-beta</b><br><small>2026-12-28</small></td><td>🚇 터널관리를 굴착관리도에서 떼어 <b>따로 도는 프로그램</b>으로 — DB·설정·계정 따로(처음에 공사명·현장·사용자·지적도 키·아이콘을 한 번 복사) · 머리글 아래 <b>🔗 굴착관리 연동</b> 탭(굴착관리도 읽기 전용 키로 방향·누계 굴진만 30분마다 가져옴) · ⚙️ 관리 화면에 🔗 굴착관리 연동 주소·키</td></tr>
     <tr><td><b>터널관리 1.0.4</b><br><small>2026-12-27</small></td><td>🔗 굴착관리도 누계 굴진 → 터널 굴착 완료 구간 자동 연동 · 🚧 공구 경계 표시 · 🪨 암반등급 색 · ⛰️ 정밀 지형(수치표고 .asc·.xyz 올리기) · 🚇 상·하선(단선병렬) 터널 그리기 · 📏 지도·지적도 높이 = 지표면(GL) · 🩺 관리자 서비스 상태판(도면 서비스 다시 켜기) · 💾 매일 자동 백업(30일, 다른 서버에도 복사) · ⚡ 화면 압축 전송 · 🔒 보안 머리글·DB 연결 부품 취약점 고침 · 표준단면 기본값(11.34·7.97·0.85) 없앰 — 도면 표준단면도에서 폭·높이·레일면 · 🪨 암반분류표 카드가 안 나오던 것 고침</td></tr>
     <tr><td><b>터널관리 1.0.3</b><br><small>2026-12-27</small></td><td>🛰️ 국토정보플랫폼(국토지리정보원) 고배율 항공사진(2011~2025 연도 선택) · 🧾 연속지적도(필지 경계·지번, 브이월드 인증키 — 전체 관리자가 🔑로 넣음) · ⛰️ 3D 보기 지형 높이(산·골짜기 높낮이와 음영, 평면은 평평) · 📖 사용법 페이지(/tunnel/help, 실제 화면 30장) — 버전 배지를 누르면 열림</td></tr>
     <tr><td><b>터널관리 1.0.2</b><br><small>2026-12-26</small></td><td>🗂️ 프로젝트를 현장별로 여러 개(프로젝트 표에서 골라 열기) · 올리기와 ⚙️ 변환 및 추출을 나눔(시작 전 확인 메시지) · 운영·테스트 도면 서비스가 섞이던 문제 고침 · 📈 종단 보기 밑 종단 자료 표(휴대폰에서도, 표와 보기가 같이 움직임) · 종단 보기 부속·측점 깃발, 🧭 위치·줌 네비, 돌리지 않음 · 🛰️ 지도(구글·브이월드·네이버·카카오, 지적도 도면이 없으면 자동으로 켬) · 🗺️ 평면 보기 굵은 선형 · 🏷️ 평면·3D 라벨을 선 좌우로 지시선과 함께(축소하면 줄고 확대하면 나옴) · 🖨️ 보기 화면 그대로 인쇄(종단은 종단 자료 표까지) · 🗺️ 평면 보기 회전 잠금 · 📥 도면·측량 폴더 ⬇️ 다운받기(여러 개는 ZIP) · 📊 도면·측량 용량 그래프 · 🎨 아이콘 5종(🚇 제목 아이콘 기본, 관리자가 바꿈) · 머리글 한 줄(로그인/로그아웃·화면모드) · 왼쪽 버튼 정리 · 🗂 부속 이름 켜기·끄기 · 표 글자·폭 정리(휴대폰)</td></tr>
@@ -423,7 +423,7 @@ table.vt{width:100%;border-collapse:collapse;font-size:13px}table.vt th,table.vt
     <dd>브라우저에 예전 화면이 남아 있을 수 있습니다. <kbd>Ctrl</kbd>+<kbd>F5</kbd>(휴대폰은 새로고침)를 눌러 주세요.</dd>
   </dl>
 </section>
-<footer>터널관리 v1.0.4 · 만든이 : 박순환 · <a href="/tunnel">🚇 터널관리 열기</a></footer>
+<footer>터널관리 v1.0.0-beta · 만든이 : 박순환 · <a href="/tunnel">🚇 터널관리 열기</a></footer>
 </main>
 </div>
 <div id="lb"><img alt=""></div>
