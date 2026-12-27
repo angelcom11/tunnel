@@ -152,13 +152,17 @@ def extract_plan(doc, T, log, want=None):
                 K[(m[1], round(s, 4))] = (m[1], s)
     K = sorted(K.values(), key=lambda k: k[1])
     bp = next((k[1] for k in K if k[0] == 'BP'), None)
+    return _plan_from_cl(cl, K, bp if bp is not None else 0.0, L, copies, log)
+
+
+def _plan_from_cl(cl, K, sta0, L, copies, log, iptab=None, notes0=None):
+    """중심선 점(cl, CAD x·y) + 곡선 제원 글자(K) + 측점0 → IP 표(곡선 제원이 없으면 20m 좌표표). iptab = 도면 IP 제원표 {번호: {N, E, R}}"""
     # 측점 = BP + 누적 길이 (꼭짓점)
     ch = [0.0]
     for a, b in zip(cl, cl[1:]):
         ch.append(ch[-1] + math.dist(a, b))
-    sta0 = bp if bp is not None else 0.0
     sta = [sta0 + c for c in ch]
-    rows, notes = [], []
+    rows, notes = [], list(notes0 or [])
     pts = [k for k in K if k[0] in ('SP', 'PC', 'CP', 'PS')]
     # 완화곡선 없는 곡선(BC/EC)도 받음 → (BC, BC, EC, EC)
     for k in K:
@@ -202,6 +206,12 @@ def extract_plan(doc, T, log, want=None):
         else:
             R = round(R)
             X = fit_x(R, Ls)
+        if iptab:   # 도면 IP 제원표가 있으면 IP 좌표·R은 표 값 (5m 안 같은 IP)
+            tb = min(((math.hypot(v['E'] - ip[0], v['N'] - ip[1]), n, v) for n, v in iptab.items() if 'E' in v), default=None)
+            if tb and tb[0] < 5:
+                ip = (tb[2]['E'], tb[2]['N'])
+                if tb[2].get('R'): R = round(tb[2]['R'], 3); X = fit_x(R, Ls)
+                notes.append(f"IP{tb[1]}: 도면 제원표 좌표·R {R:g} 사용 (중심선으로 구한 IP와 {tb[0]:.3f}m)")
         ips.append(dict(E=ip[0], N=ip[1], R=R, X=X, sp=sp, ps=ps, I=math.degrees(I)))
     out = {'layer': L, 'copies': copies, 'length': ch[-1], 'sta0': sta0, 'sta1': sta[-1], 'keys': len(K), 'notes': notes}
     if ips:
@@ -759,6 +769,21 @@ def extract_land(doc, T, log):
 
 
 # ------------------------------------------------------------------ 표준지보패턴도: 패턴마다 단면 (제목 'PI-2' + 축척)
+def _flrl(msp, T, cx, cy, xr=9000, dims=None):
+    """다른 설계사 단면: 'F.L'·'R.L' 글자 → 바로 아래 치수선 끝(글자는 선보다 0~0.4m 위에 씀). 여러 글자면 가장 많이 나온 값.
+    돌려줌: {'F': 중심-FL(mm), 'R': 중심-RL(mm)} (없는 것은 빠짐)"""
+    if dims is None:
+        dims = sorted({round(v[1], 1) for e in msp.query('DIMENSION') for v in (e.dxf.get('defpoint2', (0, 0)), e.dxf.get('defpoint3', (0, 0)))})
+    def snap(y):
+        c = [v for v in dims if y - 400 <= v <= y + 5]
+        return max(c) if c else None
+    out = {}
+    for lab in ('F', 'R'):
+        v = [round(cy - snap(y)) for lay, x, y, tt, r in T if re.fullmatch(lab + r'\.?\s*L', tt.strip()) and abs(x - cx) < xr and 300 < cy - y < 6000 and snap(y) is not None]
+        if v: out[lab] = collections.Counter(v).most_common(1)[0][0]
+    return out
+
+
 def extract_patsec(doc, T, log):
     msp = doc.modelspace()
     tit = [(x, y, t.strip()) for lay, x, y, t, r in T if PAT_RE.fullmatch(t.strip()) and any(re.match(r'S\s*=\s*1\s*:', t2) and 0 < y - y2 < 900 and abs(x2 - x) < 2500 for _, x2, y2, t2, _ in T)]
@@ -767,14 +792,28 @@ def extract_patsec(doc, T, log):
     arcs = [(e.dxf.center.x, e.dxf.center.y, e.dxf.radius) for e in msp.query('ARC CIRCLE') if e.dxf.layer == 'CS-CONC-MAJR' and 3000 < e.dxf.radius < 9000]
     fls = [(x, y) for lay, x, y, t, r in T if re.match(r'FL\b', t.strip())]
     out = {}
+    # 다른 설계사: 장 머리 큰 글자 '직선'·'곡선2'·'일반곡선2' = 적용단면 이름 (구역이 없으면 도심 — 직선 단면은 도심 구간에만 씀)
+    GN = _generic(); gsheet = None
+    if GN:
+        big = [e.dxf.text.strip() for e in msp.query('TEXT') if e.dxf.height >= 700 and not PAT_RE.fullmatch(e.dxf.text.strip())]
+        ks = [GN.sheet_key(t) for t in big if GN.sheet_key(t)]
+        if ks: gsheet = ks[0] if ks[0].split(' ')[0] in ('도심', '일반', '정거장') else '도심 ' + ks[0]
     for tx, ty, pn in tit:
         c = [a for a in arcs if -500 < a[0] - tx < 3000 and 3000 < ty - a[1] < 15000]
         if not c: continue
         cx, cy, r1 = min(c, key=lambda a: (abs(a[0] - tx - 500), a[2]))
         fl = [cy - y for x, y in fls if abs(x - cx) < 1500 and 1500 < cy - y < 6000]
+        alias = None
+        if not fl:   # 다른 설계사: 'F.L' 글자 + 치수선
+            fr = _flrl(msp, T, cx, cy, 8000)
+            if 'F' in fr: fl = [fr['F']]
+            hd = [(y, t.strip()) for lay, x, y, t, r in T if PAT_RE.fullmatch(t.strip()) and 0 < y - ty < 8000 and abs(x - tx) < 3000 and t.strip() != pn]
+            if hd: alias, pn = pn, min(hd)[1]   # 단 이름 'PDA-1' 위 머리 글자 'PD-1' 이 지보패턴 이름
         sl = min(fl) if fl else 2300.0
-        ex = _ray_shape(msp, cx, cy, False, {'CS-EXCV'}, flat_above=-sl + 300)   # 설계굴착선 = 중심에서 가까운 굴착선(여유굴착선은 바깥)
+        # 설계굴착선 = 중심에서 가까운 굴착선(여유굴착선은 바깥). 3심원 아치(alias)는 중심이 S.L 위라 분할선이 중심 위에도 있음
         inn = _ray_shape(msp, cx, cy, False, {'CS-CONC-MAJR'})
+        mr = [math.hypot(*p) if p else None for p in inn] if alias else None
+        ex = _ray_shape(msp, cx, cy, False, {'CS-EXCV'}, flat_above=-sl + 300, flat_top=2500 if alias else -100, min_r=mr)
         ex, inn = fill_rays(ex), fill_rays(inn)
         if ex is None or inn is None: continue
         # 내공 옆벽의 받침대·홈(S.L 아래 몇 °)은 앞뒤 벽 위치로 고름 — 3D·단면 카드에 톱니가 생기지 않게
@@ -791,7 +830,12 @@ def extract_patsec(doc, T, log):
             return out
         inn = wall(inn)
         sh = lambda P: [[round(p[0] / 1000, 4), round((p[1] + sl) / 1000, 4)] for p in P]
-        out[pn] = dict(ex=sh(ex), **{'in': sh(inn)}, sl=round(sl / 1000, 3), r1=r1)
+        if alias:   # 다른 설계사 도면은 모양 검사: 내공 바닥이 FL 근처, 굴착선이 갑자기 튀지 않음 (링컷·임시 인버트 그림은 뺌)
+            jump = sum(1 for k in range(360) if abs(math.hypot(*ex[k]) - math.hypot(*ex[k - 1])) > 1000)
+            if min(p[1] for p in inn) + sl > 600 or jump > 4:
+                log(f'표준지보패턴도 {pn}: 단면 모양을 확실히 읽지 못해 뺐습니다 (임시 인버트·분할굴착 선이 섞인 그림) — 다른 패턴 단면으로 대신합니다')
+                continue
+        out[pn] = dict(ex=sh(ex), **{'in': sh(inn)}, sl=round(sl / 1000, 3), r1=r1, **({'alias': alias} if alias else {}), **({'slGuess': True} if not fl else {}), **({'sheet': gsheet} if alias and gsheet else {}))
     if out:
         log('표준지보패턴도: ' + ', '.join(f"{k}" for k in out))
     return out or None
@@ -1078,6 +1122,28 @@ def analyze(doc, log=print, name=''):
         want = (res['profile']['s0'], res['profile']['s1']) if 'profile' in res and res['profile'].get('Rv') == 0 else None
         p = extract_plan(doc, T, log, want)
         if p: res['plan'] = {k: v for k, v in p.items() if k not in ('cl', 'cl_sta')}; res['_cl'] = (p['cl'], p['cl_sta'])
+    GN = _generic()
+    if GN and 'plan' not in res:   # 다른 설계사 선형개요도 (중심선 레이어 이름·측점 눈금·IP 제원표)
+        try:
+            gp = GN.g_plan(doc, T, log)
+            if gp:
+                ks = sorted(k[1] for k in gp['keys'] if k[0] in ('SP', 'PS', 'BC', 'EC'))
+                cov = [(ks[k], ks[k + 1]) for k in range(0, len(ks) - 1, 2)]
+                extra = GN.geo_curves(gp['cl'], gp['sta0'], cov) if gp['keys'] else []
+                for c in extra:   # 곡선 제원 글자가 없는 곡선 → 모양으로 찾은 SP·PC·CP·PS
+                    gp['keys'] = sorted(gp['keys'] + [('SP', c[0]), ('PC', c[1]), ('CP', c[2]), ('PS', c[3])], key=lambda k: k[1])
+                    gp['notes'].append(f"곡선 제원 글자가 없는 곡선 {fmt_sta(c[0], 1)}~{fmt_sta(c[3], 1)} — 중심선 모양으로 찾음 (완화곡선 {c[1] - c[0]:.1f}m)")
+                p = _plan_from_cl(gp['cl'], gp['keys'], gp['sta0'], gp['layer'], 1, log, gp['iptab'], gp['notes'])
+                if p.get('mode') == 'ip':   # 검산: IP 표로 다시 그린 선 ↔ 도면 중심선
+                    rows = [[x.strip() for x in l.split(',')] for l in p['plan'].split('\n')[1:]]
+                    dv = GN.check_ip([[r[0]] + [float(v) for v in r[1:5]] for r in rows], gp['cl'])
+                    if dv is not None:
+                        p['notes'].append(f"검산: IP 표로 다시 그린 선과 도면 중심선 차 최대 {dv:.3f}m" + (' — 크면 IP·R 을 확인하세요' if dv > 0.5 else ''))
+                        p['ipDev'] = round(dv, 3)
+                res['plan'] = {k: v for k, v in p.items() if k not in ('cl', 'cl_sta')}; res['plan']['rule'] = 'generic'; res['_cl'] = (p['cl'], p['cl_sta'])
+                kinds.append('plan')
+        except Exception as e:
+            log('평면(일반 규칙) 실패: ' + str(e)[:200])
     ln = extract_lines(doc, log, (res['plan']['layer'], res['_cl'][0]) if 'plan' in res else None)
     if ln: res['lines'] = ln
     if 'land' in kinds:
@@ -1106,18 +1172,117 @@ def analyze(doc, log=print, name=''):
         if sp: res['spec'] = sp
         if not sc and not sp and not ps:
             log('표준단면도·지보패턴표로 보이지만 단면·표를 읽지 못했습니다')
+    if GN and ('profile' not in res or 'pattern' not in res):   # 다른 설계사 지질·지보패턴 계획도: 종단 그림 + 밑 띠 표
+        try:
+            ax = GN.g_axes(doc, T, log)
+            if ax and 'profile' not in res:
+                gp = GN.g_profile(doc, T, log, ax)
+                if gp and len(gp['el']) >= 3:
+                    res['profile'] = _prof_from_graphic(gp, ax, log); kinds.append('profile')
+            if ax and 'pattern' not in res:
+                b = GN.g_band(doc, T, log, ax)
+                if b and b['pat']:
+                    res['pattern'] = _pattern_from_band(b, log); kinds.append('pattern')
+                    if b['rock']:
+                        res['rock'] = _rock_from_band(b); kinds.append('rock')
+        except Exception as e:
+            import traceback
+            log('종단·띠 표(일반 규칙) 실패: ' + str(e)[:200] + ' ' + traceback.format_exc().splitlines()[-2][:200])
     try:   # 파정 (도면 글자 '파정 STA. A = STA. B')
         import docs
         eq = docs.find_eqs([t[3] for t in T])
+        if GN:
+            eq = sorted(set(map(tuple, eq or [])) | set(GN.eq_pairs(T)))
         if eq: res['eqs'] = eq; kinds.append('eqs'); log('파정: ' + ', '.join(f'{fmt_sta(a)} = {fmt_sta(b)}' for a, b in eq))
     except ImportError:
         pass
     if 'lines' in res and 'lines' not in kinds: kinds.append('lines')
+    if 'rock' in res and 'rock' not in kinds: kinds.append('rock')
     res['kinds'] = [k for k in kinds if k in res] + (['section'] if 'section' in res else []) + (['spec'] if 'spec' in res else []) + (['patsec'] if 'patsec' in res else [])
     res['kinds'] = [k for k in res['kinds'] if k != 'std']
     res.pop('_cl', None)
     res.pop('_tips', None); res.pop('_marks', None)
     return res
+
+
+def _generic():
+    try:
+        import generic
+        return generic
+    except ImportError:
+        return None
+
+
+def _dp(P, tol):
+    """Douglas-Peucker (측점, 표고) — 종단 그림 선의 꼭짓점을 경사 바뀌는 점만 남김"""
+    if len(P) < 3: return list(P)
+    (x0, y0), (x1, y1) = P[0], P[-1]
+    dmax, k = 0, 0
+    for i in range(1, len(P) - 1):
+        x, y = P[i]
+        d = abs((y1 - y0) * x - (x1 - x0) * y + x1 * y0 - y1 * x0) / max(1e-12, math.hypot(x1 - x0, y1 - y0))
+        if d > dmax: dmax, k = d, i
+    if dmax <= tol: return [P[0], P[-1]]
+    return _dp(P[:k + 1], tol)[:-1] + _dp(P[k:], tol)
+
+
+def _prof_from_graphic(gp, ax, log):
+    """종단 그림(일반 규칙) → 종단 표 (VIP = 계획선 꼭짓점을 1cm 안으로 줄인 점, 종단곡선 L 0)"""
+    el, gl = gp['el'], gp['gl']
+    VS = _dp(sorted(gp['V']), 0.01)
+    S = sorted(el)
+    def at(s):
+        for (a, ea), (b, eb) in zip(VS, VS[1:]):
+            if a - 1e-6 <= s <= b + 1e-6: return ea + (eb - ea) * (s - a) / max(1e-9, b - a)
+        return None
+    dev = [abs(at(s) - el[s]) for s in S if at(s) is not None]
+    note = [f"종단면도 표가 없어 지질종단 그림의 선을 읽었습니다 (세로 축 글자로 표고 환산{' · ' + ax['datum'] if ax.get('datum') else ''})"]
+    if gp.get('rl'): note.append(f"계획선(계획고) 아래 {gp['rl']}m에 터널 바닥선이 있습니다 — 계획고 = 시공기면으로 봄")
+    lines = [f'# 종단 VIP — STA, EL(계획고), 종단곡선 L, GL · 지질종단 그림 계획선에서 {len(VS)}점 (그림 선과 최대 차 {max(dev or [0]):.3f}m)']
+    lines += [f'{fmt_sta(s)}, {v:.3f}, 0,' for s, v in VS]
+    lines += [f'{fmt_sta(s)}, , , {gl[s]:.2f}' for s in sorted(gl)]
+    log(f"종단(그림): VIP {len(VS)}점 {fmt_sta(VS[0][0], 1)}~{fmt_sta(VS[-1][0], 1)} · 지반고 {len(gl)}점")
+    return dict(prof='\n'.join(lines), s0=VS[0][0], s1=VS[-1][0], vip=len(VS), Rv=0, maxdev=max(dev or [0]), n=len(S), el={str(k): v for k, v in el.items()}, gl={str(k): v for k, v in gl.items()},
+                V=VS, notes=note, rows=1, rule='graphic', H=gp.get('H'))
+
+
+def _pattern_from_band(b, log):
+    S = sorted((a, c, p) for a, c, p, ok, L in b['pat'])
+    M = []
+    for a, c, p in S:
+        if M and M[-1][2] == p and abs(M[-1][1] - a) < 0.05: M[-1] = (M[-1][0], c, p)
+        else: M.append((a, c, p))
+    g2 = [(M[k][1], M[k + 1][0]) for k in range(len(M) - 1) if M[k + 1][0] - M[k][1] > 0.05]
+    st = []
+    S0 = sorted(b['stype'])
+    for k, (a, c, t) in enumerate(S0):   # 구역 없이 '곡선'·'직선'만 쓴 칸은 앞(없으면 뒤) 칸의 구역
+        if t in ('곡선', '직선'):
+            z = next((q[2].split(' ')[0] for q in S0[k - 1::-1] if q[2].split(' ')[0] in ('도심', '일반')), None) if k else None
+            z = z or next((q[2].split(' ')[0] for q in S0[k + 1:] if q[2].split(' ')[0] in ('도심', '일반')), '도심')
+            S0[k] = [a, c, f'{z} {t}']
+    for a, c, t in S0:
+        if st and st[-1][2] == t and abs(st[-1][1] - a) < 0.05: st[-1][1] = c
+        else: st.append([a, c, t])
+    bad = [p for p in b['pat'] if not p[3]]
+    log(f"지보패턴(띠 표): {len(M)}구간 (빈틈 {len(g2)}) · 적용단면 {len(st)}구간" + (f" · 연장 글자와 안 맞는 칸 {len(bad)}개" if bad else ''))
+    return dict(pat='\n'.join(['# 지보패턴 구간 — 시작 STA, 끝 STA, 패턴'] + [f'{fmt_sta(a, 1)}, {fmt_sta(c, 1)}, {p}' for a, c, p in M]),
+                stype='\n'.join(['# 적용단면 구간 — 시작 STA, 끝 STA, 단면'] + [f'{a:.2f}, {c:.2f}, {t}' for a, c, t in st]) if st else '',
+                n=len(M), gaps=len(g2), nst=len(st), s0=M[0][0] if M else None, s1=M[-1][1] if M else None,
+                kinds=collections.Counter(p for _, _, p in M).most_common(), rule='band', lenBad=len(bad))
+
+
+def _rock_from_band(b):
+    """지보패턴 칸마다 겹치는 암반등급(통과구간) 중 가장 긴 것 → 앱 암반 색 표 행"""
+    out = []
+    for a, c, p, ok, L in sorted(b['pat']):
+        ov = collections.Counter()
+        for ra, rc, g in b['rock']:
+            o = min(c, rc) - max(a, ra)
+            if o > 0: ov[g] += o
+        if not ov: continue
+        g = ov.most_common(1)[0][0]
+        out.append(dict(sta=fmt_sta(a, 2), pattern=p, rock='', grade=g.split('-')[0], sub=g, col=0))
+    return out
 
 
 def _sta_of(t):
@@ -1166,10 +1331,12 @@ def merge_std(files):
             src[key + '/s'] = f['name']
             sl = v['gen']['sl'] if 'gen' in v else sl; rl = v['gen']['rl'] if 'gen' in v else rl
         for pn, v in (f['res'].get('patsec') or {}).items():   # 표준지보패턴도: 패턴마다 단면
-            key = one_key(f['name'])
+            key = v.get('sheet') or one_key(f['name'])
             sh = sheets.setdefault(key, {}); bp = sh.setdefault('byPat', {})
             if pn in bp: rep.append(('표준지보패턴도 중복', f['name'], f"{key} {pn}: {src.get(key + '/b')} 의 같은 단면을 이 도면 값으로 바꿈", 'ok'))
             bp[pn] = v; src[key + '/b'] = f['name']
+            am = re.fullmatch(r'P[A-Z]{1,2}-(\d+(?:-\d+)?)', v.get('alias') or '')
+            if am and 'PD-' + am[1] != pn: bp.setdefault('PD-' + am[1], v)   # 머리 글자 PS-2-1 · 단면 PDA-2-1 → 띠의 PD-2-1
         for key, v in (f['res'].get('spec') or {}).items():
             sh = sheets.setdefault(key, {})
             if sh.get('spec'): rep.append(('지보패턴표 중복', f['name'], f"{key}: {src[key + '/p']} 의 같은 표를 이 도면 값으로 바꿈", 'ok'))
@@ -1254,7 +1421,7 @@ def merge(files):
         G.setdefault(branch_of(f['name']), []).append(f)
     if list(G) == [None]:
         out, rep = _merge_one(files)
-        rock = [r for f in files for r in (f['res'].get('rock') or [])]
+        rock = list({(r.get('sta'), r.get('pattern'), r.get('rock'), r.get('grade'), r.get('col')): r for f in files for r in (f['res'].get('rock') or [])}.values())   # 같은 표를 여러 장으로 올린 경우 한 번만
         if rock: out['rock'] = rock
         return out, rep
     main_f = G.pop(None, [])
@@ -1605,7 +1772,7 @@ def _title_of(titles, x, y):
     return max(c, key=lambda t: (t['x'], -(t['y'] - y)), default=None)
 
 
-def _ray_shape(msp, cx, cy, far, layers, skip_small=False, flat_above=None):
+def _ray_shape(msp, cx, cy, far, layers, skip_small=False, flat_above=None, flat_top=-100, min_r=None):
     """중심(cx,cy)에서 1°마다 광선 → 레이어 선과 만나는 가장 먼(far)/가까운 점 (FL 기준 m 는 호출한 쪽에서)"""
     from ezdxf import path as EP
     S = []
@@ -1624,19 +1791,20 @@ def _ray_shape(msp, cx, cy, far, layers, skip_small=False, flat_above=None):
             continue
         if flat_above is not None:   # 상하반 분할선 등 S.L 아래 FL 위의 수평선은 굴착선이 아님
             a2 = list(zip(a, a[1:]))
-            S += [(p, q) for p, q in a2 if not (flat_above < p[1] < -100 and flat_above < q[1] < -100 and abs(q[1] - p[1]) < 0.05 * abs(q[0] - p[0]))]
+            S += [(p, q) for p, q in a2 if not (flat_above < p[1] < flat_top and flat_above < q[1] < flat_top and abs(q[1] - p[1]) < 0.05 * abs(q[0] - p[0]))]
             continue
         S += list(zip(a, a[1:]))
     out = []
     for k in range(360):
         t = math.radians(k); d = (math.cos(t), math.sin(t)); best = None
+        r0 = max(1, min_r[k]) if min_r and min_r[k] else 1   # 굴착선은 내공 바깥 (링컷 핵 등 안쪽 선은 건너뜀)
         for (ax, ay), (bx, by) in S:
             dx, dy = bx - ax, by - ay
             den = d[0] * dy - d[1] * dx
             if abs(den) < 1e-12: continue
             r = (ax * dy - ay * dx) / den
             v = (ax * d[1] - ay * d[0]) / den
-            if r > 1 and -1e-9 <= v <= 1 + 1e-9 and (best is None or (r > best if far else r < best)):
+            if r > r0 and -1e-9 <= v <= 1 + 1e-9 and (best is None or (r > best if far else r < best)):
                 best = r
         out.append(None if best is None else (d[0] * best, d[1] * best))
     return out
@@ -1787,18 +1955,29 @@ def extract_sections(doc, T, log, name=''):
     msp = doc.modelspace()
     titles = _titles(T)
     single = False
+    gkey = None
     if not titles:   # 장 제목이 없는 한 장짜리 표준단면도 (경사갱 등) — '표 준 단 면 도' 제목 하나
         t1 = [(x, y) for lay, x, y, t, r in T if re.sub(r'\s+', '', t) == '표준단면도']
+        GN = _generic()
+        if not t1 and GN and '표준단면도' in re.sub(r'\s+', '', name or ''):
+            # 다른 설계사: 도면 제목 칸 대신 큰 글자 '산악, 복선, 곡선2(R1000미만)' 가 장 이름
+            ks = [(GN.sheet_key(t), t) for lay, x, y, t, r in T if GN.sheet_key(t)]
+            if ks:
+                cnt = collections.Counter(k for k, _ in ks)
+                gkey = max(cnt, key=lambda k: (k.count(' ') > 0, cnt[k]))   # 구역(도심·일반)까지 있는 이름 먼저
+                t1 = [1]
         if not t1:
             return None
         single = True
-        titles = [dict(x=-1e18, y=1e18, key=one_key(name), zone='', align='', gap='')]
+        titles = [dict(x=-1e18, y=1e18, key=gkey or one_key(name), zone='', align='', gap='')]
     cen, q = {}, collections.defaultdict(set)
     for e in msp.query('ARC[layer=="CS-CONC-MAJR"]'):
         if not 3500 < e.dxf.radius < 8000: continue
         k = (round(e.dxf.center.x), round(e.dxf.center.y))
         if abs(e.dxf.start_angle) < 0.5 and abs(e.dxf.end_angle - 180) < 0.5:
             cen[k] = min(cen.get(k, 1e9), e.dxf.radius)
+        elif gkey and abs(e.dxf.start_angle + e.dxf.end_angle - 180) < 1 and 20 < e.dxf.start_angle < 70:
+            cen[k] = min(cen.get(k, 1e9), e.dxf.radius)   # 3심원 아치: 천단 호(30~150° 등)의 중심
         elif single:   # 0~90°·90~180° 두 호로 그린 아치
             q[(k, round(e.dxf.radius))].add((round(e.dxf.start_angle), round(e.dxf.end_angle)))
     for (k, r), a in q.items():
@@ -1831,6 +2010,9 @@ def extract_sections(doc, T, log, name=''):
             if not fl:   # EL 기호가 없으면 'FL' 글자 높이
                 fl = [cy - y for lay, x, y, tt, r in T if re.match(r'FL\b', tt.strip()) and abs(x - cx) < 6000 and 1500 < cy - y < 6000]
                 fl = [min(fl)] if fl else []
+            if not fl and gkey:   # 'F.L'·'R.L' 글자 (다른 설계사)
+                fr = _flrl(msp, T, cx, cy)
+                fl = [fr[k] for k in ('F', 'R') if k in fr]
             sl = max(fl) if fl else 2300.0
             rl = sorted(set(round(v) for v in fl), reverse=True)
             rlv = (sl - rl[1]) / 1000 if len(rl) > 1 else 0.472
@@ -1864,6 +2046,10 @@ def extract_spec(doc, T, log, name=''):
     """표준지보패턴표: '구 분' 머리 줄의 패턴 칸 × 항목 줄 → {장 이름: {패턴: [10항목]}}"""
     titles = _titles(T)
     key0 = one_key(name)   # 아래 반복문이 name을 다른 뜻으로 씀
+    GN = _generic(); gen_names = False
+    if not titles and GN:   # 다른 설계사: 도면 제목 칸 대신 큰 글자 '도심, 곡선 2 , R1,000 이하' 가 장 이름
+        big = sorted(((e.dxf.height, e.dxf.text.strip()) for e in doc.modelspace().query('TEXT') if e.dxf.height >= 1000 and GN.sheet_key(e.dxf.text)), reverse=True)
+        if big: key0 = GN.sheet_key(big[0][1]); gen_names = True
     heads = [(x, y) for lay, x, y, t, r in T if re.sub(r'\s+', '', t) == '구분']
     out = collections.defaultdict(dict)
     for hx, hy in heads:
@@ -1901,6 +2087,11 @@ def extract_spec(doc, T, log, name=''):
                 cell = sorted(((y, x, t.strip()) for lay, x, y, t, r in T if bnd[ci] <= x < bnd[ci + 1] and dn < y <= up and t.strip()), key=lambda c: (-c[0], c[1]))
                 row[k] = ' '.join(c[2] for c in cell)
             out[key][pn] = row
+    if gen_names:   # 다른 설계사 단면형식 이름 PDA-3-1 · PDB-3-1 → 지보패턴 띠의 PD-3-1 로도 찾게
+        for v in out.values():
+            for pn in list(v):
+                am = re.fullmatch(r'PD[A-Z]-(\d+(?:-\d+)?)', pn)
+                if am: v.setdefault('PD-' + am[1], v[pn])
     if out:
         log('표준지보패턴표: ' + ', '.join(f'{k} {len(v)}패턴' for k, v in out.items()))
     return dict(out) or None
