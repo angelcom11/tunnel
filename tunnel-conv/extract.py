@@ -1265,7 +1265,7 @@ def _pattern_from_band(b, log):
         else: st.append([a, c, t])
     bad = [p for p in b['pat'] if not p[3]]
     log(f"지보패턴(띠 표): {len(M)}구간 (빈틈 {len(g2)}) · 적용단면 {len(st)}구간" + (f" · 연장 글자와 안 맞는 칸 {len(bad)}개" if bad else ''))
-    return dict(pat='\n'.join(['# 지보패턴 구간 — 시작 STA, 끝 STA, 패턴'] + [f'{fmt_sta(a, 1)}, {fmt_sta(c, 1)}, {p}' for a, c, p in M]),
+    return dict(pat='\n'.join(['# 지보패턴 구간 — 시작 STA, 끝 STA, 패턴'] + [f'{fmt_sta(a, 2)}, {fmt_sta(c, 2)}, {p}' for a, c, p in M]),
                 stype='\n'.join(['# 적용단면 구간 — 시작 STA, 끝 STA, 단면'] + [f'{a:.2f}, {c:.2f}, {t}' for a, c, t in st]) if st else '',
                 n=len(M), gaps=len(g2), nst=len(st), s0=M[0][0] if M else None, s1=M[-1][1] if M else None,
                 kinds=collections.Counter(p for _, _, p in M).most_common(), rule='band', lenBad=len(bad))

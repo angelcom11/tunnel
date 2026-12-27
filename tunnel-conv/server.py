@@ -29,6 +29,10 @@ import extract
 import docs
 import tmf
 import tpf
+try:
+    import dem as DEMM   # GDAL·numpy (정밀 지형 파일·브이월드 DEM)
+except Exception as e:   # noqa
+    DEMM = None; print('dem 모듈 없음:', e, flush=True)
 
 DATA = os.environ.get('DATA_DIR', '/data')
 SITES = os.path.join(DATA, 'sites')
@@ -38,7 +42,7 @@ MAX_TOTAL = int(os.environ.get('MAX_TOTAL_MB', '6000')) * 2**20
 SV_MAX = int(os.environ.get('MAX_SURVEY_MB', '1000')) * 2**20   # 측량데이터(TMF·TPF) 전체 용량
 os.makedirs(SITES, exist_ok=True)
 LOCK = threading.Lock()
-EXTRACT_VER = 13   # extract.py 규칙이 바뀌면 올림 → 켜질 때 다시 처리
+EXTRACT_VER = 14   # extract.py 규칙이 바뀌면 올림 → 켜질 때 다시 처리
 Q = queue.Queue()
 STARTED = time.time()
 ERRS = []   # 최근 오류 (상태판)
@@ -912,6 +916,103 @@ class H(BaseHTTPRequestHandler):
                 'srcCell': g('srcCell'), 'zmin': g('zmin'), 'zmax': g('zmax'), 'by': me.get('uname', ''), 'at': time.time(), 'size': n}
         with open(os.path.join(d, 'meta.json'), 'w', encoding='utf-8') as f: json.dump(meta, f, ensure_ascii=False)
         return self.send(200, meta)
+
+    # ⛰️ 정밀 지형 — 파일(압축 포함)을 조각으로 올린 뒤 서버에서 GDAL로 도면 좌표 격자로 만듦 / 브이월드 DEM API
+    def _dem_mgr(self, me):
+        if me.get('role') not in ('admin', 'pmanager', 'manager'):
+            raise Bad(403, '관리자만 올릴 수 있습니다.')
+        if not DEMM:
+            raise Bad(503, '도면 서비스에 지형 도구(GDAL)가 없습니다.')
+
+    def PUT_dem_up(self, sid, me, m, q):   # ?name=&off=&total=  (32MB 조각, off=0 이면 새로)
+        self._dem_mgr(me)
+        name = re.sub(r'[^\w.\-가-힣() ]', '_', (q.get('name') or ['dem'])[0])[:120] or 'dem'
+        off, total = int((q.get('off') or ['0'])[0]), int((q.get('total') or ['0'])[0])
+        n = int(self.headers.get('Content-Length') or 0)
+        if total > 4 * 2 ** 30 or n > 64 << 20 or n <= 0:
+            raise Bad(400, '파일이 너무 큽니다 (4GB까지).')
+        d = os.path.join(SITES, sid, 'dem', 'up'); os.makedirs(d, exist_ok=True)
+        f0 = os.path.join(d, name)
+        if off == 0 and os.path.exists(f0): os.remove(f0)
+        if (os.path.getsize(f0) if os.path.exists(f0) else 0) != off:
+            return self.send(409, {'error': '조각 위치가 맞지 않습니다.'})
+        with open(f0, 'ab') as f:
+            left = n
+            while left:
+                b = self.rfile.read(min(left, 1 << 20))
+                if not b: break
+                f.write(b); left -= len(b)
+        self._read = True
+        return self.send(200, {'got': os.path.getsize(f0)})
+
+    def _dem_job(self, sid, me, label, fn):
+        d = os.path.join(SITES, sid, 'dem'); os.makedirs(d, exist_ok=True)
+        jp = os.path.join(d, 'job.json')
+        try:
+            with open(jp, encoding='utf-8') as f: j = json.load(f)
+            if j.get('state') == 'work' and time.time() - j.get('at', 0) < 3600: raise Bad(409, '정밀 지형을 만드는 중입니다. 끝나면 다시 해 주세요.')
+        except (FileNotFoundError, ValueError): pass
+        def put(**k):
+            with open(jp + '.tmp', 'w', encoding='utf-8') as f: json.dump(dict(k, at=time.time()), f, ensure_ascii=False)
+            os.replace(jp + '.tmp', jp)
+        put(state='work', msg=label + ' 만드는 중…', log=[])
+        def run():
+            logs = []
+            try:
+                meta, buf = fn(logs.append)
+                with open(os.path.join(d, 'grid.bin'), 'wb') as f: f.write(buf)
+                meta.update(by=me.get('uname', ''), at=time.time(), size=len(buf))
+                with open(os.path.join(d, 'meta.json'), 'w', encoding='utf-8') as f: json.dump(meta, f, ensure_ascii=False)
+                put(state='done', msg='완료', log=logs, meta=meta)
+            except Exception as e:
+                traceback.print_exc(); put(state='error', msg=str(e)[:400], log=logs)
+            finally:
+                shutil.rmtree(os.path.join(d, 'up'), ignore_errors=True); gc.collect()
+        threading.Thread(target=run, daemon=True).start()
+        return self.send(202, {'state': 'work'})
+
+    def _dem_area(self, b):
+        try:
+            crs = int(b.get('crs')); bb = [float(v) for v in b.get('bbox')]
+        except Exception:
+            raise Bad(400, '선형 범위가 잘못되었습니다.')
+        if crs not in (5179, 5181, 5185, 5186, 5187, 5188) or len(bb) != 4 or not (bb[2] > bb[0] and bb[3] > bb[1]) or bb[2] - bb[0] > 200000 or bb[3] - bb[1] > 200000:
+            raise Bad(400, '선형 범위가 잘못되었습니다.')
+        return crs, bb
+
+    def POST_dem_build(self, sid, me, m, q):   # {crs, bbox:[E0,N0,E1,N1], name}
+        self._dem_mgr(me)
+        b = self.body_json(); crs, bb = self._dem_area(b)
+        d = os.path.join(SITES, sid, 'dem', 'up')
+        P = [os.path.join(d, x) for x in sorted(os.listdir(d))] if os.path.isdir(d) else []
+        if not P: raise Bad(400, '올린 파일이 없습니다.')
+        name = str(b.get('name') or os.path.basename(P[0]))[:200]
+        def fn(log):
+            meta, buf = DEMM.build_files(P, crs, bb, log)
+            meta['name'] = name; return meta, buf
+        return self._dem_job(sid, me, name, fn)
+
+    def POST_dem_vworld(self, sid, me, m, q):   # {crs, bbox, ll:[경도0,위도0,경도1,위도1]} · 키는 앱 서버가 머리글로
+        self._dem_mgr(me)
+        key = self.headers.get('X-Vw-Key') or ''; dom = self.headers.get('X-Vw-Domain') or ''
+        if not key: raise Bad(400, '브이월드 인증키가 없습니다 — 전체 관리자가 🔑 인증키를 넣어야 합니다.')
+        b = self.body_json(); crs, bb = self._dem_area(b)
+        try:
+            ll = [float(v) for v in b.get('ll')]
+        except Exception:
+            raise Bad(400, '경위도 범위가 잘못되었습니다.')
+        if not (123 < ll[0] < ll[2] < 133 and 32 < ll[1] < ll[3] < 40):
+            raise Bad(400, '우리나라 밖 범위입니다.')
+        def fn(log):
+            meta, buf = DEMM.build_vworld(key, dom, crs, ll, bb, log)
+            meta['name'] = '브이월드 DEM API (국토교통부 공간정보 오픈플랫폼)'; return meta, buf
+        return self._dem_job(sid, me, '브이월드 DEM', fn)
+
+    def GET_dem_job(self, sid, me, m, q):
+        try:
+            with open(os.path.join(SITES, sid, 'dem', 'job.json'), encoding='utf-8') as f: return self.send(200, json.load(f))
+        except FileNotFoundError:
+            return self.send(200, {})
 
     def DELETE_dem(self, sid, me, m, q):
         if me.get('role') not in ('admin', 'pmanager', 'manager'):

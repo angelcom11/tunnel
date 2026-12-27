@@ -123,12 +123,13 @@ app.get('/api/tile/kakao/:lay/:L/:y/:x', auth(), wrap(async (req, res) => {
 // 터널관리 도면 서비스(tunnel-conv: DWG→DXF 변환·선형 추출)로 넘김 — 로그인한 사용자만, 현장마다 따로.
 // 현장·사용자는 여기서 머리글로 붙임(tunnel-conv는 포트를 밖으로 열지 않아 이 머리글은 이 서버만 붙일 수 있음). 본문은 그대로 흘려보냄(큰 파일은 조각으로 옴)
 const TUNNEL_CONV = process.env.TUNNEL_CONV_URL || 'http://tunnel-conv:8790';
-app.use('/api/tunnel', auth(), needSite, (req, res) => {
+app.use('/api/tunnel', auth(), needSite, async (req, res) => {
   const u = new URL(req.url, TUNNEL_CONV);
   const h = { 'content-type': req.get('content-type') || 'application/octet-stream',
     'x-site-id': String(req.siteId), 'x-user-id': String(req.user.id), 'x-user-role': req.user.role,
     'x-user-name': encodeURIComponent(req.user.display_name || req.user.username) };
   const pj = String(req.get('x-project') || '').toLowerCase(); if (/^[0-9a-f]{8}$/.test(pj)) h['x-project'] = pj;   // 터널관리 프로젝트(현장 안 도면 폴더)
+  if (u.pathname === '/dem/vworld') { const c = await vwGet(); if (c.key) { h['x-vw-key'] = c.key; h['x-vw-domain'] = c.domain || ''; } }   // 브이월드 DEM API — 키는 도면 서비스(내부)로만
   const json = req._body ? Buffer.from(JSON.stringify(req.body || {})) : null;   // express.json 이 이미 읽은 본문
   if (json) h['content-length'] = json.length; else if (req.get('content-length')) h['content-length'] = req.get('content-length');
   const up = require('http').request(u, { method: req.method, headers: h, timeout: 30 * 60e3 }, r => {
@@ -140,7 +141,7 @@ app.use('/api/tunnel', auth(), needSite, (req, res) => {
       : req.method === 'POST' && /\/pick$/.test(path) ? 'tunnel_pick' : req.method === 'POST' && path === '/extract' ? 'tunnel_extract' : req.method === 'POST' && path === '/convert' ? 'tunnel_convert'
       : req.method === 'POST' && path === '/survey' ? 'tunnel_survey_add' : req.method === 'DELETE' && /^\/survey\/[^/]+$/.test(path) ? 'tunnel_survey_delete'
       : req.method === 'POST' && path === '/projects' ? 'tunnel_project_add' : req.method === 'DELETE' && /^\/projects\/[^/]+$/.test(path) ? 'tunnel_project_delete'
-      : req.method === 'POST' && path === '/dem' ? 'tunnel_dem_add' : req.method === 'DELETE' && path === '/dem' ? 'tunnel_dem_delete' : req.method === 'PUT' && path === '/extra' ? 'tunnel_extra' : '';
+      : req.method === 'POST' && /^\/dem(\/build|\/vworld)?$/.test(path) ? 'tunnel_dem_add' : req.method === 'DELETE' && path === '/dem' ? 'tunnel_dem_delete' : req.method === 'PUT' && path === '/extra' ? 'tunnel_extra' : '';
     if (act && r.statusCode < 300) audit(req, act, act === 'tunnel_upload' ? `${str(req.body?.name, 200)} (${Math.round((+req.body?.size || 0) / 1048576)}MB)${h['x-project'] ? ' · 프로젝트 ' + h['x-project'] : ''}` : act === 'tunnel_project_add' ? str(req.body?.name, 100) : act === 'tunnel_survey_add' ? String(u.searchParams.get('name') || '').slice(0, 200) : path, req.siteId);
   });
   up.on('error', e => { if (!res.headersSent) res.status(502).json({ error: '도면 서비스에 연결하지 못했습니다: ' + e.code }); else res.end(); });
