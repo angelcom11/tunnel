@@ -103,7 +103,7 @@ const auth = (roles, opts = {}) => wrap(async (req, res, next) => {
 const needSite = wrap(async (req, res, next) => {
   const sid = pickSite(req.user) ? req.session.siteId : req.user.site_id;
   if (!sid) throw new HttpError(409, '현장을 먼저 선택하세요.', { needSite: true });
-  const [[site]] = await pool.query('SELECT id, project_id, code, name, template, initialized, setup_done, is_active FROM sites WHERE id = ?', [sid]);
+  const [[site]] = await pool.query('SELECT id, project_id, code, name, is_active FROM sites WHERE id = ?', [sid]);
   if (!site || (req.user.role === 'pmanager' && site.project_id !== req.user.project_id)) { delete req.session.siteId; throw new HttpError(409, '현장을 찾을 수 없습니다.', { needSite: true }); }
   req.siteId = site.id; req.site = site;
   next();
