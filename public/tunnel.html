@@ -381,7 +381,7 @@ $('pMode').onchange = () => { if ($('pMode').value === 'pts' && /^\s*(#.*\n)?\s*
 /* ---------- 표준단면 (073~080 표준단면도 · 081~084 표준지보패턴표) ---------- */
 let STD = null; const stdCache = new Map();   // 도면에서 뽑은 표준단면(STD.sheets)만 씀 — 앱 기본 표 없음
 async function loadStd(ds) {
-  const nx = ds && ds.sheets && Object.values(ds.sheets).some(v => v.gen || v.inv || v.byPat) ? ds : null, sp = ds && ds.sheets ? ds : null;
+  const nx = ds && ds.sheets && Object.values(ds.sheets).some(v => v.gen || v.inv || (v.byPat && Object.values(v.byPat).some(b => b && b.ex && b.ex.length))) ? ds : null, sp = ds && ds.sheets ? ds : null;
   if (nx !== STD || sp !== DSPEC) { STD = nx; DSPEC = sp; stdCache.clear(); } return STD; }
 let DSPEC = null, drwView = false;   // drwView = 도면 자료 첫 그림에서 접속부 둘레로 보기 구간을 정했는지   // 도면에서 뽑은 지보패턴표 (표준단면도 없이 지보패턴표만 올렸을 때)
 function drwSpec(stype, pat) { if (!DSPEC) return null; const SH = DSPEC.sheets, m = (stype || '').match(/(일반|도심)\s*(직선|곡선)\s*(4\.\d)/), want = m ? `${m[1]} ${m[2]} ${m[3]}` : '', zone = /일반/.test(stype) ? '일반' : '도심';
@@ -397,17 +397,22 @@ function stdSheet(stype, pat) {
   const name = names.includes(want) ? want : names.find(n => n === zone + ' 직선 4.4') || names.find(n => n.startsWith(zone)) || names[0], sh = SH[name];
   const same = names.filter(n => n.startsWith(zone));
   const known = sh.T && sh.T[pat] || (same.map(n => SH[n].T && SH[n].T[pat]).find(Boolean));
-  const bp = sh.byPat && sh.byPat[pat];   // 표준지보패턴도에서 읽은 이 패턴의 단면 (있으면 그대로)
+  let bp = sh.byPat && sh.byPat[pat], fbPat = '';   // 표준지보패턴도에서 읽은 이 패턴의 단면 (있으면 그대로)
+  if (!bp && !sh.gen && !sh.inv) {   // 표준단면도 단면이 없음 → 올린 표준지보패턴도 단면 중 하나로 근사
+    const pool = [sh, ...same.map(n => SH[n]), ...Object.values(SH)].find(x => x.byPat && Object.values(x.byPat).some(v => v && v.ex && v.ex.length));
+    if (pool) { fbPat = Object.keys(pool.byPat).find(k => pool.byPat[k] && pool.byPat[k].ex && pool.byPat[k].ex.length); bp = pool.byPat[fbPat]; }
+    if (!bp) return null;
+  }
   const inv = bp ? !!bp.inv : !(sh.genPats || []).includes(pat), shp = (inv ? (sh.inv || sh.gen) : (sh.gen || sh.inv)) || { ex: bp && bp.ex, in: bp && bp.in, base: 0 };
   const bare = !pat && !bp && sh.byPat && sh.gen;   // 지보패턴 구간 밖(갱구 등) — 표준단면도 단면 그대로
   const [T, ts] = bare ? [300, Math.max(50, Math.round(shp.base * 1000 - 300))] : known || (inv ? [400, 200] : [300, 80]);
   const ex = bp ? bp.ex : bare ? shp.ex : offsetShape(shp.ex, (T + ts) / 1000 - shp.base, !inv), sc = offsetShape(ex, -ts / 1000, !inv);
   const specIn = n => SH[n] && SH[n].spec && SH[n].spec[pat];
   const spName = specIn(want) ? want : specIn(name) ? name : [...same, ...Object.keys(SH)].find(specIn);
-  const why = bare ? '지보패턴 구간 밖이라 표준단면도 단면 그대로' : bp ? (name !== want && want ? `'${stype}' 구간은 올린 표준단면도에 없어 ${name} 장으로 근사` : '') : !known ? `'${pat}'는 ${name} 치수표에 없어 ${inv ? '인버트' : '일반'}단면(T ${T}, ts ${ts})으로 근사` : name !== want ? `'${stype}' 구간은 올린 표준단면도에 없어 ${name} 장으로 근사` : '';
+  const why = fbPat ? `${pat ? `'${pat}'` : '지보패턴 없는 구간'} 단면이 도면에 없고 표준단면도 단면도 없어 표준지보패턴도 ${fbPat} 단면으로 근사` : bare ? '지보패턴 구간 밖이라 표준단면도 단면 그대로' : bp ? (name !== want && want ? `'${stype}' 구간은 올린 표준단면도에 없어 ${name} 장으로 근사` : '') : !known ? `'${pat}'는 ${name} 치수표에 없어 ${inv ? '인버트' : '일반'}단면(T ${T}, ts ${ts})으로 근사` : name !== want ? `'${stype}' 구간은 올린 표준단면도에 없어 ${name} 장으로 근사` : '';
   const pipes = shp.pipes && shp.pipes.length ? shp.pipes : ((same.map(n => SH[n][inv ? 'inv' : 'gen']).find(x => x && x.pipes && x.pipes.length) || {}).pipes || []);
   const parts = shp.parts && shp.parts.length ? shp.parts : ((same.map(n => SH[n][inv ? 'inv' : 'gen']).find(x => x && x.parts && x.parts.length) || {}).parts || []);
-  return { sl: STD.sl, rl: STD.rl, key: name + (bp ? '_' + pat : inv ? '_inv' : '_gen'), zone, inv, T, ts, ex, sc, inner: bp ? bp.in : shp.in, area: area(ex), exact: (bp || known) && name === want, sheet: name, sub: bp ? `(표준지보패턴도 ${pat} 단면)` : shp.sub, byPat: !!bp, pipes, parts,
+  return { sl: STD.sl, rl: STD.rl, key: name + (bp ? '_' + (fbPat || pat) : inv ? '_inv' : '_gen'), zone, inv, T, ts, ex, sc, inner: bp ? bp.in : shp.in, area: area(ex), exact: !fbPat && (bp || known) && name === want, sheet: name, sub: bp ? `(표준지보패턴도 ${fbPat || pat} 단면)` : shp.sub, byPat: !!bp, pipes, parts,
     spec: spName ? SH[spName].spec[pat] : null, specSheet: spName, why: why + (spName && spName !== want && want ? ` · 지보패턴표는 ${spName} 값` : ''), src: '도면' };
 }
 function stdSection(stype, pat) {
