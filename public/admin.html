@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/svg+xml" href="/static/icons/favicon.svg?v=1">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png?v=1">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png?v=1">
+<meta name="theme-color" content="#13294b">
+<title>관리자 · 터널관리</title>
+<style>
+:root{--bg:#f4f6f9;--line:#d5dbe3;--ink:#1d2533;--mute:#6b7685;--pri:#1f5fbf;--pri2:#e8f0fc;--ok:#1b8a4b;--bad:#c62828}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-size:14px}
+main{max-width:1600px;margin:18px auto;padding:0 16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+h2 .hint{font-weight:400}
+.hint{font-size:12px;color:var(--mute)}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid var(--line);padding:5px 7px;text-align:center;vertical-align:middle}
+th{background:#eef2f7;font-size:13px;white-space:nowrap}
+td input,td select{height:30px;border:1px solid var(--line);border-radius:4px;padding:0 6px;font-family:inherit;font-size:13px;width:100%}
+.btn{height:30px;padding:0 12px;border-radius:5px;border:1px solid var(--line);background:#fff;cursor:pointer;font-weight:700;font-family:inherit;font-size:13px;white-space:nowrap}
+.btn.p{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.d{color:var(--bad)}
+.acts{display:flex;gap:5px;justify-content:center;flex-wrap:wrap}
+.form{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700}
+.form input,.form select{height:34px;border:1px solid var(--line);border-radius:5px;padding:0 8px;font-family:inherit;font-size:14px}
+.form .btn{height:34px}
+.tag{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700}
+.tag.on{background:#e3f5ea;color:var(--ok)}.tag.off{background:#fde8e8;color:var(--bad)}.tag.cur{background:var(--pri2);color:var(--pri)}
+tr.cur td{background:#f5f9ff}
+.log td{font-size:12px;text-align:left}
+.log td:first-child{white-space:nowrap}
+.scroll{max-height:380px;overflow:auto}
+.pw-show{background:#fff8e1;border:1px solid #f1d58a;border-radius:6px;padding:10px 12px;margin-top:10px;font-size:13px}
+.pw-show code{font-size:15px;font-weight:700;background:#fff;padding:2px 6px;border-radius:4px;border:1px solid #f1d58a;user-select:all}
+.dlg-bg{position:fixed;inset:0;background:rgba(15,25,45,.45);display:flex;align-items:center;justify-content:center;z-index:100}
+.dlg{background:#fff;border-radius:10px;padding:22px 24px;width:min(380px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.dlg h3{margin:0 0 12px;font-size:16px}
+.dlg label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;margin-top:10px}
+.dlg label.chk{flex-direction:row;align-items:center;gap:6px;font-weight:400;font-size:13px}
+.dlg input[type=password]{height:36px;border:1px solid var(--line);border-radius:5px;padding:0 8px;font-size:14px}
+.dlg .e{color:var(--bad);font-size:12px;min-height:16px;margin-top:8px}
+.dlg .b{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+.scroll{overflow:auto}
+.form input,.form select{max-width:100%}
+@media (max-width:760px){
+  main{margin:10px auto;padding:0 10px}
+  .card{padding:12px}
+  .form label{flex:1 1 100%}
+  .form input,.form select{width:100%!important}
+  .form .btn{flex:1 1 100%}
+  #tSites,#tUsers{min-width:760px}
+  .log{min-width:640px}
+}
+@media (pointer:coarse) and (max-width:1024px){input,select,textarea{font-size:16px!important}}
+/* 현장 보기 전환 (자동/카드/표) */
+.sh2{flex-wrap:wrap}
+.sh2 .vw{margin-left:auto;display:flex;align-items:center;gap:6px}
+.sh2 .vl{font-size:12px;color:var(--mute);font-weight:700}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;height:30px}
+.seg button{border:0;background:#fff;padding:0 12px;cursor:pointer;font-family:inherit;font-size:13px;font-weight:400}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--pri);color:#fff;font-weight:700}
+.scards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:10px}
+.scards[hidden]{display:none}
+.scards{align-items:start}
+.scard{border:1px solid var(--line);border-left:4px solid var(--pri);border-radius:8px;background:#fff}
+.scard>summary{list-style:none;cursor:pointer;padding:10px 12px;display:flex;align-items:center;gap:8px;min-height:46px}
+.scard>summary::-webkit-details-marker{display:none}
+.scard>summary::after{content:'▾';margin-left:6px;color:var(--mute);font-size:14px;transition:transform .15s;flex:0 0 auto}
+.scard[open]>summary::after{transform:rotate(180deg)}
+.scard[open]>summary{border-bottom:1px solid var(--line)}
+.sc-sum{flex:1 1 auto;min-width:0}
+.sc-sum .t1{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-sum .t2{font-size:12px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-tags{display:flex;gap:4px;flex:0 0 auto}
+.sc-body{padding:12px;display:flex;flex-direction:column;gap:10px}
+.sc-row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sc-act.n4{grid-template-columns:repeat(2,minmax(0,1fr))}
+.scard.cur{background:#f5f9ff}
+.scard.off{border-left-color:#b9c2cf}
+.scard label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--mute)}
+.scard input,.scard select{height:34px;border:1px solid var(--line);border-radius:5px;padding:0 8px;font-family:inherit;font-size:14px;width:100%;color:var(--ink);background:#fff}
+.sc-st{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.sc-st>div{padding:6px 4px;text-align:center;min-width:0}
+.sc-st>div+div{border-left:1px solid var(--line)}
+.sc-st .k{font-size:11px;color:var(--mute);font-weight:700;white-space:nowrap}
+.sc-st .v{font-size:13px;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-st .v .tag{font-size:11px;padding:1px 6px}
+.sc-act{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sc-act .btn{height:34px;width:100%;display:inline-flex;align-items:center;justify-content:center}
+@media (max-width:760px){.sh2 .vw{margin-left:0;flex:1 1 100%}.sh2 .seg{flex:1}.sh2 .seg button{flex:1 1 0;padding:0 6px}}
+.toast{position:fixed;bottom:18px;right:18px;background:#13294b;color:#fff;padding:9px 14px;border-radius:6px;font-size:13px;opacity:0;transition:.25s;pointer-events:none}
+.toast.on{opacity:1}
+.tag[hidden]{display:none}
+.tag.wait{background:#fff3e0;color:#b45309;border:1px solid #f5c58a}
+.scard.wait{border-color:#f5c58a;box-shadow:0 0 0 2px #fff3e0}
+.tg-grid{display:grid;grid-template-columns:auto minmax(220px,1fr) minmax(220px,1fr);gap:10px 14px;align-items:end}
+.tg-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--mute)}
+.tg-grid label.tg-on{flex-direction:row;align-items:center;gap:6px;font-size:14px;color:var(--ink);height:36px}
+.tg-grid input{height:36px}
+.tg-row{display:flex;gap:6px}.tg-row input{flex:1;min-width:0}.tg-row .btn{white-space:nowrap}
+.tg-ev{grid-column:1/-1;display:flex;gap:14px;flex-wrap:wrap;font-size:13px}
+.tg-ev label{flex-direction:row;align-items:center;gap:5px;font-size:13px;color:var(--ink);font-weight:400}
+#tgChats .tgc{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tg-help{margin-top:10px;font-size:13px}.tg-help summary{cursor:pointer;color:var(--pri);font-weight:700}
+@media (max-width:760px){.tg-grid{grid-template-columns:1fr}}
+.tg-h3{font-size:14px;margin:14px 0 6px}
+.tg-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tg-tbl th,.tg-tbl td{border:1px solid var(--line,#d5dbe3);padding:4px 6px;text-align:center;vertical-align:middle}
+.tg-tbl th{background:#f3f6fa;font-weight:700;white-space:nowrap}
+.tg-tbl input[type=text]{width:100%;height:32px;box-sizing:border-box}
+.tg-tbl input[type=checkbox]{width:18px;height:18px;margin:0;vertical-align:middle;cursor:pointer}
+.tg-tbl th:nth-child(n+4){width:120px}
+.tg-tbl td.nm{min-width:130px}.tg-tbl td.cid{min-width:170px}
+.tg-tbl .rcacts{display:flex;gap:4px;justify-content:center}.tg-tbl .rcacts .btn{height:30px;padding:0 8px;white-space:nowrap}
+.tg-tbl .st{font-size:12px;white-space:nowrap}
+.tg-tbl .empty{color:var(--mute);padding:12px}
+.tg-tbl .ml{display:none}
+.tg-tbl td.on label,.tg-tbl td.ev label{display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+/* 폰: 받는 사람 한 명 = 카드 한 장 (표 가로 넘침 없음) */
+@media (max-width:760px){
+  .tg-tbl,.tg-tbl tbody{display:block;border:0}
+  .tg-tbl thead{display:none}
+  .tg-tbl tr[data-i]{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;border:1px solid var(--line,#d5dbe3);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fff}
+  .tg-tbl td{border:0;padding:0;text-align:left}
+  .tg-tbl td.empty{display:block;border:1px dashed var(--line,#d5dbe3);border-radius:10px;text-align:center}
+  .tg-tbl td.nm,.tg-tbl td.cid{min-width:0;flex:1 1 100%}
+  .tg-tbl td.nm label,.tg-tbl td.cid label{display:flex;align-items:center;gap:8px}
+  .tg-tbl td.nm .ml,.tg-tbl td.cid .ml{display:block;flex:0 0 58px;font-size:12px;font-weight:700;color:var(--mute)}
+  .tg-tbl input[type=text]{height:38px;font-size:16px;min-width:0;flex:1}
+  .tg-tbl td.on{order:-2;flex:1 1 auto}.tg-tbl td.on .ml{display:inline;font-weight:700;font-size:14px}
+  .tg-tbl td.ac{order:-1;flex:0 0 auto}
+  .tg-tbl td.ac .rcacts .btn{height:34px;padding:0 10px}
+  .tg-tbl td.ev{flex:1 1 100%;padding:6px 0 0;border-top:1px solid #eef1f5}
+  .tg-tbl td.ev+td.ev{border-top:0;padding-top:0}
+  .tg-tbl td.ev label{justify-content:flex-start;font-size:14px;min-height:30px}
+  .tg-tbl td.ev .ml{display:inline}
+  .tg-tbl td.ev input[type=checkbox]{width:20px;height:20px}
+  .tg-tbl .st{white-space:normal}
+  .tg-tbl .st:empty{display:none}
+}
+
+/* 공사명 > 현장 > 공종 한눈에 */
+.tree{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(420px,100%),1fr));gap:12px;margin-bottom:14px}
+.tp{border:1px solid var(--line);border-radius:10px;background:#f7faff;padding:10px 12px}
+.tp.off{opacity:.55}
+.tp-h{font-size:15px;color:#13294b;margin-bottom:8px}
+.tp-s{display:flex;flex-direction:column;gap:6px;padding-left:14px;border-left:3px solid #c9d6ea}
+.ts{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+.ts.off{opacity:.55}
+.ts-h{font-weight:700;font-size:14px}
+.ts-h .code{font-weight:400;font-size:12px;color:var(--mute);margin-left:4px}
+.ts-p,.pts{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.pts{margin-top:0}
+.chip{display:inline-block;padding:2px 9px;border-radius:12px;background:#e8f0fb;color:#1f4f99;font-size:12.5px;font-weight:700;white-space:nowrap}
+/* 공사명 카드: 늘어나도 한 줄(옆으로 밀어서 보기) */
+.tree{display:flex!important;flex-wrap:nowrap;overflow-x:auto;gap:12px;padding-bottom:6px;scroll-snap-type:x proximity}
+.tree>.tp{flex:0 0 min(380px,86vw);scroll-snap-align:start}
+.tp-e{display:flex;gap:6px;align-items:center;margin-bottom:8px}
+.tp-e input{flex:1;min-width:0;height:32px;font-weight:700;font-size:14px;color:#13294b}
+.tp-e select{height:32px}
+.tp-e .btn{height:32px;padding:0 10px;white-space:nowrap}
+.tp-m{font-size:12px;color:var(--mute);margin:-2px 0 8px}
+/* 현장 카드: 공사명별 한 줄(옆으로 밀어서 보기) */
+.sg{margin-top:12px}
+.srow{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:10px;padding-bottom:6px;scroll-snap-type:x proximity}
+.srow{align-items:flex-start}
+.sc2{flex:0 0 min(300px,84vw);scroll-snap-align:start;border:1px solid var(--line);border-left:4px solid var(--pri);border-radius:9px;background:#fff}
+.sc2.cur{background:#f5f9ff;box-shadow:0 0 0 2px #cfe0fb}
+.sc2.off{border-left-color:#b9c2cf}
+.sc2.off>summary{opacity:.65}
+.sc2>summary{list-style:none;cursor:pointer;padding:9px 30px 9px 12px;position:relative;display:flex;flex-direction:column;gap:4px}
+.sc2>summary::-webkit-details-marker{display:none}
+.sc2>summary::after{content:'▾';position:absolute;right:10px;top:10px;color:var(--mute);transition:transform .15s}
+.sc2[open]>summary::after{transform:rotate(180deg)}
+.sc2[open]>summary{border-bottom:1px solid var(--line)}
+.sc2-t{display:flex;gap:5px;align-items:center;flex-wrap:wrap;font-size:14.5px}
+.sc2-t .tag{font-size:11px;padding:1px 6px}
+.sc2-s{font-size:12px;color:var(--mute)}
+.sc2-b{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.sc2-e{display:grid;grid-template-columns:1fr 90px;gap:8px}
+.sc2-e label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:700;color:var(--mute)}
+.sc2-e input,.sc2-e select{height:32px;width:100%;box-sizing:border-box}
+.sc2-m{font-size:12px;color:var(--mute);line-height:1.7}
+.sc2-m .code{font-weight:700;color:var(--ink)}
+.sc2-b>.btn{align-self:flex-start;height:28px;padding:0 10px;font-size:12px}
+.sc2-a{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sc2-a .btn{height:32px}
+/* 사용자 카드 (전체 관리자 제외) */
+.uh{font-size:14px;margin:14px 0 6px;color:#13294b}
+.ug{margin-top:12px}
+.ug-h{font-size:14px;font-weight:900;color:#13294b;margin:0 0 6px;padding:4px 10px;border-left:4px solid #ffd54a;background:#f3f6fb;border-radius:4px}
+.ugrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:8px}
+.uc{border:1px solid var(--line);border-left:4px solid var(--pri);border-radius:8px;background:#fff;padding:9px 12px;cursor:pointer;text-align:left;font-family:inherit;color:var(--ink);display:flex;flex-direction:column;gap:3px;transition:box-shadow .12s,transform .12s}
+.uc:hover{box-shadow:0 3px 12px rgba(19,41,75,.14);transform:translateY(-1px)}
+.uc.off{border-left-color:#b9c2cf;opacity:.7}
+.uc.wait{border-color:#f5c58a;border-left-color:#f59e0b;background:#fffaf2}
+.uc .n1{font-weight:700;font-size:14px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.uc .n1 small{font-weight:400;color:var(--mute);font-size:12px}
+.uc .n2{font-size:12.5px;color:var(--mute)}
+.uc .tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
+.tag.role{background:#e8f0fb;color:#1f4f99;border:1px solid #c9d8f0}
+.tag.role.pm{background:#fff7d6;color:#8a6100;border-color:#f0d98a}
+.dlg.ue{width:min(460px,94vw)}
+.dlg.ue input,.dlg.ue select{height:36px;border:1px solid var(--line);border-radius:5px;padding:0 8px;font-size:14px;font-family:inherit;width:100%;box-sizing:border-box;background:#fff}
+.dlg.ue .r2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dlg.ue .info{font-size:12px;color:var(--mute);margin-top:10px;line-height:1.6}
+.dlg.ue .acts2{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+.dlg.ue .acts2 .sp{flex:1}
+@media (max-width:760px){.dlg.ue .r2{grid-template-columns:1fr}}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+/* 상단 머리글·메뉴는 고정, 그 아래(main)만 스크롤 */
+html,body{height:100%}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+body>*:not(main){flex:0 0 auto}
+body>main{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+@media print{html,body{height:auto!important;display:block!important;overflow:visible!important}body>main{overflow:visible!important}}
+/* 가운데 1600px 폭은 안쪽 여백으로 — 스크롤바는 화면 오른쪽 끝에 */
+body>main{width:100%;max-width:none;margin:0;box-sizing:border-box;padding:18px max(16px,calc((100% - 1600px)/2))}
+@media (max-width:760px){body>main{padding:10px}}
+@media print{body>main{padding:0}}
+
+/* ===== 카드 디자인 (깔끔하게) ===== */
+#cSites .srow,#tree{gap:14px}
+.gh{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;color:#13294b;margin:18px 0 10px;padding:0;border:0;background:none}
+.gh .cnt{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 7px;border-radius:999px;background:#eef2f7;color:#4a5b72;font-size:12px;font-weight:700}
+.gh::after{content:'';flex:1;height:1px;background:#e6ebf2;margin-left:6px}
+.sg:first-child .gh,.ug:first-child .gh{margin-top:6px}
+.pc-ic{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;background:#eef4ff;font-size:18px;flex:0 0 auto}
+.pc-ic.sm{width:28px;height:28px;border-radius:8px;font-size:14px}
+.dot{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:#3f7d4a;white-space:nowrap}
+.dot::before{content:'';width:7px;height:7px;border-radius:50%;background:#3fb950}
+.dot.off{color:#8a94a3}.dot.off::before{background:#b9c2cf}
+.chip{background:#eef4ff;color:#2a5bd7;border:0;font-weight:600;font-size:12px;padding:3px 10px;border-radius:999px}
+/* 공사명 카드 */
+#tree{display:flex!important;flex-wrap:nowrap;overflow-x:auto;padding:2px 2px 10px;margin-bottom:0}
+.pc{flex:0 0 auto;min-width:230px;max-width:min(340px,86vw);background:#fff;border:1px solid #e3e8ef;border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.05);padding:14px;scroll-snap-align:start;display:flex;flex-direction:column;gap:12px;transition:box-shadow .15s,border-color .15s}
+.pc:hover{box-shadow:0 6px 18px rgba(19,41,75,.09)}
+.pc.off{background:#fafbfc}.pc.off .pc-t b{color:#8a94a3}
+.pc.editing{border-color:#9dbcf2;box-shadow:0 0 0 3px #e3edfd}
+.pc-h{display:flex;align-items:center;gap:10px}
+.pc-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.pc-t b{font-size:15.5px;color:#13294b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-t span{font-size:12px;color:#6b7a90;margin-top:1px}
+.ib{border:0;background:transparent;width:30px;height:30px;border-radius:8px;cursor:pointer;font-size:14px;opacity:.6}
+.ib:hover{background:#f0f3f8;opacity:1}
+.pc-e{display:grid;grid-template-columns:1fr 84px;gap:8px;padding:10px;border-radius:10px;background:#f6f8fb}
+.pc-e[hidden]{display:none}
+.pc-e input,.pc-e select{height:34px;width:100%;box-sizing:border-box}
+.pc-eb{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.pc-eb .btn{height:32px}
+.pc-s{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border-top:1px solid #eef1f5}
+.pc-s li{padding:9px 2px;border-bottom:1px solid #eef1f5;display:flex;flex-direction:column;gap:5px}
+.pc-s li:last-child{border-bottom:0;padding-bottom:0}
+.pc-s li.off{opacity:.5}
+.pc-s li.empty{color:#8a94a3;font-size:12.5px}
+.pc-sn{font-weight:700;font-size:13.5px;color:#1d2533}
+/* 현장 카드 */
+.srow{padding:2px 2px 8px}
+.sc2{flex:0 0 min(300px,84vw);border:1px solid #e3e8ef;border-left:1px solid #e3e8ef;border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.05);transition:box-shadow .15s,border-color .15s;overflow:hidden}
+.sc2:hover{box-shadow:0 6px 18px rgba(19,41,75,.09)}
+.sc2[open]{border-color:#9dbcf2;box-shadow:0 0 0 3px #e3edfd}
+.sc2.cur{background:#fff;box-shadow:0 0 0 2px #cfe0fb}
+.sc2.off{border-left-color:#e3e8ef;background:#fafbfc}
+.sc2>summary{padding:13px 36px 13px 14px;gap:8px}
+.sc2>summary::after{top:16px;right:14px}
+.sc2[open]>summary{border-bottom:1px solid #eef1f5;background:#fbfcfe}
+.sc2-t{gap:8px;font-size:15px;flex-wrap:nowrap}
+.sc2-t b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#13294b}
+.sc2-s{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:#6b7a90;align-items:center}
+.sc2-s .tag{font-size:11px;padding:1px 7px}
+.sc2-b{padding:14px;gap:10px}
+.sc2-m{background:#f6f8fb;border-radius:8px;padding:8px 10px}
+/* 사용자 카드 */
+.ugrid{grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:12px}
+.uc{border:1px solid #e3e8ef;border-left:1px solid #e3e8ef;border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.05);padding:12px 14px;gap:8px;background:#fff}
+.uc:hover{box-shadow:0 6px 18px rgba(19,41,75,.09);transform:none;border-color:#c9d8f0}
+.uc.off{border-left-color:#e3e8ef;background:#fafbfc}
+.uc.wait{border-color:#f5c58a;border-left-color:#f5c58a;background:#fffaf2}
+.uc .n1{flex-wrap:nowrap;gap:10px}
+.av{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:#e8f0fb;color:#1f4f99;font-weight:800;font-size:14px;flex:0 0 auto}
+.av.pm{background:#fff3c4;color:#8a6100}
+.uc .nm{display:flex;flex-direction:column;min-width:0;flex:1;font-size:14.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.uc .n1 .tag{align-self:flex-start;white-space:nowrap}
+.ugrid{align-items:start}
+.uc .nm small{font-weight:400;color:#6b7a90;font-size:12px}
+.uc .n2{font-size:12.5px;color:#4a5b72;padding-left:44px;display:flex;gap:10px;flex-wrap:wrap}
+.uc .tags{padding-left:44px}
+.tag.role{background:#eef4ff;color:#2a5bd7;border:0;border-radius:999px;padding:2px 9px}
+.tag.role.pm{background:#fff3c4;color:#8a6100}
+@media (max-width:760px){.pc,.sc2{flex-basis:84vw}}
+.pc{padding:10px 12px;gap:0;align-self:flex-start}
+.pc-h{cursor:pointer;user-select:none}
+.pc-ic{width:32px;height:32px;font-size:16px}
+.pc-v{color:#8a94a3;font-size:13px;transition:transform .15s;margin-left:2px}
+.pc.open .pc-v{transform:rotate(180deg)}
+.pc:not(.open) .pc-s,.pc:not(.open) .pc-e{display:none}
+.pc.open{flex-basis:min(340px,86vw);gap:12px;padding:14px}
+.pc.open .pc-h{padding-bottom:2px}
+#tree{align-items:flex-start}
+.hc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}.hc{border:1px solid var(--line,#dde3ea);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:3px;font-size:13px}.hc b{font-size:14px;margin-bottom:3px}.hc span{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.hc em{font-style:normal;color:#78909c;min-width:76px}.hc.ok{border-left:4px solid #2e7d32}.hc.bad{border-left:4px solid #d32f2f}.hc.warn{border-left:4px solid #ef6c00}.hc-bar{display:inline-block;width:70px;height:7px;border-radius:4px;background:#e3e8ee;overflow:hidden}.hc-bar>i{display:block;height:100%}
+</style>
+</head>
+<body>
+<div id="shell"></div>
+<main>
+  <div class="card" id="projCard">
+    <h2 class="sh2">🏢 공사명 <span class="hint">— 공사명 하나에 현장 여러 개, 현장 하나에 터널관리 프로젝트 여러 개</span></h2>
+    <form class="form admOnly" id="fProject" style="margin:0 0 12px">
+      <label>공사명<input name="name" placeholder="예: GTX B2-2공구" required style="width:320px"></label>
+      <button class="btn p">+ 공사명 추가</button>
+    </form>
+    <div class="tree" id="tree"></div>
+  </div>
+
+  <div class="card">
+    <h2 class="sh2">🏗️ 현장 <span class="hint">— 카드를 누르면 펼쳐져 수정·열기 · 🔗 = 연결한 굴착관리도 현장</span></h2>
+    <form class="form admOnly" id="fSite" style="margin:0 0 12px">
+      <label>공사명<select name="projectId" id="newProject" required style="width:220px"></select></label>
+      <label title="공사명 뒤에 붙는 현장 이름">현장명<input name="partName" placeholder="예: 작업구 #3" required style="width:200px"></label>
+      <label title="영문 소문자·숫자·- 2~40자">현장 코드<input name="code" placeholder="영문 소문자·숫자·- (예: gtx-b2-2-ws3)" required pattern="[a-z0-9][a-z0-9_\-]{1,39}" style="width:200px"></label>
+      <button class="btn p">+ 현장 추가</button>
+    </form>    <div id="cSites"></div>
+
+  </div>
+
+  <div class="card" id="users">
+    <h2 class="sh2">👤 사용자 <span class="tag wait" id="waitBadge" hidden></span>
+      <span class="hint">— 카드를 누르면 수정 창이 열립니다</span></h2>
+    <div id="admWrap"><h3 class="uh">🛡️ 전체 관리자</h3><div class="scroll"><table id="tUsers"></table></div></div>
+    <div id="cUsers"></div>
+    <form class="form" id="fUser">
+      <label>아이디<input name="username" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,39}" style="width:150px"></label>
+      <label>이름<input name="displayName" style="width:140px"></label>
+      <label>공사<select name="proj" id="newProj" style="width:220px"></select></label>
+      <label>현장 · 공사 관리자<select name="siteId" id="newSite" style="width:260px"></select></label>
+      <label>역할<select name="role" id="newRole"></select></label>
+      <button class="btn p">+ 사용자 추가</button>
+    </form>
+    <div id="pwShow"></div>
+    <p class="hint">역할 — <b>전체 관리자</b>: 모든 권한 (모든 공사·현장, 공사명·현장·사용자 관리, 지적도 키·아이콘, 굴착관리 연동, 텔레그램, 작업 이력) / <b>공사 관리자</b>: 소속 공사의 모든 현장 — 현장 열기·편집, 그 현장들의 현장 관리자·작업자 추가·승인·비밀번호 (공사명·현장 추가/삭제는 못 함) / <b>현장 관리자</b>: 소속 현장의 도면·프로젝트·측량, 굴착관리 연동·공구 경계 설정 / <b>작업자</b>: 소속 현장 도면 보기·올리기 (공유 설정은 보기만)</p>
+  </div>
+
+  <div class="card admOnly" id="tgCard">
+    <h2>🔔 텔레그램 알림 <span class="hint">— 직원 등록 등 일이 생기면 텔레그램으로 알려 줍니다</span></h2>
+    <div class="tg-grid">
+      <label class="tg-on"><input type="checkbox" id="tgOn"> 알림 사용 (전체)</label>
+      <label>봇 토큰<input id="tgToken" type="password" autocomplete="off" placeholder="123456789:AA…  (BotFather에서 받은 토큰)"></label>
+      <div></div>
+    </div>
+    <h3 class="tg-h3">받는 사람 <span class="hint">— 사람·그룹마다 받을 알림을 따로 고릅니다</span></h3>
+    <div class="tbl-wrap"><table class="tg-tbl"><thead><tr id="tgHead"></tr></thead><tbody id="tgRc"></tbody></table></div>
+    <div class="acts" style="margin-top:8px;justify-content:flex-start;align-items:center"><button class="btn" id="tgAdd" type="button">+ 받는 사람 추가</button><button class="btn" id="tgFind" type="button" title="봇에게 먼저 메시지를 보낸 뒤 누르세요">🔎 봇에게 온 대화방 찾기</button></div>
+    <div id="tgChats"></div>
+    <div class="acts" style="margin-top:12px;justify-content:flex-start;align-items:center"><button class="btn p" id="tgSave">저장</button><button class="btn" id="tgTest">📨 모두에게 테스트</button><button class="btn" id="tgClear">토큰 지우기</button><span class="hint" id="tgState"></span></div>
+    <details class="tg-help"><summary>설정 방법</summary><ol>
+      <li>텔레그램에서 <b>@BotFather</b>에게 <code>/newbot</code>을 보내 봇을 만들고 <b>봇 토큰</b>을 받습니다.</li>
+      <li>만든 봇에게 아무 메시지나 한 번 보냅니다. (그룹으로 받으려면 봇을 그룹에 초대하고 그룹에서 메시지를 보냅니다.)</li>
+      <li>여기에 봇 토큰을 넣고 <b>저장</b> → <b>🔎 봇에게 온 대화방 찾기</b>를 누르면 대화방 목록이 나옵니다. 누르면 받는 사람에 추가됩니다.</li>
+      <li>알림을 받을 사람이 여럿이면 <b>각자 봇에게 메시지를 한 번씩 보낸 뒤</b> 다시 찾기를 누르거나, <b>+ 받는 사람 추가</b>로 Chat ID를 직접 넣습니다.</li>
+      <li><b>알림 사용</b>을 켜고 사람마다 받을 알림을 고른 뒤 <b>저장</b> → <b>📨 테스트</b>로 확인합니다.</li></ol>
+      <p class="hint">토큰은 서버 DB에만 저장되고 화면에는 끝 4자리만 보입니다.</p></details>
+  </div>
+
+  <div class="card admOnly" id="hcCard">
+    <h2>🩺 서비스 상태 <span class="hint">— 앱 · DB · 도면 서비스 · 굴착관리 연동 · 자동 백업 (1분마다 새로 고침)</span></h2>
+    <div class="hc-grid" id="hcGrid"><div class="hint">불러오는 중…</div></div>
+    <div class="acts" style="margin-top:10px;justify-content:flex-start;align-items:center;gap:8px"><button class="btn" id="hcReload" type="button">↻ 새로 고침</button><button class="btn" id="hcRestart" type="button" title="도면 변환이 멈춘 것 같을 때 — 처리 중이던 도면은 차례로 다시 처리됩니다">🔄 도면 서비스 다시 켜기</button><span class="hint" id="hcMsg"></span></div>
+    <details class="tg-help" id="hcErrBox" hidden><summary>최근 오류</summary><div id="hcErr" class="tbl-wrap"></div></details>
+  </div>
+
+  <div class="card admOnly" id="excCard">
+    <h2>🔗 굴착관리 연동 <span class="hint">— 굴착관리도(따로 도는 프로그램)에서 방향·누계 굴진만 읽어 옵니다 · 30분마다 자동</span></h2>
+    <div class="tg-grid" style="grid-template-columns:minmax(220px,1fr) minmax(220px,1fr) auto">
+      <label>굴착관리도 주소<input id="excUrl" placeholder="예: https://exec.bigpi.io 또는 http://192.168.0.6:8095" autocomplete="off"></label>
+      <label>연동 키<input id="excKey" type="password" autocomplete="off" placeholder="굴착관리도 관리자 화면 🔗 터널관리 연동 키에서 만든 키"></label>
+      <div class="acts" style="gap:6px"><button class="btn p" id="excSave" type="button">💾 저장·연결 시험</button><button class="btn d" id="excOff" type="button">⛔ 끄기</button></div>
+    </div>
+    <p class="hint" id="excMsg" style="margin-top:8px"></p>
+    <p class="hint">현장마다 어느 굴착관리도 현장과 이을지는 터널관리 화면의 <b>🔗 굴착관리 연동</b> 탭에서 현장 관리자가 고릅니다. 키는 이 서버 DB에만 저장되고 화면에는 끝 4자리만 보입니다.</p>
+  </div>
+
+  <div class="card">
+    <h2>📜 작업 이력 <span class="hint">— 최근 200건</span></h2>
+    <div class="scroll"><table class="log" id="tLog"></table></div>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<script src="/static/common.js?v=13"></script>
+<script>
+const { api, ROLE_NAME } = GTX;
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2200); };
+const fail = e => alert(e.message);
+let sites = [], users = [], me = null, curSite = null;
+
+const ACTIONS = { exc_settings: '굴착관리 연동 설정', exc_link: '굴착관리도 현장 연결', tunnel_upload: '도면 올림', tunnel_delete: '도면 지움', tunnel_delete_all: '도면 모두 지움', tunnel_extract: '자료 추출', tunnel_convert: '도면 변환', tunnel_pick: '중심선 고름', tunnel_project_add: '프로젝트 추가', tunnel_project_delete: '프로젝트 지움', tunnel_survey_add: '측량 올림', tunnel_survey_delete: '측량 지움', tunnel_restart: '도면 서비스 다시 켜기', tunnel_dem_add: '정밀 지형 올림', tunnel_dem_delete: '정밀 지형 지움', tunnel_extra: '터널 굴착 연동·공구 경계 저장', tunnel_mapkey: '지적도 인증키', tunnel_icon: '터널관리 아이콘', telegram_settings: '텔레그램 알림 설정', login: '로그인', login_fail: '로그인 실패', login_pending: '로그인(승인 대기)', register: '직원 등록', user_approve: '직원 승인', staff: '현장 직원 저장', cycle_settings: '사이클 타임 항목 저장', cycle_sheet: '사이클 타임 저장', password_change: '비밀번호 변경', save_settings: '설정 저장', setup_done: '초기 설정 완료', save_units: '단위수량 저장',
+  save_days: '작업내용 입력 저장', project_create: '공사명 추가', project_update: '공사명 수정', project_delete: '공사명 삭제', site_create: '현장 추가', site_update: '현장 수정', site_delete: '현장 삭제', user_create: '사용자 추가',
+  user_update: '사용자 수정', user_reset_pw: '임시 비밀번호 발급', user_set_pw: '비밀번호 지정', user_delete: '사용자 삭제' };
+
+let projects = [];
+const chips = s => s.exc_code ? `<span class="chip" title="연결한 굴착관리도 현장">🔗 ${esc(s.exc_code)}</span>` : '<span class="hint">굴착관리 연동 없음</span>';
+const projOptions = sel => projects.map(p => `<option value="${p.id}"${+sel === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+function siteOptions(sel, withNone) {   // 공사명별 묶음
+  return (withNone ? '<option value="">— (전체 관리자)</option>' : '') + projects.map(p => {
+    const ss = sites.filter(s => s.project_id === p.id); if (!ss.length) return '';
+    return `<optgroup label="${esc(p.name)}">${ss.map(s => `<option value="${s.id}"${+sel === s.id ? ' selected' : ''}>${esc(s.part_name || s.name)} (${esc(s.code)})</option>`).join('')}</optgroup>`;
+  }).join('');
+}
+/* 사용자 소속: 전체 관리자 = 없음, 공사 관리자 = 🏢 공사 전체, 현장 관리자·작업자 = 현장 */
+function scopeOptions(u) {
+  const sel = u.role === 'pmanager' ? 'p' + u.project_id : u.site_id ? 's' + u.site_id : '';
+  const o = (v, t) => `<option value="${v}"${v === sel ? ' selected' : ''}>${t}</option>`;
+  return (isPM() ? '' : o('', '— (전체 관리자)')) + projects.map(p => {
+    const ss = sites.filter(s => s.project_id === p.id);
+    return `<optgroup label="${esc(p.name)}">${isPM() ? '' : o('p' + p.id, '🏢 공사 전체 (공사 관리자)')}${ss.map(s => o('s' + s.id, '🏗️ ' + esc(s.part_name || s.name) + ' (' + esc(s.code) + ')')).join('')}</optgroup>`;
+  }).join('');
+}
+const scopeVal = v => v.startsWith('p') ? { projectId: +v.slice(1), siteId: '' } : { siteId: v.startsWith('s') ? +v.slice(1) : '', projectId: '' };
+function renderProjects() {
+  const adm = !isPM();
+  $('tree').innerHTML = projects.map(p => {
+    const ss = sites.filter(s => s.project_id === p.id), nu = users.filter(u => u.role !== 'admin' && (u.role === 'pmanager' ? u.project_id === p.id : ss.some(s => s.id === u.site_id))).length;
+    return `<div class="pc${p.is_active ? '' : ' off'}${openCards.has('p' + p.id) ? ' open' : ''}" data-pid="${p.id}">
+      <div class="pc-h" data-pa="fold" title="눌러서 현장 보기"><div class="pc-ic">🏢</div><div class="pc-t"><b>${esc(p.name)}</b><span>현장 ${ss.length} · 사용자 ${nu}</span></div>
+        <span class="dot ${p.is_active ? 'on' : 'off'}" title="${p.is_active ? '사용' : '중지'}">${p.is_active ? '사용' : '중지'}</span>
+        ${adm ? '<button type="button" class="ib" data-pa="edit" title="공사명 수정">✏️</button>' : ''}<span class="pc-v">▾</span></div>
+      ${adm ? `<div class="pc-e" hidden><input data-f="name" value="${esc(p.name)}" placeholder="공사명">
+        <select data-f="active"><option value="1"${p.is_active ? ' selected' : ''}>사용</option><option value="0"${p.is_active ? '' : ' selected'}>중지</option></select>
+        <div class="pc-eb"><button class="btn p" data-pa="save">저장</button><button class="btn" data-pa="cancel">취소</button><button class="btn d" data-pa="del"${ss.length ? ' disabled title="현장이 있는 공사명은 삭제할 수 없습니다"' : ''}>삭제</button></div></div>` : ''}
+      <ul class="pc-s">${ss.map(s => `<li class="${s.is_active ? '' : 'off'}"><div class="pc-sn">🏗️ ${esc(s.part_name || '(현장명 없음)')}</div><div class="pts">${chips(s)}</div></li>`).join('') || '<li class="empty">현장이 없습니다</li>'}</ul>
+    </div>`;
+  }).join('') || '<div class="hint">공사명이 없습니다.</div>';
+  if ($('newProject')) $('newProject').innerHTML = projOptions('');
+}
+function renderSites() {
+  renderProjects();
+  const adm = !isPM();
+  const card = s => `<details class="sc2${s.id === curSite ? ' cur' : ''}${s.is_active ? '' : ' off'}" data-id="${s.id}" data-k="s${s.id}"${openCards.has('s' + s.id) ? ' open' : ''}>
+      <summary><div class="sc2-t"><span class="pc-ic sm">🏗️</span><b>${esc(s.part_name || '(현장명 없음)')}</b><span class="dot ${s.is_active ? 'on' : 'off'}">${s.is_active ? '사용' : '중지'}</span></div>
+        <div class="sc2-s"><span>👤 ${s.users}명</span><span title="굴착관리 연동 마지막으로 가져옴">🔗 ${esc(s.exc_at ? s.exc_at.slice(2, 16).replace(/-/g, '.') : '-')}</span>${s.id === curSite ? '<span class="tag cur">선택됨</span>' : ''}</div>
+        <div class="pts">${chips(s)}</div></summary>
+      <div class="sc2-b">
+        <div class="sc2-e"><label>현장명<input data-f="part" value="${esc(s.part_name)}"></label>
+          <label>상태<select data-f="active"><option value="1"${s.is_active ? ' selected' : ''}>사용</option><option value="0"${s.is_active ? '' : ' selected'}>중지</option></select></label></div>
+        <div class="sc2-m">현장 코드 <span class="code">${esc(s.code)}</span><br>표시 이름: ${esc(s.name)}</div>
+        <div class="sc2-a"><button class="btn p" data-a="open">열기</button><button class="btn" data-a="save">저장</button>${adm ? '<button class="btn d" data-a="del">삭제</button>' : ''}</div>
+      </div>
+    </details>`;
+  const groups = projects.map(p => ({ p, list: sites.filter(s => s.project_id === p.id) }));
+  const rest = sites.filter(s => !projects.some(p => p.id === s.project_id));
+  $('cSites').innerHTML = groups.map(g => `<div class="sg"><div class="gh">🏢 ${esc(g.p.name)} <span class="cnt">${g.list.length}</span></div>
+      <div class="srow">${g.list.map(card).join('') || '<div class="hint" style="padding:8px">현장이 없습니다. 위에서 이 공사명을 고르고 현장을 추가하세요.</div>'}</div></div>`).join('')
+    + (rest.length ? `<div class="sg"><div class="ug-h">공사명 없음</div><div class="srow">${rest.map(card).join('')}</div></div>` : '')
+    || '<div class="hint">등록된 현장이 없습니다.</div>';
+  fillNewUser(true);
+}
+/* 현장·사용자 보기: 자동(폰·태블릿 터치 → 카드) / 카드 / 표. 카드는 접혀 있고 누르면 펼쳐짐 */
+const openCards = new Set();
+const VIEWS = {};
+Object.values(VIEWS).forEach(V => { V.v = localStorage.getItem(V.key) || 'auto'; });
+const autoCard = () => innerWidth <= 760 || (matchMedia('(pointer:coarse)').matches && innerWidth < 1100);
+function applyViews() {
+  Object.values(VIEWS).forEach(V => {
+    const card = V.v === 'auto' ? autoCard() : V.v === 'card';
+    $(V.card).hidden = !card; $(V.tbl).hidden = card;
+    document.querySelectorAll(`#${V.seg} button`).forEach(b => b.classList.toggle('on', b.dataset.v === V.v));
+  });
+}
+const applySiteView = applyViews;
+Object.values(VIEWS).forEach(V => {
+  $(V.seg).addEventListener('click', e => { const v = e.target.closest('button')?.dataset.v; if (!v) return; V.v = v; localStorage.setItem(V.key, v); applyViews(); });
+  $(V.card).addEventListener('toggle', e => { const k = e.target.dataset?.k; if (k) e.target.open ? openCards.add(k) : openCards.delete(k); }, true);
+});
+addEventListener('resize', applyViews);
+const contact = u => (u.phone || u.email) ? `<div class="hint" style="margin-top:3px">${esc([u.phone, u.email].filter(Boolean).join(' · '))}</div>` : '';
+function renderUsers() {
+  const nWait = users.filter(u => !u.approved).length;
+  $('waitBadge').hidden = !nWait; $('waitBadge').textContent = `승인 대기 ${nWait}명`;
+  const admins = users.filter(u => u.role === 'admin'), others = users.filter(u => u.role !== 'admin');
+  $('admWrap').hidden = !admins.length;
+  $('tUsers').innerHTML = `<thead><tr><th>아이디</th><th>이름</th><th>역할</th><th>소속 (공사·현장)</th><th>상태</th><th>최근 로그인</th><th style="width:330px">동작</th></tr></thead><tbody>${
+    admins.map(u => `<tr data-id="${u.id}">
+      <td><input data-f="username" value="${esc(u.username)}" title="아이디 변경 후 ‘저장’"><div>${u.approved ? '' : '<span class="tag wait">승인 대기</span> '}${u.must_change_pw ? '<span class="tag off" title="다음 로그인 시 비밀번호 변경">임시 비번</span>' : ''}</div></td>
+      <td><input data-f="displayName" value="${esc(u.display_name)}">${contact(u)}</td>
+      <td><select data-f="role">${Object.entries(ROLE_NAME).filter(([k]) => !isPM() || k === 'manager' || k === 'worker').map(([k, v]) => `<option value="${k}"${u.role === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
+      <td><select data-f="siteId">${scopeOptions(u)}</select></td>
+      <td><select data-f="active"><option value="1"${u.is_active ? ' selected' : ''}>사용</option><option value="0"${u.is_active ? '' : ' selected'}>중지</option></select></td>
+      <td>${esc(u.last_login_at || '-')}</td>
+      <td><div class="acts">${u.approved ? '' : '<button class="btn p" data-a="approve">✅ 승인</button>'}<button class="btn" data-a="save">저장</button><button class="btn" data-a="setpw">비번 지정</button><button class="btn" data-a="pw" title="임시 비밀번호 발급">임시 비번</button>${u.id === me.id ? '' : '<button class="btn d" data-a="del">삭제</button>'}</div></td></tr>`).join('')}</tbody>`;
+  // 전체 관리자 외에는 카드 — 공사별로 묶고, 누르면 수정 창
+  const projOf = u => u.role === 'pmanager' ? u.project_id : (sites.find(s => s.id === u.site_id) || {}).project_id;
+  const order = { pmanager: 0, manager: 1, worker: 2 };
+  const card = u => {
+    const sc = u.role === 'pmanager' ? '🏢 공사 전체' : '🏗️ ' + ((sites.find(s => s.id === u.site_id) || {}).part_name || u.site_name || '-');
+    const RS = { pmanager: '공사 관리자', manager: '현장 관리자', worker: '작업자' };
+    const st = (u.approved ? '' : '<span class="tag wait">승인 대기</span>') + (u.must_change_pw ? '<span class="tag off">임시 비번</span>' : '') + (u.is_active ? '' : '<span class="tag off">중지</span>');
+    return `<button type="button" class="uc${u.is_active ? '' : ' off'}${u.approved ? '' : ' wait'}" data-uid="${u.id}">
+      <div class="n1"><span class="av${u.role === 'pmanager' ? ' pm' : ''}">${esc((u.display_name || u.username).slice(0, 1))}</span><span class="nm">${esc(u.display_name || u.username)}<small>${esc(u.username)}</small></span><span class="tag role${u.role === 'pmanager' ? ' pm' : ''}">${esc(RS[u.role] || u.role)}</span></div>
+      <div class="n2"><span>${esc(sc)}</span>${u.phone ? '<span>📞 ' + esc(u.phone) + '</span>' : ''}</div>${st ? `<div class="tags">${st}</div>` : ''}</button>`;
+  };
+  const groups = projects.map(p => ({ name: p.name, list: others.filter(u => projOf(u) === p.id) })).filter(g => g.list.length);
+  const rest = others.filter(u => !projects.some(p => p.id === projOf(u)));
+  if (rest.length) groups.push({ name: '소속 없음', list: rest });
+  $('cUsers').innerHTML = groups.map(g => `<div class="ug"><div class="gh">🏢 ${esc(g.name)} <span class="cnt">${g.list.length}</span></div><div class="ugrid">${
+    g.list.sort((a, b) => (a.approved - b.approved) || (order[a.role] - order[b.role]) || String(a.site_id).localeCompare(String(b.site_id)) || a.username.localeCompare(b.username)).map(card).join('')}</div></div>`).join('')
+    || '<div class="hint" style="margin-top:10px">사용자가 없습니다.</div>';
+}
+/* 사용자 수정 창 */
+function openUserDlg(u) {
+  const bg = document.createElement('div'); bg.className = 'dlg-bg';
+  bg.innerHTML = `<div class="dlg ue" data-id="${u.id}"><h3>👤 ${esc(u.display_name || u.username)} ${u.approved ? '' : '<span class="tag wait">승인 대기</span>'}</h3>
+    <div class="r2"><label>아이디<input data-f="username" value="${esc(u.username)}"></label><label>이름<input data-f="displayName" value="${esc(u.display_name)}"></label></div>
+    <div class="r2"><label>공사<select data-f="proj"></select></label><label>현장 · 공사 관리자<select data-f="siteId"></select></label></div>
+    <div class="r2"><label>역할<select data-f="role"></select></label>
+      <label>상태<select data-f="active"><option value="1"${u.is_active ? ' selected' : ''}>사용</option><option value="0"${u.is_active ? '' : ' selected'}>중지</option></select></label></div>
+    <div class="info">${[u.phone, u.email].filter(Boolean).map(esc).join(' · ') || ''}${u.phone || u.email ? '<br>' : ''}최근 로그인: ${esc(u.last_login_at || '-')} · 등록: ${esc((u.created_at || '').slice(0, 10))}</div>
+    ${u.approved ? '' : '<button class="btn p" data-a="approve" style="width:100%;height:40px;margin-top:12px">✅ 승인 — 사용 가능하게 하기</button>'}
+    <div class="acts2"><button class="btn p" data-a="save">저장</button><button class="btn" data-a="setpw">비번 지정</button><button class="btn" data-a="pw">임시 비번</button>${u.id === me.id ? '' : '<button class="btn d" data-a="del">삭제</button>'}<span class="sp"></span><button class="btn" data-a="close">닫기</button></div></div>`;
+  document.body.appendChild(bg);
+  { const d = bg.querySelector('.dlg'), q = f => d.querySelector(`[data-f=${f}]`);
+    setScope(q('proj'), q('siteId'), q('role'), u);
+    q('proj').onchange = q('siteId').onchange = () => fillScope(q('proj'), q('siteId'), q('role')); }
+  const close = () => { bg.remove(); document.removeEventListener('keydown', esc_); };
+  const esc_ = e => { if (e.key === 'Escape' && !document.querySelectorAll('.dlg-bg')[1]) close(); };
+  document.addEventListener('keydown', esc_);
+  bg.addEventListener('click', e => { if (e.target === bg || e.target.dataset.a === 'close') return close(); onUserAction(e).then(ok => { if (ok) close(); }); });
+  bg.querySelector('[data-f=displayName]').focus();
+}
+$('cUsers').addEventListener('click', e => { const c = e.target.closest('[data-uid]'); if (c) openUserDlg(users.find(x => x.id === +c.dataset.uid)); });
+/* 텔레그램 알림 설정 — 봇 1개, 받는 사람 여러 곳 */
+let TG = null, RC = [];
+const tgEvKeys = () => Object.keys(TG.eventNames);
+function rcFromDom() {
+  return [...document.querySelectorAll('#tgRc tr[data-i]')].map(tr => ({
+    name: tr.querySelector('[data-f=name]').value.trim(), chatId: tr.querySelector('[data-f=chatId]').value.trim(),
+    enabled: tr.querySelector('[data-f=on]').checked,
+    events: Object.fromEntries(tgEvKeys().map(k => [k, tr.querySelector(`[data-ev=${k}]`).checked])) }));
+}
+function renderRc() {
+  $('tgHead').innerHTML = '<th>사용</th><th>이름</th><th>Chat ID</th>' + tgEvKeys().map(k => `<th>${esc(TG.eventNames[k])}</th>`).join('') + '<th></th>';
+  $('tgRc').innerHTML = RC.length ? RC.map((r, i) => `<tr data-i="${i}">
+      <td class="on"><label><input type="checkbox" data-f="on"${r.enabled ? ' checked' : ''}><span class="ml">사용</span></label></td>
+      <td class="nm"><label><span class="ml">이름</span><input type="text" data-f="name" maxlength="40" value="${esc(r.name)}" placeholder="예: 박순환"></label></td>
+      <td class="cid"><label><span class="ml">Chat ID</span><input type="text" data-f="chatId" maxlength="40" value="${esc(r.chatId)}" placeholder="123456789"></label></td>
+      ${tgEvKeys().map(k => `<td class="ev"><label><input type="checkbox" data-ev="${k}"${r.events[k] ? ' checked' : ''}><span class="ml">${esc(TG.eventNames[k])}</span></label></td>`).join('')}
+      <td class="ac"><div class="rcacts"><button class="btn" type="button" data-rc="test" title="이 사람에게만 테스트">📨</button><button class="btn" type="button" data-rc="del" title="삭제">🗑️</button></div><div class="st" data-st></div></td></tr>`).join('')
+    : `<tr><td class="empty" colspan="${4 + tgEvKeys().length}">받는 사람이 없습니다. ‘+ 받는 사람 추가’ 또는 ‘🔎 대화방 찾기’로 넣으세요.</td></tr>`;
+}
+function renderTg() {
+  $('tgOn').checked = TG.enabled; $('tgToken').value = '';
+  $('tgToken').placeholder = TG.tokenSet ? `저장됨 (${TG.tokenHint}) — 바꿀 때만 입력` : '123456789:AA…  (BotFather에서 받은 토큰)';
+  $('tgClear').hidden = !TG.tokenSet;
+  RC = TG.recipients.map(x => ({ ...x, events: { ...x.events } })); renderRc();
+}
+const newRc = (name = '', chatId = '') => ({ name, chatId, enabled: true, events: Object.fromEntries(tgEvKeys().map(k => [k, k !== 'approve'])) });
+async function loadTg() { try { TG = await api('GET', '/api/admin/telegram'); renderTg(); } catch (err) { $('tgState').textContent = '⚠️ ' + err.message; } }
+async function saveTg(extra = {}) {
+  TG = await api('PUT', '/api/admin/telegram', { enabled: $('tgOn').checked, token: $('tgToken').value.trim(), recipients: rcFromDom(), ...extra });
+  renderTg(); $('tgState').textContent = '✅ 저장했습니다 ' + new Date().toLocaleTimeString('ko-KR');
+}
+const dirty = () => JSON.stringify(rcFromDom()) !== JSON.stringify(TG.recipients) || $('tgOn').checked !== TG.enabled || !!$('tgToken').value.trim();
+$('tgSave').onclick = () => saveTg().catch(fail);
+$('tgAdd').onclick = () => { RC = rcFromDom(); RC.push(newRc()); renderRc(); $('tgRc').querySelector('tr:last-child [data-f=name]').focus(); };
+$('tgClear').onclick = () => { if (confirm('저장된 봇 토큰을 지울까요? 알림도 꺼집니다.')) { $('tgOn').checked = false; saveTg({ clearToken: true }).catch(fail); } };
+const showResults = rs => rs.map(r => `${r.ok ? '✅' : '⚠️'} ${r.name || r.chatId}${r.ok ? '' : ' — ' + r.error}`).join(' · ');
+$('tgTest').onclick = async () => {
+  try { if (dirty()) await saveTg(); $('tgState').textContent = '보내는 중…';
+    const r = await api('POST', '/api/admin/telegram/test', {}); $('tgState').textContent = showResults(r.results); }
+  catch (err) { $('tgState').textContent = '⚠️ ' + err.message; }
+};
+$('tgRc').addEventListener('click', async e => {
+  const b = e.target.closest('[data-rc]'); if (!b) return;
+  const tr = b.closest('tr'), i = +tr.dataset.i;
+  if (b.dataset.rc === 'del') { RC = rcFromDom(); const x = RC[i]; if ((x.name || x.chatId) && !confirm(`'${x.name || x.chatId}'을(를) 받는 사람에서 뺄까요? (저장을 눌러야 반영)`)) return; RC.splice(i, 1); renderRc(); return; }
+  const st = tr.querySelector('[data-st]'), cid = tr.querySelector('[data-f=chatId]').value.trim();
+  try { if (dirty()) await saveTg(); st.textContent = '보내는 중…';
+    const r = await api('POST', '/api/admin/telegram/test', { chatId: cid });
+    const row = [...document.querySelectorAll('#tgRc tr[data-i]')].find(t => t.querySelector('[data-f=chatId]').value.trim() === cid);
+    if (row) row.querySelector('[data-st]').textContent = r.results[0].ok ? '✅ 보냄' : '⚠️ ' + r.results[0].error; }
+  catch (err) { st.textContent = '⚠️ ' + err.message; }
+});
+$('tgFind').onclick = async () => {
+  try {
+    if ($('tgToken').value.trim()) await saveTg();
+    const r = await api('POST', '/api/admin/telegram/chats'), have = new Set(rcFromDom().map(x => x.chatId));
+    const c = r.chats.filter(x => !have.has(x.id));
+    $('tgChats').innerHTML = c.length ? `<p class="hint" style="margin:8px 0 0">누르면 받는 사람에 추가됩니다:</p><div class="tgc">${c.map(x => `<button class="btn" type="button" data-cid="${esc(x.id)}" data-nm="${esc(x.name)}">+ ${esc(x.name || x.id)} <span class="hint">${esc(x.type)} · ${esc(x.id)}</span></button>`).join('')}</div>`
+      : `<p class="hint">${r.chats.length ? '봇에게 온 대화방은 모두 이미 들어 있습니다.' : '봇에게 온 메시지가 없습니다. 받을 사람이 텔레그램에서 봇에게 아무 메시지나 보낸 뒤 다시 누르세요.'}</p>`;
+  } catch (err) { fail(err); }
+};
+$('tgChats').addEventListener('click', e => { const b = e.target.closest('[data-cid]'); if (!b) return; RC = rcFromDom(); RC.push(newRc(b.dataset.nm, b.dataset.cid)); renderRc(); b.remove(); toast('받는 사람에 넣었습니다. 저장을 누르세요.'); });
+
+// 🩺 서비스 상태판
+const fmtB = b => b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round((b || 0) / 1024) + ' KB';
+const fmtUp = s => s >= 86400 ? `${Math.floor(s / 86400)}일 ${Math.floor(s % 86400 / 3600)}시간` : s >= 3600 ? `${Math.floor(s / 3600)}시간 ${Math.floor(s % 3600 / 60)}분` : `${Math.floor(s / 60)}분`;
+const fmtT = t => t ? new Date(t * 1000).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+async function loadHealth() {
+  let h; try { h = await api('GET', '/api/admin/health'); } catch (err) { $('hcGrid').innerHTML = `<div class="hc bad"><b>⚠️ 상태를 읽지 못했습니다</b><span>${esc(err.message)}</span></div>`; return; }
+  const c = h.conv || {}, b = h.backup, bAge = b ? h.now - b.t : Infinity, cOk = c.code === 200 && c.ok;
+  const bar = (u, m) => { const p = m ? Math.min(100, u / m * 100) : 0; return `<i class="hc-bar"><i style="width:${p.toFixed(1)}%;background:${p >= 90 ? '#d32f2f' : p >= 70 ? '#ef6c00' : '#2e7d32'}"></i></i>${fmtB(u)} / ${fmtB(m)} (${p.toFixed(0)}%)`; };
+  const box = (ok, title, rows) => `<div class="hc ${ok === true ? 'ok' : ok === false ? 'bad' : 'warn'}"><b>${ok === true ? '✅' : ok === false ? '❌' : '⚠️'} ${title}</b>${rows.map(([k, v]) => `<span><em>${k}</em>${v}</span>`).join('')}</div>`;
+  $('hcGrid').innerHTML = [
+    box(true, '앱 서비스', [['버전', esc(h.app.version)], ['켜진 시간', fmtUp(h.app.uptime)], ['메모리', fmtB(h.app.rss)], ['Node', esc(h.app.node)], ['최근 오류', h.app.errors.length + '건']]),
+    box(h.db.ok, 'DB (MySQL)', h.db.ok ? [['응답', h.db.ms + ' ms'], ['크기', fmtB(h.db.bytes)], ['사용자 · 현장', `${h.db.users}명 · ${h.db.sites}곳`], ['로그인 세션', h.db.sessions + '개']] : [['오류', esc(h.db.error || '')]]),
+    box(cOk, '도면 서비스', cOk ? [['켜진 시간', fmtUp(c.uptime)], ['처리 중', c.busy && c.busy.id ? `현장 ${esc(c.busy.sid)} · ${fmtUp(h.now - c.busy.t)}째` : '없음'], ['차례', c.queue + '개'], ['도면 저장소', bar(c.used, c.max)], ['측량 저장소', bar(c.svUsed, c.svMax)], ['최근 오류', (c.errors || []).length + '건']] : [['상태', '응답 없음'], ['오류', esc(c.error || String(c.code))]]),
+    box(!h.exc.configured ? null : h.exc.last.ok === false ? false : h.exc.last.ok ? true : null, '🔗 굴착관리 연동', h.exc.configured ? [['굴착관리도', esc(h.exc.url)], ['마지막 가져옴', h.exc.last.at ? fmtT(h.exc.last.at / 1000) : '아직'], ['결과', h.exc.last.ok === false ? '⚠️ ' + esc(h.exc.last.error) : h.exc.last.ok ? `정상 · 현장 ${h.exc.last.sites}곳` : '-'], ['연결한 현장', (h.db.linked ?? 0) + '곳']] : [['상태', '꺼짐 — 아래 🔗 굴착관리 연동에서 주소·키를 넣으세요']]),
+    box(!b ? false : bAge < 36 * 3600 ? (b.ok ? true : false) : null, '자동 백업 (매일 03:30)', b ? [['마지막', fmtT(b.t) + (bAge >= 36 * 3600 ? ' — 하루 넘게 안 됨' : '')], ['결과', b.ok ? '정상' : '⚠️ ' + esc(b.error || '실패')], ['DB 덤프', fmtB(b.db)], ['도면 저장소', fmtB(b.files)], ['보관', `${b.keep}일 · ${b.count}벌 · ${fmtB(b.total)}`], ['위치', esc(b.dir || '')]] : [['상태', '아직 백업 기록이 없습니다']]),
+  ].join('');
+  const errs = [...h.app.errors.map(e => ['앱', e]), ...(c.errors || []).map(e => ['도면 서비스', e])].sort((x, y) => y[1].t - x[1].t);
+  $('hcErrBox').hidden = !errs.length;
+  $('hcErr').innerHTML = `<table><thead><tr><th>시각</th><th>어디</th><th>내용</th></tr></thead><tbody>${errs.map(([w, e]) => `<tr><td>${fmtT(e.t)}</td><td>${w}${e.where ? ' · ' + esc(e.where) : ''}</td><td>${esc(e.msg)}</td></tr>`).join('')}</tbody></table>`;
+  $('hcMsg').textContent = '확인 ' + new Date().toLocaleTimeString('ko-KR');
+}
+$('hcReload').onclick = () => loadHealth();
+// 🔗 굴착관리 연동 설정
+const excShow = c => { $('excUrl').value = c.url || ''; $('excKey').value = ''; $('excKey').placeholder = c.keySet ? `저장됨 ${c.keyHint} — 바꿀 때만 넣으세요` : '굴착관리도 관리자 화면 🔗 터널관리 연동 키에서 만든 키';
+  $('excOff').disabled = !c.url && !c.keySet; $('excMsg').textContent = c.url && c.keySet ? `✅ 켜짐 · ${c.url}${c.last && c.last.at ? ' · 마지막 가져옴 ' + fmtT(c.last.at / 1000) + (c.last.ok === false ? ' ⚠️ ' + c.last.error : '') : ''}` : '⛔ 꺼짐'; };
+async function loadExc() { try { excShow(await api('GET', '/api/admin/exc')); } catch (err) { $('excMsg').textContent = '⚠️ ' + err.message; } }
+$('excSave').onclick = async () => { $('excMsg').textContent = '⏳ 굴착관리도에 연결해 보는 중…';
+  try { const r = await api('PUT', '/api/admin/exc', { url: $('excUrl').value.trim(), key: $('excKey').value.trim() }); excShow(r); $('excMsg').textContent = `✅ 연결했습니다 — 굴착관리도 현장 ${r.sites}곳이 보입니다.`; toast('굴착관리 연동을 저장했습니다.'); loadHealth(); }
+  catch (err) { $('excMsg').textContent = '⚠️ ' + err.message; } };
+$('excOff').onclick = async () => { if (!confirm('굴착관리 연동을 끌까요?\n주소·키를 지웁니다. 현장마다 마지막으로 가져온 값은 남습니다.')) return;
+  try { excShow(await api('PUT', '/api/admin/exc', { clear: true })); toast('연동을 껐습니다.'); } catch (err) { fail(err); } };
+$('hcRestart').onclick = async () => { if (!confirm('도면 서비스를 다시 켤까요?\n처리 중이던 도면은 다시 켜진 뒤 차례로 다시 처리됩니다 (약 10초).')) return;
+  try { $('hcMsg').textContent = '다시 켜는 중…'; await api('POST', '/api/admin/conv-restart', {}); setTimeout(loadHealth, 8000); } catch (err) { fail(err); } };
+let hcTimer = null;
+
+async function loadAll() {
+  const [s, u, l] = await Promise.all([api('GET', '/api/admin/sites'), api('GET', '/api/admin/users'), api('GET', '/api/admin/audit')]);
+  sites = s.sites; projects = s.projects || []; curSite = s.currentSiteId; users = u.users;
+  renderSites(); renderUsers(); if (!TG && !isPM()) loadTg();
+  if (!isPM() && !hcTimer) { loadHealth(); loadExc(); hcTimer = setInterval(() => { if (!document.hidden) loadHealth(); }, 60e3); }
+  $('tLog').innerHTML = `<thead><tr><th>시각</th><th>현장</th><th>사용자</th><th>작업</th><th>내용</th><th>IP</th></tr></thead><tbody>${
+    l.logs.map(x => `<tr><td>${esc(x.created_at)}</td><td>${esc(x.site || '')}</td><td>${esc(x.username)}</td><td>${esc(ACTIONS[x.action] || x.action)}</td><td>${esc(x.detail)}</td><td>${esc(x.ip)}</td></tr>`).join('')}</tbody>`;
+}
+function showPw(username, pw) {
+  $('pwShow').innerHTML = `<div class="pw-show">🔑 <b>${esc(username)}</b> 임시 비밀번호: <code>${esc(pw)}</code> — 이 화면에서 한 번만 보입니다. 사용자에게 전달하세요. 첫 로그인 때 새 비밀번호로 바꾸게 됩니다.</div>`;
+}
+
+async function onSiteAction(e) {
+  const a = e.target.dataset.a; if (!a) return;
+  const tr = e.target.closest('[data-id]'), id = +tr.dataset.id, s = sites.find(x => x.id === id);
+  try {
+    if (a === 'open') { await api('POST', '/api/admin/select-site', { siteId: id }); location.href = '/tunnel'; }
+    if (a === 'save') { await api('PUT', `/api/admin/sites/${id}`, { projectId: s.project_id, partName: tr.querySelector('[data-f=part]').value.trim(), isActive: tr.querySelector('[data-f=active]').value === '1' }); toast('저장했습니다.'); loadAll(); }
+    if (a === 'del') {
+      const c = prompt(`현장 '${s.name}'과(와) 소속 사용자·모든 데이터가 삭제됩니다. 되돌릴 수 없습니다.\n삭제하려면 현장 코드(${s.code})를 입력하세요.`);
+      if (c == null) return toast('취소되었습니다.');
+      await api('DELETE', `/api/admin/sites/${id}`, { confirmCode: c.trim() }); toast('삭제했습니다.'); loadAll();
+    }
+  } catch (err) { fail(err); }
+}
+
+$('tree').addEventListener('click', async e => {
+  const a = e.target.closest('[data-pa]')?.dataset.pa; if (!a) return;
+  const tr = e.target.closest('[data-pid]'), id = +tr.dataset.pid, p = projects.find(x => x.id === id);
+  if (a === 'fold') { const o = tr.classList.toggle('open'); o ? openCards.add('p' + id) : openCards.delete('p' + id); if (!o) { tr.querySelector('.pc-e') && (tr.querySelector('.pc-e').hidden = true); tr.classList.remove('editing'); } return; }
+  if (a === 'edit') { tr.classList.add('open'); openCards.add('p' + id); }
+  if (a === 'edit' || a === 'cancel') { const ed = tr.querySelector('.pc-e'); ed.hidden = a === 'cancel'; tr.classList.toggle('editing', a === 'edit'); if (a === 'edit') ed.querySelector('input').focus(); return; }
+  try {
+    if (a === 'save') { await api('PUT', `/api/admin/projects/${id}`, { name: tr.querySelector('[data-f=name]').value.trim(), isActive: tr.querySelector('[data-f=active]').value === '1' }); toast('저장했습니다. 소속 현장 이름도 함께 바뀌었습니다.'); loadAll(); }
+    if (a === 'del') { if (!confirm(`공사명 '${p.name}'을(를) 삭제할까요?`)) return; await api('DELETE', `/api/admin/projects/${id}`); toast('삭제했습니다.'); loadAll(); }
+  } catch (err) { fail(err); }
+});
+if ($('fProject')) $('fProject').onsubmit = async e => {
+  e.preventDefault(); const f = e.target;
+  try { await api('POST', '/api/admin/projects', { name: f.name.value.trim() }); f.reset(); toast('공사명을 추가했습니다.'); loadAll(); } catch (err) { fail(err); }
+};
+$('cSites').addEventListener('click', onSiteAction);
+$('cSites').addEventListener('toggle', e => { const k = e.target.dataset?.k; if (k) e.target.open ? openCards.add(k) : openCards.delete(k); }, true);
+async function onUserAction(e) {
+  const a = e.target.dataset.a; if (!a) return;
+  const tr = e.target.closest('[data-id]'), id = +tr.dataset.id, u = users.find(x => x.id === id);
+  const v = f => tr.querySelector(`[data-f=${f}]`).value;
+  try {
+    if (a === 'setpw') return setPwDialog(u);
+    if (a === 'close') return false;
+    if (a === 'approve') { if (!confirm(`'${u.display_name || u.username}' (${u.phone || u.username}) 직원을 승인할까요?\n현장: ${u.site_name || '-'} · 역할: ${ROLE_NAME[u.role] || u.role}\n승인하면 바로 로그인해서 사용할 수 있습니다.`)) return;
+      const r = await api('POST', `/api/admin/users/${id}/approve`); toast(r.staffAdded ? '승인했습니다. 현장 직원 목록에도 추가했습니다.' : '승인했습니다.'); loadAll(); return true; }
+    if (a === 'save') { if (!v('role')) throw new Error('공사와 현장(또는 공사 관리자)을 고르세요.');
+      await api('PUT', `/api/admin/users/${id}`, { username: v('username').trim(), displayName: v('displayName'), role: v('role'), ...(v('role') === 'admin' ? {} : scopeVal(v('siteId'))), isActive: v('active') === '1' }); toast('저장했습니다.'); loadAll(); return true; }
+    if (a === 'pw') { if (!confirm(`'${u.username}'의 비밀번호를 초기화할까요?`)) return; const r = await api('POST', `/api/admin/users/${id}/reset-password`); showPw(u.username, r.tempPassword); loadAll(); return true; }
+    if (a === 'del') { if (!confirm(`사용자 '${u.username}'를 삭제할까요?`)) return; await api('DELETE', `/api/admin/users/${id}`); toast('삭제했습니다.'); loadAll(); return true; }
+  } catch (err) { fail(err); }
+  return false;
+}
+$('tUsers').addEventListener('click', onUserAction);
+if ($('fSite')) $('fSite').onsubmit = async e => {
+  e.preventDefault(); const f = e.target;
+  try { await api('POST', '/api/admin/sites', { projectId: f.projectId.value, partName: f.partName.value.trim(), code: f.code.value.trim() }); f.reset(); toast('현장을 추가했습니다.'); loadAll(); }
+  catch (err) { fail(err); }
+};
+$('fUser').onsubmit = async e => {
+  e.preventDefault(); const f = e.target;
+  try {
+    if (!f.role.value) throw new Error('공사와 현장(또는 공사 관리자)을 고르세요.');
+    const r = await api('POST', '/api/admin/users', { username: f.username.value.trim(), displayName: f.displayName.value.trim(), role: f.role.value, ...(f.role.value === 'admin' ? {} : scopeVal(f.siteId.value)) });
+    showPw(f.username.value.trim(), r.tempPassword); f.reset(); fillNewUser(true); loadAll();
+  } catch (err) { fail(err); }
+};
+// 관리자가 비밀번호 직접 지정
+function setPwDialog(u) {
+  const bg = document.createElement('div'); bg.className = 'dlg-bg';
+  bg.innerHTML = `<form class="dlg"><h3>🔑 비밀번호 지정 — <span></span></h3>
+    <label>새 비밀번호 (8자 이상)<input type="password" name="p1" autocomplete="new-password" minlength="8" required></label>
+    <label>새 비밀번호 확인<input type="password" name="p2" autocomplete="new-password" minlength="8" required></label>
+    <label class="chk"><input type="checkbox" name="must"> 다음 로그인 때 사용자가 직접 바꾸게 하기</label>
+    <div class="e"></div><div class="b"><button type="button" class="btn" data-x>취소</button><button class="btn p">지정</button></div></form>`;
+  bg.querySelector('h3 span').textContent = u.username;     // textContent: 사용자 값 이스케이프
+  document.body.appendChild(bg);
+  const f = bg.querySelector('form'), e = bg.querySelector('.e'), close = () => bg.remove();
+  bg.querySelector('[data-x]').onclick = () => { close(); toast('취소되었습니다.'); };
+  f.onsubmit = async ev => {
+    ev.preventDefault(); e.textContent = '';
+    if (f.p1.value !== f.p2.value) { e.textContent = '비밀번호가 서로 다릅니다.'; return; }
+    try { await api('POST', `/api/admin/users/${u.id}/password`, { password: f.p1.value, mustChange: f.must.checked }); close(); toast(`'${u.username}' 비밀번호를 지정했습니다.`); loadAll(); }
+    catch (err) { e.textContent = err.message; }
+  };
+  f.p1.focus();
+}
+/* 공사 → (현장 | 공사 관리자) → 역할 순서로 고름 — 사용자 추가와 사용자 수정 창에서 같이 씀 */
+function fillScope(pSel, sSel, rSel, reset) {
+  if (reset) {
+    const cur = pSel.value;
+    pSel.innerHTML = (isPM() ? '' : '<option value="">— 공사 선택 —</option>') + projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('') + (isPM() ? '' : '<option value="admin">— 없음 (전체 관리자)</option>');
+    if ([...pSel.options].some(o => o.value === cur)) pSel.value = cur;
+  }
+  const pv = pSel.value, curS = sSel.value;
+  if (pv === 'admin') { sSel.innerHTML = '<option value="">— 모든 공사 —</option>'; sSel.disabled = true; }
+  else if (!pv) { sSel.innerHTML = '<option value="">— 먼저 공사를 고르세요 —</option>'; sSel.disabled = true; }
+  else {
+    const ss = sites.filter(x => x.project_id === +pv);
+    sSel.innerHTML = '<option value="">— 현장 또는 공사 관리자 —</option>' + (isPM() ? '' : `<option value="p${pv}">🏢 공사 관리자 (이 공사의 모든 현장)</option>`) +
+      ss.map(x => `<option value="s${x.id}">🏗️ ${esc(x.part_name || x.name)} (${esc(x.code)})</option>`).join('');
+    sSel.disabled = false;
+    if ([...sSel.options].some(o => o.value === curS)) sSel.value = curS;
+  }
+  const sv = sSel.value, curR = rSel.value;
+  const roles = pv === 'admin' ? ['admin'] : sv.startsWith('p') ? ['pmanager'] : sv.startsWith('s') ? ['manager', 'worker'] : [];
+  rSel.innerHTML = roles.length ? roles.map(k => `<option value="${k}">${ROLE_NAME[k]}</option>`).join('') : '<option value="">— 현장을 먼저 고르세요 —</option>';
+  rSel.disabled = !roles.length;
+  if (roles.includes(curR)) rSel.value = curR;
+}
+// 사용자의 지금 소속을 세 칸에 채움
+function setScope(pSel, sSel, rSel, u) {
+  const pid = u.role === 'admin' ? 'admin' : u.role === 'pmanager' ? u.project_id : (sites.find(s => s.id === u.site_id) || {}).project_id;
+  fillScope(pSel, sSel, rSel, true);
+  pSel.value = pid == null ? '' : String(pid); fillScope(pSel, sSel, rSel);
+  sSel.value = u.role === 'pmanager' ? 'p' + u.project_id : u.site_id ? 's' + u.site_id : ''; fillScope(pSel, sSel, rSel);
+  rSel.value = u.role; fillScope(pSel, sSel, rSel);
+}
+const fillNewUser = reset => fillScope($('newProj'), $('newSite'), $('newRole'), reset);
+$('newProj').onchange = () => fillNewUser(); $('newSite').onchange = () => fillNewUser();
+const isPM = () => me && me.role === 'pmanager';
+
+api('GET', '/api/me').then(r => {
+  me = r.user; document.body.classList.toggle('pm', isPM());
+  if (isPM()) document.querySelectorAll('.admOnly').forEach(e => e.remove());   // 공사 관리자: 공사명·현장 추가/삭제, 텔레그램은 전체 관리자만
+  GTX.mountShell('admin', r.user, r.site); return loadAll(); }).catch(fail);
+</script>
+</body>
+</html>
