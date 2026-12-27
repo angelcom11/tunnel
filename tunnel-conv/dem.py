@@ -3,9 +3,9 @@
 
 파일: .zip(안의 zip도 풂) · GeoTIFF(.tif) · ERDAS(.img, 국토지리정보원 공개 DEM) · ESRI ASCII(.asc) · x y z 글자(.txt/.xyz/.csv) 등 GDAL이 읽는 것
   좌표계가 적힌 래스터는 도면 좌표계(EPSG:crs)로 바꿔 넣고, 좌표계가 없는 것(asc·xyz)은 도면과 같은 TM 좌표로 봄
-API: 브이월드 DEM 타일(Layer=dem, 65×65 float32, 왼쪽 아래부터) — 인증키는 우리 서버가 머리글로만 넘김
+API: 브이월드 DEM 타일(Layer=dem, 65×65 float32 little-endian, 첫 줄 = 북쪽, 서→동) — 인증키는 우리 서버가 머리글로만 넘김
 """
-import os, re, json, math, zipfile, shutil, subprocess, struct, tempfile, urllib.request, concurrent.futures
+import os, re, json, math, zipfile, shutil, subprocess, struct, tempfile, urllib.request, urllib.parse, concurrent.futures
 import numpy as np
 
 RASTER = ('.tif', '.tiff', '.img', '.asc', '.dem', '.bil', '.flt', '.hgt', '.adf', '.grd', '.nc', '.dt0', '.dt1', '.dt2')
@@ -159,20 +159,36 @@ def build_files(paths, crs, bbox, log=print, pad=2000.0):
 
 # ------------------------------------------------------------------ 브이월드 DEM API
 VW_URL = 'https://xdworld.vworld.kr/XDServer/requestLayerNode?APIKey={k}&Layer=dem&Level={L}&IDX={x}&IDY={y}'
+VW_KEYX = 'https://map.vworld.kr/dtkmap/selectApiKeyJson.do?apiKey={k}&output=json'
+
+
+def vw_token(key, domain):
+    """브이월드 3D 지도 API 와 같은 순서: 내 인증키(서비스 URL 확인) → 3D 데이터 서버용 임시 키. 인증키를 그대로 XDServer 에 넣으면 ERROR_DB_GENERAL"""
+    req = urllib.request.Request(VW_KEYX.format(k=urllib.parse.quote(key, safe='')), headers={'Referer': (domain or '').rstrip('/') + '/', 'User-Agent': 'tunnel-dem/1.0'})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        b = r.read()
+    try:
+        t = json.loads(b.decode('utf-8', 'replace')).get('apiKey') or ''
+    except ValueError:
+        t = ''
+    if not t or t == key:
+        raise PermissionError('KEY_EXCHANGE')
+    return t
 
 
 def _vw_tile(key, domain, L, x, y):
-    req = urllib.request.Request(VW_URL.format(k=key, L=L, x=x, y=y), headers={'Referer': domain or '', 'User-Agent': 'tunnel-dem/1.0'})
+    req = urllib.request.Request(VW_URL.format(k=urllib.parse.quote(key, safe=''), L=L, x=x, y=y), headers={'Referer': (domain or '').rstrip('/') + '/', 'User-Agent': 'tunnel-dem/1.0'})
     with urllib.request.urlopen(req, timeout=20) as r:
         b = r.read()
-    if len(b) >= 65 * 65 * 4 and not b[:5].startswith(b'<?xml'):
-        for fmt in ('<', '>'):
-            a = np.frombuffer(b[:65 * 65 * 4], dtype=fmt + 'f4').reshape(65, 65)
-            if np.isfinite(a).all() and -500 < float(a.min()) and float(a.max()) < 9000:
-                return a[::-1].astype(np.float32)   # 왼쪽 아래부터 → 북쪽 줄 먼저
+    if len(b) == 65 * 65 * 4:
+        a = np.frombuffer(b, dtype='<f4').reshape(65, 65)
+        if np.isfinite(a).all() and -500 < float(a.min()) and float(a.max()) < 9000:
+            return a.astype(np.float32)   # 첫 줄 = 북쪽 끝 (이웃 조각과 경계 값이 같은 것으로 확인: 북 조각의 끝 줄 = 이 조각 첫 줄)
         return None
     m = re.search(rb'code="([A-Z_]+)"', b)
-    raise PermissionError(m.group(1).decode() if m else b[:120].decode('utf8', 'replace'))
+    c = m.group(1).decode() if m else b[:120].decode('utf8', 'replace')
+    if c == 'ERROR_SERVICE_FILE_NOTTHING': return None   # 바다 등 자료 없는 조각
+    raise PermissionError(c)
 
 
 def build_vworld(key, domain, crs, bbox_ll, bbox_tm, log=print, pad=2000.0):
@@ -183,6 +199,10 @@ def build_vworld(key, domain, crs, bbox_ll, bbox_tm, log=print, pad=2000.0):
         X = range(int((lo0 + 180) / s), int((lo1 + 180) / s) + 1); Y = range(int((la0 + 90) / s), int((la1 + 90) / s) + 1)
         if len(X) * len(Y) <= 600: break
     cellm = s / 64 * 111320 * math.cos(math.radians((la0 + la1) / 2))
+    try:
+        key = vw_token(key, domain)
+    except PermissionError:
+        raise RuntimeError('브이월드가 3D 데이터 키를 내주지 않았습니다 — 인증키의 “3D 지도 API” 사용과 서비스 URL(현재 등록값과 같아야 함)을 확인해 주세요.')
     T, errs = {}, []
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         fut = {ex.submit(_vw_tile, key, domain, L, x, y): (x, y) for x in X for y in Y}
@@ -194,7 +214,7 @@ def build_vworld(key, domain, crs, bbox_ll, bbox_tm, log=print, pad=2000.0):
     if not got:
         e = errs[0] if errs else '빈 응답'
         if e in ('ERROR_DB_GENERAL', 'ERROR_INVALID_KEY', 'INCORRECT_KEY'):
-            raise RuntimeError(f'브이월드가 DEM을 주지 않았습니다({e}) — 등록한 인증키에 3D(WebGL·3D데이터) 사용 권한이 없거나 서비스 URL이 다릅니다. 브이월드 오픈API 인증키 관리에서 “3D 데이터” 사용을 추가해 주세요.')
+            raise RuntimeError(f'브이월드가 DEM을 주지 않았습니다({e}) — 인증키의 “3D 지도 API” 사용과 서비스 URL을 확인해 주세요.')
         raise RuntimeError(f'브이월드 DEM을 받지 못했습니다 ({e}, 레벨 {L}, 조각 {len(X) * len(Y)}개)')
     nx, ny = len(X) * 64 + 1, len(Y) * 64 + 1
     A = np.full((ny, nx), np.nan, dtype=np.float32)
