@@ -215,3 +215,5 @@ html[data-theme=dark] #miniView .mvi b{color:#ffe08a}
 #pbTbl td,#pbTbl th{padding-top:2px;padding-bottom:2px}
 #pbTbl .xr{font-size:11.5px;white-space:nowrap}#pbTbl .xr.major{color:#c62828;font-weight:700}#pbTbl .xr.inv{color:#1565c0}#pbTbl .xr.aux{color:#2e7d32;font-weight:600}
 html[data-theme=dark] #pbTbl .xr.major{color:#ff8a80}html[data-theme=dark] #pbTbl .xr.inv{color:#90caf9}html[data-theme=dark] #pbTbl .xr.aux{color:#a5d6a7}
+/* 흰 글자 + 밝은 색 바탕 이름표(선형·용지): 바탕을 22% 어둡게 덮어 글자 대비 4 이상 */
+.lbl.ln,.lbl.land{background-image:linear-gradient(rgba(0,0,0,.24),rgba(0,0,0,.24));text-shadow:0 0 2px #0008}
