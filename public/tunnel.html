@@ -123,6 +123,7 @@
     <div class="ex-row" style="justify-content:space-between"><label class="f"><input type="checkbox" id="digLink2"> 🧊 3D·평면·종단에 굴착 완료(주황) 표시</label><button class="btn pri" id="digSave" type="button">💾 저장</button></div>
     <p id="digMsg" class="hint" style="margin:6px 0 0"></p>
   </div>
+  <div class="card"><h2>📐 선형 범례 · 암반분류 <span class="sp"></span><span class="hint" id="lgCap">🚇 터널관리 보기 구간 기준 · 지보패턴·적용단면·암반이 바뀌는 곳에서 끊음 (같은 값이 이어지면 한 줄)</span></h2><div class="tw" style="max-height:340px"><table id="lgTbl"></table></div><p class="hint" id="lgNote" style="margin:6px 0 0"></p></div>
 </section>
 
 <div class="out">
@@ -144,7 +145,6 @@
   <div class="card"><h2>🏗️ 표준단면 · 지보패턴 <span class="sp"></span><label class="f"><span style="min-width:0">측점</span><input type="text" id="secSta" style="width:110px"></label><button class="btn" id="secGo">보기</button><span class="hint">3D에서 터널을 눌러도 바뀝니다</span></h2>
     <div class="secwrap"><div id="secSvg"></div><div class="tw" style="max-height:none"><table id="secTbl"></table></div></div></div>
   <div class="card"><h2>🧱 지보패턴 연장 <span class="sp"></span><span class="hint">보기 구간 기준</span></h2><div class="tw" style="max-height:300px"><table id="patTbl"></table></div></div>
-  <div class="card"><h2>📐 선형 범례 · 암반분류 <span class="sp"></span><span class="hint" id="lgCap">보기 구간 · 지보패턴·적용단면·암반이 바뀌는 곳에서 끊음 (같은 값이 이어지면 한 줄)</span></h2><div class="tw" style="max-height:340px"><table id="lgTbl"></table></div><p class="hint" id="lgNote" style="margin:6px 0 0"></p></div>
   <div class="card"><h2>📍 좌표 추출 <span class="sp"></span>
     <label class="f"><span style="min-width:0">간격</span><select id="step"><option>5</option><option>10</option><option selected>20</option><option>50</option><option>100</option></select></label>
     <button class="btn" id="csv">⬇️ CSV 내보내기</button></h2>

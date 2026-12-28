@@ -338,7 +338,7 @@ $('exLink').onclick = () => exBusy($('exLink'), async () => { const code = $('ex
 $('exSync').onclick = () => exBusy($('exSync'), async () => { $('exMsg').textContent = '⏳ 가져오는 중…'; await exApi('POST', '/api/exc/sync'); $('exMsg').textContent = '✅ 가져왔습니다 ' + new Date().toLocaleTimeString('ko-KR'); await excRender(true); build(); });
 $('digLink2').onchange = () => { $('digLink').checked = $('digLink2').checked; $('digLink').onchange(); };
 const ttab = t => { document.querySelectorAll('.ttabs [data-tt]').forEach(b => b.classList.toggle('on', b.dataset.tt === t)); document.querySelectorAll('[data-tp]').forEach(x => x.hidden = x.dataset.tp !== t);
-  localStorage.setItem(KEY + '.tab', t); if (t === 'exc') { $('exMsg').textContent = ''; excRender().catch(e => $('exState').textContent = '⚠️ ' + e.message); } else if (typeof resize === 'function') try { resize(); } catch (e) { } };
+  localStorage.setItem(KEY + '.tab', t); if (t === 'exc') { $('exMsg').textContent = ''; try { renderLegend(); } catch (e) { } excRender().catch(e => $('exState').textContent = '⚠️ ' + e.message); } else if (typeof resize === 'function') try { resize(); } catch (e) { } };
 document.querySelectorAll('.ttabs [data-tt]').forEach(b => b.onclick = () => ttab(b.dataset.tt));
 $('digBtn').onclick = () => { $('layerMenu').open = false; ttab('exc'); };
 $('digSave').onclick = async () => { const dirs = {}; $('digTbl').querySelectorAll('tr[data-k]').forEach(tr => { const g = f => tr.querySelector(`[data-f=${f}]`); dirs[tr.dataset.k] = { use: g('use').checked, sta: g('sta').value.trim(), inc: g('inc').value === '1' }; });
