@@ -56,8 +56,10 @@ app.use((req, res, next) => {
     'Content-Security-Policy': "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'", 'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self)' });
   next();
 });
-// 글자 응답(화면·JS·JSON) gzip 압축 — 도면 서비스 중계(/api/tunnel: 조각 올리기·zip·DXF)와 지도 그림 중계(/api/tile)는 그대로 흘려보냄
-app.use(compression({ threshold: 1024, filter: (req, res) => !/^\/api\/(tunnel|tile)(\/|$)/.test(req.path) && compression.filter(req, res) }));
+// 글자 응답(화면·JS·JSON) gzip 압축 — 지도 그림 중계(/api/tile)는 그대로, 도면 서비스 중계(/api/tunnel)는 JSON 답(선형 모델·목록 — 수백 KB)만 압축하고 조각 올리기·zip·DXF·원본은 그대로 흘려보냄
+const isJson = res => /^application\/json/i.test(String(res.getHeader('Content-Type') || ''));
+app.use(compression({ threshold: 1024, filter: (req, res) => /^\/api\/tile(\/|$)/.test(req.path) ? false
+  : /^\/api\/tunnel(\/|$)/.test(req.path) ? isJson(res) && compression.filter(req, res) : compression.filter(req, res) }));
 app.use(express.json({ limit: '8mb' }));
 
 const store = new MySQLStore({ ...dbConfig, createDatabaseTable: true, clearExpired: true,

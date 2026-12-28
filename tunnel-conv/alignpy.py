@@ -38,11 +38,24 @@ def _normA(a):
     return a
 
 
-def parab_len(R, X, x):
+def _parab_len_simpson(R, X, x):
     f = lambda t: math.sqrt(1 + (t * t / (2 * R * X)) ** 2)
     m, h = 64, x / 64; a = f(0) + f(x)
     for k in range(1, m): a += (4 if k % 2 else 2) * f(k * h)
     return a * h / 3
+
+
+def parab_len(R, X, x):
+    """3차 포물선 y = x³/(6RX)의 0~x 곡선 길이 = ∫√(1+u²), u = t²/(2RX).
+    √(1+w) 이항 급수를 항별 적분(빠르고 정확 — 예전 64칸 심프슨과 1e-9m 안 같음). u가 1에 가까우면 심프슨."""
+    k = 2 * R * X; u = x * x / k
+    if u >= .9: return _parab_len_simpson(R, X, x)
+    w = u * u; c = 1.0; p = 1.0; tot = 1.0
+    for n in range(1, 80):
+        c *= (0.5 - (n - 1)) / n; p *= w
+        t = c * p / (4 * n + 1); tot += t
+        if abs(t) < 1e-16: break
+    return x * tot
 
 
 def _parab_x(R, X, sl):
@@ -189,7 +202,20 @@ class Projector:
         return s, -(N - qN) * math.sin(az) + (E - qE) * math.cos(az)
 
 
+_PRJ = {}
+
+
 def projector_from_model(out):
+    """같은 평면 표면 이미 만든 Projector를 다시 씀 (합치기 한 번에 여러 번 불림)"""
+    key = (out.get('mode') or 'ip', out.get('plan') or '', str(out.get('sta0')))
+    if key in _PRJ: return _PRJ[key]
+    p = _projector(out)
+    if len(_PRJ) > 4: _PRJ.clear()
+    _PRJ[key] = p
+    return p
+
+
+def _projector(out):
     rows = parse_table(out.get('plan'))
     if not rows: return None
     s0 = parse_sta(out.get('sta0'))
