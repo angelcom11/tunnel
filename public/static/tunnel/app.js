@@ -2628,11 +2628,28 @@ function renderSv() {
   $('svList').innerHTML = SV.length ? SV.map(x => { const t = x.tpf;
     const st = svIsTpf(x) ? `🛤 ${t.name ? '터널 ' + esc(t.name) + ' · ' : ''}${stTxt(t.s0 ?? 0)} ~ ${stTxt(t.s1 ?? t.L)} (${rnd(t.L, 3)}m)${t.nEl > 1 ? ` · 평면 ${t.nEl}요소 (직선 ${t.elCnt.line} · 완화 ${t.elCnt.spiral} · 원곡선 ${t.elCnt.arc})` : ` · 방향 ${rnd(t.azDeg, 2)}°`} · 종단 ${t.nV || 0}구간${t.sec ? ` · 단면 폭 ${rnd(t.sec.W * 2, 2)} · 천단 ${rnd(t.sec.H, 2)}${(t.secs || []).length > 1 ? ` 외 ${t.secs.length - 1}종` : ''}` : ''}${t.closure !== undefined ? ` · 검산 ${t.closure * 1000 < 1 && (t.kink || 0) < 5 ? '✅' : '⚠️'} 끝점 ${rnd(t.closure * 1000, 1)}mm · 꺾임 ${rnd(t.kink || 0, 1)}″` : ''}`
       : `STA <b>${svSta(x)}</b> · ${x.n}점 · 여굴평균 ${x.devAvg !== undefined ? rnd(x.devAvg, 4) : '-'} (${rnd(x.devMin, 3)} ~ ${rnd(x.devMax, 3)})`;
-    return `<div class="fi done ${svSel === x.id ? 'on' : ''}" data-sv="${esc(x.id)}"><div class="nm">${svIsTpf(x) ? '🛤' : '📏'} ${esc(x.name)} <span class="hint" style="font-weight:400">${x.uname ? esc(x.uname) : ''}</span>
-      <span class="acts">${svIsTpf(x) ? `<button class="btn${LSEL.tpf.includes(x.id) ? ' pri' : ''}" data-svbase="${esc(x.id)}" title="${LSEL.tpf.includes(x.id) ? '지금 그리는 선형 — 누르면 뺌' : '이 TPF 선형만으로 보기 화면을 그림 (청록색) — 여러 개를 같이 그리려면 🧭 그릴 선형 카드에서 체크'}">${LSEL.tpf.includes(x.id) ? '✅ 그리는 중' : '🛤 TPF로 그리기'}</button><button class="btn" data-svmini="${esc(x.id)}" title="3D 화면 오른쪽 위 작은 화면에 이 터널 선형을 띄움">🧊 3D</button>` : `<button class="btn" data-svv="${esc(x.id)}" title="측량 성과표 보기">👁 보기</button>`}${x.canDel !== false ? `<button class="btn" data-svdel="${esc(x.id)}" title="지우기">🗑</button>` : ''}</span></div>
+    return `<div class="fi done ${svSel === x.id ? 'on' : ''}${svIsTpf(x) && LSEL.tpf.includes(x.id) ? ' lson' : ''}" data-sv="${esc(x.id)}"><div class="nm">${svIsTpf(x) ? `<label class="svls" title="체크하면 이 측량 선형을 3D에 그립니다 (여러 개 체크 가능)"><input type="checkbox" data-svls="${esc(x.id)}" ${LSEL.tpf.includes(x.id) ? 'checked' : ''}> 그리기</label> 🛤` : '📏'} ${esc(x.name)} <span class="hint" style="font-weight:400">${x.uname ? esc(x.uname) : ''}</span>
+      <span class="acts">${svIsTpf(x) ? `<button class="btn" data-svbase="${esc(x.id)}" title="이 측량 선형 하나만 그립니다 (다른 체크·도면 선형은 끔)">🛤 이것만</button><button class="btn" data-svmini="${esc(x.id)}" title="3D 화면 오른쪽 위 작은 화면에 이 터널 선형을 띄움">🧊 3D</button>` : `<button class="btn" data-svv="${esc(x.id)}" title="측량 성과표 보기">👁 보기</button>`}${x.canDel !== false ? `<button class="btn" data-svdel="${esc(x.id)}" title="지우기">🗑</button>` : ''}</span></div>
       <div class="st">${st}</div></div>`; }).join('')
     : '<p class="hint" style="margin:0">불러온 측량데이터가 없습니다.</p>';
+  const nT = T.length, nOn = LSEL.tpf.filter(id => T.some(x => x.id === id)).length;
+  $('svLsBar').hidden = !nT; $('svLsN').innerHTML = nT ? `🛤 측량 선형 <b>${nOn}</b>/${nT}개 체크${LSEL.drw ? ' · 📐 도면 선형 같이' : ''}` : '';
+  $('svLsOnly').disabled = !nOn;
 }
+// 🛤 측량 선형 고르기 (🧭 그릴 선형 카드와 같은 LSEL) — 바꾸면 TPF 상세를 읽고 다시 그림
+async function lselApply(next) {
+  LSEL = next; lselSave();
+  const want = LSEL.tpf.map(id => SV.find(v => v.id === id)).filter(Boolean);
+  if (want.length) { $('svMsg').textContent = '⏳ 측량 선형 불러오는 중…'; await Promise.all(want.map(tpfLoad)); $('svMsg').textContent = '';
+    const bad = want.filter(x => !(TPFD[x.id] && TPFD[x.id].pts && TPFD[x.id].pts.length > 1)); if (bad.length) $('svMsg').textContent = `⚠️ 선형을 읽지 못함: ${bad.map(x => x.name).join(', ')}`; }
+  sel = null; drwView = false; $('vFrom').value = ''; $('vTo').value = ''; await build();
+}
+$('svList').addEventListener('change', async e => { const id = e.target.dataset && e.target.dataset.svls; if (!id) return;
+  const tpf = e.target.checked ? LSEL.tpf.concat(id) : LSEL.tpf.filter(v => v !== id);
+  await lselApply({ drw: LSEL.drw || !tpf.length, tpf }); });
+$('svLsOnly').onclick = () => { const T = svTpf(), tpf = LSEL.tpf.filter(id => T.some(x => x.id === id)); if (tpf.length) lselApply({ drw: false, tpf }); };
+$('svLsAll').onclick = () => lselApply({ drw: LSEL.drw, tpf: svTpf().map(x => x.id) });
+$('svLsNone').onclick = () => lselApply({ drw: true, tpf: [] });
 async function loadSv() {
   cpLoad();
   if (!ME || !ME.site) { SV = []; $('svList').innerHTML = ME ? '<p class="hint" style="margin:0">현장을 고르면 그 현장의 측량데이터가 나옵니다.</p>' : ''; $('svHint').textContent = ''; $('svDelAll').hidden = true; miniSync(); return; }
@@ -2894,9 +2911,10 @@ $('sfDelAll').onclick = async () => { const L = SV.filter(x => x.canDel !== fals
 $('svDelAll').onclick = async () => { if (!SV.length || !confirm(`측량데이터 ${SV.length}개를 모두 지울까요?`)) return;
   for (const x of [...SV]) { try { await API('/survey/' + x.id, { method: 'DELETE' }); } catch (err) { alert(`${x.name}: ${err.message}`); } } svSel = null; loadSv(); };
 $('svList').addEventListener('click', async e => {
+  if (e.target.closest('.svls')) return;   // 그리기 체크는 change에서
   const d = e.target.closest('[data-svdel]'); if (d) { const x = SV.find(s => s.id === d.dataset.svdel); if (!confirm(`${x ? x.name : '이 파일'}을(를) 지울까요?`)) return;
     try { await API('/survey/' + d.dataset.svdel, { method: 'DELETE' }); } catch (err) { alert(err.message); } if (svSel === d.dataset.svdel) svSel = null; return loadSv(); }
-  const sb = e.target.closest('[data-svbase]'); if (sb) { const id = sb.dataset.svbase; if (LSEL.tpf.includes(id)) { LSEL.tpf = LSEL.tpf.filter(v => v !== id); lselSave(); await build(); } else await tpfDrawAs(id); return; }
+  const sb = e.target.closest('[data-svbase]'); if (sb) { await tpfDrawAs(sb.dataset.svbase); return; }
   const mn = e.target.closest('[data-svmini]'); if (mn) { miniId = mn.dataset.svmini; localStorage.removeItem(KEY + '.mini'); return miniSync(); }
   const v = e.target.closest('[data-svv]') || e.target.closest('[data-sv]'); if (v) { const x = SV.find(s => s.id === (v.dataset.svv || v.dataset.sv)); if (x && svIsTpf(x)) { miniId = x.id; localStorage.removeItem(KEY + '.mini'); miniSync(); } else openSvv(v.dataset.svv || v.dataset.sv); } });
 loadMe();
