@@ -1650,20 +1650,17 @@ mapKeyLoad();
 
 /* ---------- 종단 보기 아래 종단 자료 (측점 · 지반고 · 계획고 · 토피 · 지보패턴 · 경사) ---------- */
 let bandKey = '';
-const BAND_T = { sta: '측점', gl: '지반고 GL', el: '계획고 EL', cut: '절성고', fill: '성토고', aln: '선형', cov: '토피 (m)', pat: '지보패턴', blast: '발파패턴', sty: '적용단면', gr: '종단 경사', rock: '암반 상태', grade: '암반등급' };
+const BAND_T = { sta: '측점', gl: '지반고 GL', el: '계획고 EL', cut: '절토', fill: '성토', aln: '선형', cov: '토피 (m)', pat: '지보패턴', blast: '발파패턴', sty: '적용단면', gr: '종단 경사', rock: '암반 상태', grade: '암반등급' };
 // 암반 상태: 도면 글자(풍화암·연암…)가 있으면 그것, 없으면 암반등급으로 (Ⅰ 극경암 · Ⅱ 경암 · Ⅲ 보통암 · Ⅳ 연암 · Ⅴ 풍화암, 파쇄대 패턴 = 단층파쇄대)
 const RG_STATE = { 'Ⅰ': '극경암', 'Ⅱ': '경암', 'Ⅲ': '보통암', 'Ⅳ': '연암', 'Ⅴ': '풍화암' };
 function rockState(s) { const r = rockAt(s); if (r.rock) return { t: r.rock, est: false }; const pt = M && M.PAT.length ? A.patAt(M.PAT, s) : null;
   if (pt && /^P[A-Z]*F/i.test(String(pt.p).trim())) return { t: '단층파쇄대', est: true }; return r.grade && RG_STATE[r.grade] ? { t: RG_STATE[r.grade], est: true } : { t: '', est: false }; }
 const blastAt = s => { const t = M && M.BLAST && M.BLAST.length ? A.patAt(M.BLAST, s) : null; return t ? t.p : ''; };
-function bandRows() {   // 도면 범례표(줄 머리)가 있으면 그 순서, 없으면 기본
-  const lg = M && M.profx && M.profx.legend, map = { 측점: 'sta', 지반고: 'gl', 계획고: 'el', 절성고: 'cut', 성토고: 'fill', 선형: 'aln', 토피: 'cov', 경사: 'gr' };
+function bandRows() {   // 도면 순서: 종단면도 범례(절토·성토·계획고·지반고·선형) → 지보패턴개요도 띠(측점·암종구분·암반등급·적용단면·지보패턴·발파공법) → 도면에 없는 줄(토피·종단 경사)
+  const lg = M && M.profx && M.profx.legend, map = { 절토: 'cut', 절성고: 'cut', 성토: 'fill', 성토고: 'fill', 계획고: 'el', 지반고: 'gl', 선형: 'aln', 토피: 'cov', 경사: 'gr' };
   const has = k => k === 'sty' ? !!(M && M.STY && M.STY.length) : k === 'blast' ? !!(M && M.BLAST && M.BLAST.length) : k === 'rock' || k === 'grade' ? !!(M && M.PAT.length) || rockIdx().any : true;
-  if (!lg || !lg.length) return ['sta', 'gl', 'el', 'cov', 'pat', 'blast', 'sty', 'gr', 'rock', 'grade'].filter(has);
-  const r = lg.map(n => map[n]).filter(Boolean); if (!r.includes('sta')) r.unshift('sta');
-  ['cov', 'pat', 'sty', 'gr', 'rock', 'grade'].forEach(k => { if (!r.includes(k)) r.push(k); });
-  if (!r.includes('blast')) r.splice(r.indexOf('pat') + 1, 0, 'blast');   // 발파패턴 = 지보패턴과 적용단면 사이
-  return [...new Set(r)].filter(has);
+  const top = lg && lg.length ? lg.map(n => map[String(n).replace(/\s/g, '')]).filter(k => k && k !== 'cov' && k !== 'gr') : ['el', 'gl'];
+  return [...new Set([...top, 'sta', 'rock', 'grade', 'sty', 'pat', 'blast', 'cov', 'gr'])].filter(has);
 }
 function bandH() { return 8 + bandRows().length * 21; }
 function drawBand() {
