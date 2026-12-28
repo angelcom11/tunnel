@@ -1268,7 +1268,7 @@ def analyze(doc, log=print, name=''):
         pass
     try:   # 구조물 (기재갱·경사갱·연결통로·연직갱·정거장·가시설·호이스트·카리프트 …) — structs.py
         import structs, sys
-        st = structs.scan(doc, name, log, sys.modules[__name__])
+        st = structs.scan(doc, name, log, sys.modules[__name__], world=bool({'plan', 'land'} & set(kinds)) or 'lines' in res)   # 평면(세계 좌표) 도면이면 본선 벽 선도 모음
         if st: res['struct'] = st; kinds.append('struct')
     except ImportError:
         pass

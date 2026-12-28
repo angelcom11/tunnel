@@ -603,8 +603,11 @@ async function build0() {
   [...PAT, ...STY].forEach(x => { [x.a, x.b].forEach(v => { if (v > r0 && v < r1) { ss.add(+(v - 1e-4).toFixed(6)); ss.add(+(v + 1e-4).toFixed(6)); } }); });
   const fine = [...ss].sort((a, b) => a - b).map(at);
   const nz = v => v === undefined || String(v).trim() === '' ? NaN : +v;
-  const acc = A.parseTable(d.acc).map(r => ({ name: r[0], s: A.parseSta(r[1]), kind: r[2] || '수직구', D: isFinite(nz(r[3])) ? nz(r[3]) : 10, Lh: nz(r[4]) || 0, side: /우|R/i.test(r[5] || '') ? 1 : -1, sideTxt: r[5] || '',
-    aw: nz(r[6]) || (GALK.test(r[2] || '') ? 4.8 : 7.8), ah: nz(r[7]) || (GALK.test(r[2] || '') ? 4.2 : 7.1), bot: nz(r[8]), top: nz(r[9]), bnd: nz(r[10]), pat: (r[11] || '').trim() })).filter(a => isFinite(a.s));
+    // '?' = 구조물 도면에 없는 값 → 지어내지 않고 자리만 표시 (unk)
+  const UQ = v => String(v ?? '').trim() === '?';
+  const acc = A.parseTable(d.acc).map(r => ({ name: r[0], s: A.parseSta(r[1]), kind: r[2] || '수직구', D: UQ(r[3]) ? NaN : isFinite(nz(r[3])) ? nz(r[3]) : 10, Lh: nz(r[4]) || 0, side: UQ(r[5]) ? 0 : /우|R/i.test(r[5] || '') ? 1 : -1, sideTxt: r[5] || '',
+    aw: UQ(r[6]) ? NaN : nz(r[6]) || (GALK.test(r[2] || '') ? 4.8 : 7.8), ah: UQ(r[7]) ? NaN : nz(r[7]) || (GALK.test(r[2] || '') ? 4.2 : 7.1), bot: nz(r[8]), top: nz(r[9]), bnd: nz(r[10]), pat: (r[11] || '').trim(),
+    unk: { D: UQ(r[3]), L: UQ(r[4]), side: UQ(r[5]), aw: UQ(r[6]), ah: UQ(r[7]) } })).filter(a => isFinite(a.s));
   const dig = A.parseTable(d.dig).map(r => ({ a: A.parseSta(r[0]), b: A.parseSta(r[1]), name: r[2] || '' })).filter(x => isFinite(x.a) && isFinite(x.b)).map(x => x.a > x.b ? { ...x, a: x.b, b: x.a } : x);
   const ZON = A.parseTable(d.zone || '').map(r => ({ name: r[0], a: A.parseSta(r[1]), b: A.parseSta(r[2]), kind: r[3] || '공구' })).filter(z => isFinite(z.a) && isFinite(z.b)).map(z => z.a > z.b ? { ...z, a: z.b, b: z.a } : z);
   acc.forEach(a => { if (a.s < plan.s0 || a.s > plan.s1) msg.push(`<div class="e">⚠️ ${esc(a.name)}(${fmtS(a.s, 0)})이 선형 밖에 있습니다.</div>`); });
@@ -725,6 +728,7 @@ async function build0() {
     const col = STRC[structKind(a)] || (a.kind.includes('정거장') ? 0x7a8a9a : a.kind.includes('환기') ? 0x3aa0c8 : a.kind.includes('횡갱') ? 0x8a6ad0 : 0xf0a020);
     const mat = c => SMat({ color: c, transparent: true, opacity: hsel ? .85 : .6, side: THREE.DoubleSide, depthWrite: false, emissive: hsel ? 0x550033 : 0 });
     if (drawStruct(a, ai, g, mat, col, hsel, fine, dev)) { accLbl(a, ai, g, hsel); return; }   // 🏗️ 갱·정거장·가시설·장비 (구조물 도면)
+    if (shaftUnknown(a)) { structPole(a, ai, g.C, g.bot, top, col, hsel); accLbl(a, ai, g, hsel); return; }   // 지름이 도면에 없는 수직구 → 기둥 표시
     const parts = isFinite(a.bnd) && a.bnd > g.bot && a.bnd < top ? [[g.bot, a.bnd, col], [a.bnd, top, 0xa89f91]] : [[g.bot, top, col]];   // 터널경계 위 = 개착 구간(회색)
     if (hsel) M.extra = [P3(g.C.N, g.C.E, g.bot), P3(g.C.N, g.C.E, top), P3(q.N, q.E, g.bot)];
     for (const [z0, z1, c] of parts) { const m = new THREE.Mesh(new THREE.CylinderGeometry(a.D / 2, a.D / 2, z1 - z0, 40, 1, true), mat(c)); m.position.copy(P3(g.C.N, g.C.E, (z0 + z1) / 2)); m.userData.acc = ai; world.add(m); }
@@ -743,7 +747,11 @@ async function build0() {
   });
   function accLbl(a, ai, g, hsel) {
     const top = g.top, gal = structKind(a) && GALK.test(a.kind) && !(a.D > 0);
-    const sk = structKind(a), z0 = gal ? g.bot + a.ah : top, info = gal ? ` · ${a.kind}${a.pat ? ' ' + a.pat : ''} · 길이 ${f3(a.Lh, 2)}m` : sk === '호이스트' || sk === '카리프트' ? ` · ${sk}` : sk === '가시설' ? ' · 흙막이' : ` · 깊이 ${(top - g.bot).toFixed(1)}m${a.Lh ? ` · 횡갱 ${a.Lh}m` : ''}`;
+    const sk = structKind(a), u = a.unk || {}, sdT = a.side > 0 ? '우측' : a.side < 0 ? '좌측' : '';
+    const z0 = gal ? g.bot + (isFinite(a.ah) ? a.ah : M.H * .6) : top;
+    const info = gal ? ` · ${a.kind}${a.pat ? ' ' + a.pat : ''}${sdT ? ' · ' + sdT : ''}${!u.L && a.Lh ? ` · 길이 ${f3(a.Lh, 2)}m` : ''}${u.side || u.L ? ` · ${[u.side && '방향', u.L && '길이'].filter(Boolean).join('·')} 도면에 없음(자리만)` : ''}`
+      : sk === '호이스트' || sk === '카리프트' ? ` · ${sk}${u.D ? ' · 크기 도면에 없음' : ''}` : sk === '가시설' ? ` · 흙막이${u.D ? ' · 크기 도면에 없음' : ''}`
+      : sk === '정거장' ? ' · 정거장 구간' : ` · 깊이 ${(top - g.bot).toFixed(1)}m${a.Lh ? ` · 횡갱 ${a.Lh}m` : ''}${u.D ? ' · 지름 도면에 없음' : ''}${u.L || u.side ? ' · 연결터널 길이·방향 도면에 없음(본선 측점에 자리만)' : ''}`;
     if (dev) {   // 종단: 깃발 (도면·지표면에 가리지 않게 위로 올림)
       const near = accLast.filter(x => Math.abs(x - a.s) < RL / 18).length, z1 = zSky + fH * (2.2 + (near % 2) * 1.1); accLast.push(a.s);
       const k = a.kind.includes('정거장') ? 'sta' : a.kind.includes('환기') ? 'vent' : a.kind.includes('횡갱') ? 'cross' : '';
@@ -935,13 +943,38 @@ const structKind = a => ['기재갱', '경사갱', '연결통로', '연직갱', 
 function structShape(k, pat) {   // 상세 도면(표준지보패턴도·표준단면도)에서 읽은 갱 단면 — 패턴이 같으면 그것, 아니면 첫 단면
   const S = M && M.SSEC && M.SSEC[k]; if (!S) return null; const key = pat && S[pat] ? pat : Object.keys(S)[0]; return key ? { ...S[key], key } : null; }
 const mainHalf = q => q.sec ? Math.max(...q.sec.ex.map(p => Math.abs(p[0]))) : M.W / 2;
+// 자리 표시: 본선 단면을 조금 키운 띠(측점 a0~b0) — 방향·길이·크기가 도면에 없을 때 지어내지 않고 자리만
+function structBand(a, ai, a0, b0, col, hsel) {
+  const S = []; for (let i = 0; i <= 4; i++) S.push(M.at(a0 + (b0 - a0) * i / 4));
+  const shp = q => q.sec ? q.sec.ex : A.sectionShape('horse', M.W, M.H);
+  const gg = tubeGeo(S, shp, a0, b0, .05, null, M.H / 2); if (!gg) return false;
+  const m = new THREE.Mesh(gg, SMat({ color: hsel ? 0xd04a9a : col, transparent: true, opacity: hsel ? .75 : .5, side: THREE.DoubleSide, depthWrite: false }));
+  m.userData.acc = ai; m.renderOrder = 5; world.add(m);
+  [S[0], S[S.length - 1]].forEach(q => { const lx = Math.cos(q.az + Math.PI / 2), ly = Math.sin(q.az + Math.PI / 2);
+    const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(shp(q).map(([u, v]) => P3(q.N + lx * u * 1.05, q.E + ly * u * 1.05, q.B + (v - M.H / 2) * 1.05 + M.H / 2))), new THREE.LineBasicMaterial({ color: col }));
+    l.userData.acc = ai; world.add(l); });
+  return true;
+}
+function structPole(a, ai, C, bot, top, col, hsel) {   // 크기를 모르는 수직 구조물: 기둥 선 + 위 공
+  const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([P3(C.N, C.E, bot), P3(C.N, C.E, top + 3)]), new THREE.LineBasicMaterial({ color: hsel ? 0xd04a9a : col }));
+  l.userData.acc = ai; world.add(l);
+  const b = new THREE.Mesh(new THREE.SphereGeometry(1.2, 12, 8), SMat({ color: hsel ? 0xd04a9a : col })); b.position.copy(P3(C.N, C.E, top + 3)); b.userData.acc = ai; world.add(b);
+  return true;
+}
 function drawStruct(a, ai, g, mat, col, hsel, fine, dev) {
   const k = structKind(a); if (!k) return false;
-  const q = g.q, cA = Math.cos(g.ang), sA = Math.sin(g.ang);
-  if (GALK.test(a.kind) && !(a.D > 0)) {   // 갱: 본선 굴착선 벽 → 갱 길이만큼 (바닥 = 본선 바닥)
-    const sh = structShape(k, a.pat), hw0 = mainHalf(q) * .97;
+  const q = g.q, cA = Math.cos(g.ang), sA = Math.sin(g.ang), u = a.unk || {};
+  if (GALK.test(a.kind) && !(a.D > 0)) {   // 갱: 본선 굴착선 벽 → 갱 길이만큼 (바닥 = 계획고 F.L = E.L, 접속부 일반도 기준)
+    const w = isFinite(a.aw) ? a.aw : 5;
+    if (!a.side || u.L || !(a.Lh > 0)) return structBand(a, ai, a.s - w / 2, a.s + w / 2, col, hsel);   // 방향·길이를 모름 → 본선에 자리 띠만
+    const sh = structShape(k, a.pat), hw0 = mainHalf(q) * .97, z0 = isFinite(q.EL) ? q.EL : g.bot;
+    if (!sh && (u.ah || !isFinite(a.ah))) {   // 단면 도면이 없음 → 평면 자리(바닥 판)만
+      const prof = [[-w / 2, 0], [w / 2, 0], [w / 2, .4], [-w / 2, .4]];
+      const A0 = { N: q.N + cA * hw0, E: q.E + sA * hw0, Z: z0 }, B0 = { N: q.N + cA * (hw0 + a.Lh), E: q.E + sA * (hw0 + a.Lh), Z: z0 };
+      const m = new THREE.Mesh(extrude(prof, A0, B0), mat(hsel ? 0xd04a9a : col)); m.material.opacity = .85; m.userData.acc = ai; m.renderOrder = 4; world.add(m);
+      g.bot = z0; return true; }
     const prof = sh ? sh.ex : (() => { const P = [[-a.aw / 2, 0], [-a.aw / 2, a.ah - a.aw / 2]]; for (let i = 1; i < 16; i++) { const t = Math.PI - Math.PI * i / 16; P.push([a.aw / 2 * Math.cos(t), a.ah - a.aw / 2 + a.aw / 2 * Math.sin(t)]); } P.push([a.aw / 2, a.ah - a.aw / 2], [a.aw / 2, 0]); return P; })();
-    const A0 = { N: q.N + cA * hw0, E: q.E + sA * hw0, Z: g.bot }, B0 = { N: q.N + cA * (hw0 + a.Lh), E: q.E + sA * (hw0 + a.Lh), Z: g.bot };
+    const A0 = { N: q.N + cA * hw0, E: q.E + sA * hw0, Z: z0 }, B0 = { N: q.N + cA * (hw0 + a.Lh), E: q.E + sA * (hw0 + a.Lh), Z: z0 }; g.bot = z0;
     const m = new THREE.Mesh(extrude(prof, A0, B0), mat(hsel ? 0xd04a9a : col)); m.userData.acc = ai; m.renderOrder = 4; world.add(m);
     if (sh && sh.in) { const m2 = new THREE.Mesh(extrude(sh.in, A0, B0), SMat({ color: 0xc5cdd8, transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false })); m2.userData.acc = ai; m2.renderOrder = 3; world.add(m2); }
     // 막힌 끝 면
@@ -949,15 +982,12 @@ function drawStruct(a, ai, g, mat, col, hsel, fine, dev) {
     for (let i = 0; i < P.count; i++) { const u = P.getX(i), v = P.getY(i), w = P3(B0.N + lN * u, B0.E + lE * u, B0.Z + v); P.setXYZ(i, w.x, w.y, w.z); }
     eg.computeVertexNormals(); const em = new THREE.Mesh(eg, mat(col)); em.userData.acc = ai; world.add(em);
     return true; }
-  if (k === '정거장') {   // 본선을 감싸는 상자 — 적용단면 '정거장' 구간이 있으면 그 길이, 없으면 지름(가정 폭)만큼
-    const st = (M.STY || []).find(x => /정거장/.test(x.p) && a.s >= x.a - 50 && a.s <= x.b + 50), a0 = st ? st.a : a.s - (a.D || 20) * 2, b0 = st ? st.b : a.s + (a.D || 20) * 2;
-    const W = Math.max(a.D || 20, mainHalf(q) * 2 + 8), Hh = Math.max(M.H * 1.6, 14), rect = [[-W / 2, -1], [W / 2, -1], [W / 2, Hh], [-W / 2, Hh]];
-    const gg = tubeGeo(fine, () => rect, a0, b0, 0, null, 0); if (!gg) return false;
-    const m = new THREE.Mesh(gg, mat(hsel ? 0xd04a9a : col)); m.material.opacity = hsel ? .5 : .22; m.userData.acc = ai; m.renderOrder = 1; world.add(m);
-    const eg = new THREE.LineSegments(new THREE.EdgesGeometry(gg, 30), new THREE.LineBasicMaterial({ color: col })); eg.userData.acc = ai; world.add(eg);
-    return true; }
+  if (k === '정거장') {   // 정거장 = 적용단면 '정거장' 구간(도면) 띠. 구간이 없으면 측점에 자리 띠만 (폭·높이는 지어내지 않음)
+    const st = (M.STY || []).find(x => /정거장/.test(x.p) && a.s >= x.a - 50 && a.s <= x.b + 50);
+    return structBand(a, ai, st ? st.a : a.s - 3, st ? st.b : a.s + 3, col, hsel); }
   const host = (M.acc || []).find(b => b !== a && /수직구|연직갱|환기구|작업구/.test(b.kind + b.name) && Math.abs(b.s - a.s) < 60);   // 장비·가시설이 붙는 수직구
-  const hg = host ? accGeo(host) : g, C = hg.C, top = hg.top, bot = hg.bot, D = host ? host.D : (a.D || 10);
+  const hg = host ? accGeo(host) : g, C = hg.C, top = hg.top, bot = hg.bot, D = host ? host.D : a.D;
+  if (!isFinite(D) || u.D && !host) { g.C = C; g.top = top + 3; return structPole(a, ai, C, bot, top, col, hsel); }   // 크기를 모름 → 기둥 표시
   if (k === '가시설') {   // 수직구 둘레 네모 흙막이 (지상에서 깊이 1/3, 최대 25m)
     const w = D + 4, h = Math.min(25, Math.max(8, (top - bot) / 3)), bx = new THREE.BoxGeometry(w, h, w);
     const m = new THREE.Mesh(bx, mat(col)); m.material.opacity = .25; m.position.copy(P3(C.N, C.E, top - h / 2)); m.rotation.y = -q.az; m.userData.acc = ai; world.add(m);
@@ -971,6 +1001,8 @@ function drawStruct(a, ai, g, mat, col, hsel, fine, dev) {
     g.C = C; g.top = top + h - (top - bot); return true; }
   return false;   // 연직갱 = 수직구 그리기 그대로
 }
+// 지름을 모르는 수직구·환기구·연직갱(구조물 도면): 원통을 지어내지 않고 기둥 표시
+const shaftUnknown = a => !structKind(a) || structKind(a) === '연직갱' ? !isFinite(a.D) || !!(a.unk && (a.unk.L || a.unk.side)) : false;   // 지름 또는 연결터널 길이·방향을 모름
 function accGeo(a) {
   const q = M.at(a.s), ang = q.az + a.side * Math.PI / 2, gal = GALK.test(a.kind || '') && !(a.D > 0), L = gal ? (q.sec ? Math.max(...q.sec.ex.map(p => Math.abs(p[0]))) : M.W / 2) + (a.Lh || 0) : a.Lh || 0;
   const C = { N: q.N + Math.cos(ang) * L, E: q.E + Math.sin(ang) * L };
@@ -1106,7 +1138,7 @@ function renderData() {
     : '<tr><td class="l" style="color:var(--mut)">공구·도면 구간이 없습니다 (③ 부속 탭).</td></tr>';
   $('accTbl').innerHTML = `<tr><th>이름</th><th>본선 접속 STA</th><th>종류</th><th>지름</th><th>횡갱 길이</th><th>방향</th><th>수직구 중심 X (북)</th><th>Y (동)</th><th>바닥 EL</th><th>지상 EL</th><th>깊이</th><th>본선 계획고</th></tr>` +
     acc.map((a, i) => { const ok = a.s >= plan.s0 && a.s <= plan.s1, gg = ok ? accGeo(a) : null;
-      return `<tr data-i="${i}" class="${on('acc', i)}"><td class="l">${esc(a.name)}${a.Lh ? ' <span class="hint">일반도</span>' : ''}</td><td class="l">${fmtS(a.s, 2)}</td><td class="l">${esc(a.kind)}</td><td>${f3(a.D, 1)}</td><td>${a.Lh ? f3(a.Lh, 3) : '-'}</td><td>${a.Lh ? (a.side > 0 ? '우' : '좌') : '-'}</td><td>${gg ? f3(gg.C.N) : '-'}</td><td>${gg ? f3(gg.C.E) : '-'}</td><td>${gg ? f3(gg.bot) : '-'}</td><td>${gg ? f3(gg.top, 2) : '-'}</td><td>${gg ? f3(gg.top - gg.bot, 2) : '-'}</td><td>${gg ? f3(gg.q.EL) : '-'}</td></tr>`; }).join('');
+      return `<tr data-i="${i}" class="${on('acc', i)}"><td class="l">${esc(a.name)}${a.Lh ? ' <span class="hint">일반도</span>' : ''}</td><td class="l">${fmtS(a.s, 2)}</td><td class="l">${esc(a.kind)}</td><td>${a.unk && a.unk.D ? '?' : f3(a.D, 1)}</td><td>${a.unk && a.unk.L ? '?' : a.Lh ? f3(a.Lh, 3) : '-'}</td><td>${a.unk && a.unk.side ? '?' : a.Lh ? (a.side > 0 ? '우' : '좌') : '-'}</td><td>${gg ? f3(gg.C.N) : '-'}</td><td>${gg ? f3(gg.C.E) : '-'}</td><td>${gg ? f3(gg.bot) : '-'}</td><td>${gg ? f3(gg.top, 2) : '-'}</td><td>${gg ? f3(gg.top - gg.bot, 2) : '-'}</td><td>${gg ? f3(gg.q.EL) : '-'}</td></tr>`; }).join('');
   renderAcc();
 }
 /* ---------- 작업구 일반도 (평면 + 단면 A-A) ---------- */
@@ -1114,6 +1146,7 @@ function drawWs(i) {
   const a = M.acc[i]; if (!a || a.s < M.plan.s0 || a.s > M.plan.s1) { $('wsCard').hidden = true; return; }
   if (!onAcc(i)) { $('wsCard').hidden = true; $('wsTbl').innerHTML = ''; return; }
   $('wsCard').hidden = false; $('wsTitle').textContent = `${a.name} · ${fmtS(a.s, 2)}`;
+  if (!(a.D > 0)) { $('wsPlan').innerHTML = ''; $('wsSec').innerHTML = ''; $('wsTbl').innerHTML = `<tr><td class="l">${a.unk && (a.unk.D || a.unk.L || a.unk.side) ? '지름·길이·방향 중 도면에 없는 값이 있어 일반도를 그리지 않습니다 (3D에는 자리만 표시)' : '갱·정거장 — 수직구 일반도 대상이 아닙니다'}</td></tr>`; return; }
   const g = accGeo(a), q = g.q, Rin = a.D / 2, Rex = Rin + .1, hwM = q.sec ? Math.max(...q.sec.ex.map(p => Math.abs(p[0]))) : M.W / 2;
   const k = 10, X = v => (v * k).toFixed(1), Y = v => (-v * k).toFixed(1);
   const loc = (N, E) => [E - q.E, N - q.N], pt = ([x, y]) => X(x) + ',' + Y(y), poly = P => 'M' + P.map(pt).join('L') + 'Z';
@@ -1960,10 +1993,10 @@ function renderFiles() {
       f.status === 'done' ? `${(f.dupRemoved || []).length ? `♻️ 중복 ${f.dupRemoved.length}개 지움 · ` : ''}✅ 완료${f.convSec ? ` · DWG→DXF ${f.convSec}초 (${MB(f.dxfSize)})` : ''}${f.readSec ? ` · 읽기 ${f.readSec}초` : ''}` :
       f.status === 'error' ? `⚠️ ${esc(f.error || '오류')}` : f.status === 'ready' ? '📥 올림 완료 — ⚙️ 변환 및 추출 대기' : `${esc(f.stage || '')} ${f.status === 'work' || f.status === 'queued' ? (f.progress || 0).toFixed(0) + '%' : ''}${f.detail ? ' · ' + esc(f.detail) : ''}`;
     const kinds = (f.kindsKo || []).map(k => `<span class="kb">${esc(k)}${k === '평면선형' && f.manual ? ' (직접 고름)' : ''}</span>`).join('') || (f.status === 'done' ? '<span class="kb" style="background:#fdeceb;color:#c0392b">인식 못 함</span>' : '');
-    return `<div class="fi ${f.status === 'done' ? 'done' : f.status === 'error' ? 'err' : ''}" title="${esc((f.log || []).join('\n'))}">
-      <div class="nm">${f.ext === 'dwg' || f.ext === 'dxf' ? '📐' : /xls|csv/.test(f.ext) ? '📊' : f.ext === 'pdf' ? '📕' : /hwp/.test(f.ext) ? '📝' : '📄'} ${esc(f.name)} <span class="hint" style="font-weight:400">${MB(f.size)}${f.uname ? ' · ' + esc(f.uname) : ''}</span></div>
-      <span class="acts">${f.status === 'done' && !f.doc && (!(f.kinds || []).length || f.manual) ? `<button class="btn" data-pick="${esc(f.id)}" title="중심선 레이어를 직접 고르기">🧭 레이어 고르기</button>` : ''}${f.status === 'done' ? `<button class="btn" data-view="${esc(f.id)}" title="이 도면을 3D 보기로">👁 보기</button><button class="btn" data-retry="${esc(f.id)}" title="다시 처리">↻ 재처리</button>` : ''}${f.status === 'error' ? `<button class="btn" data-retry="${esc(f.id)}" title="다시 처리">↻</button>` : ''}${f.canDel !== false ? `<button class="btn" data-del="${esc(f.id)}" title="이 도면 지우기">🗑</button>` : ''}</span>
-      <div class="st">${stage} ${kinds}${f.status === 'done' && f.ext === 'dwg' ? ` <a href="/api/tunnel/files/${esc(f.id)}/dxf${PROJ ? '?project=' + PROJ : ''}" download>⬇️ DXF</a>` : ''}</div>
+    return `<div class="fi drw ${f.status === 'done' ? 'done' : f.status === 'error' ? 'err' : ''}" title="${esc((f.log || []).join('\n'))}">
+      <div class="nm" title="${esc(f.name)}">${f.ext === 'dwg' || f.ext === 'dxf' ? '📐' : /xls|csv/.test(f.ext) ? '📊' : f.ext === 'pdf' ? '📕' : /hwp/.test(f.ext) ? '📝' : '📄'} ${esc(f.name)}</div>
+      <div class="st" title="${esc(String(stage).replace(/<[^>]+>/g, ''))}">${stage} · ${MB(f.size)}${f.uname ? ' · ' + esc(f.uname) : ''}</div>
+      <div class="row3"><span class="kbs">${kinds}${f.status === 'done' && f.ext === 'dwg' ? ` <a href="/api/tunnel/files/${esc(f.id)}/dxf${PROJ ? '?project=' + PROJ : ''}" download>⬇️ DXF</a>` : ''}</span><span class="acts">${f.status === 'done' && !f.doc && (!(f.kinds || []).length || f.manual) ? `<button class="btn" data-pick="${esc(f.id)}" title="중심선 레이어를 직접 고르기">🧭 레이어 고르기</button>` : ''}${f.status === 'done' ? `<button class="btn" data-view="${esc(f.id)}" title="이 도면을 3D 보기로">👁 보기</button><button class="btn" data-retry="${esc(f.id)}" title="다시 처리">↻ 재처리</button>` : ''}${f.status === 'error' ? `<button class="btn" data-retry="${esc(f.id)}" title="다시 처리">↻</button>` : ''}${f.canDel !== false ? `<button class="btn" data-del="${esc(f.id)}" title="이 도면 지우기">🗑</button>` : ''}</span></div>
       <div class="bar"><i style="width:${Math.max(2, pct)}%"></i></div></div>`; }).join('') : '<p class="hint" style="margin:0">불러온 도면이 없습니다.</p>';
   $('drwApply').disabled = !FL.some(f => f.status === 'done');
   convSync();
@@ -2986,7 +3019,7 @@ function gdSheet(a, b, no, nAll, LND0, showL) {
   // 주요 구조물
   const ST = (LND ? [] : M.acc).filter(x => x.s >= a - 30 && x.s <= b + 30 && onAcc(M.acc.indexOf(x)));
   ST.forEach(x => { const gg = M.accGeo(x), c = X(gg.C.N, gg.C.E), q = X(gg.q.N, gg.q.E); g += (x.Lh ? `<line x1="${q[0].toFixed(1)}" y1="${q[1].toFixed(1)}" x2="${c[0].toFixed(1)}" y2="${c[1].toFixed(1)}" stroke="#8a6ad0" stroke-width="${Math.max(1.5, (x.aw || 7) * sc)}"/>` : '') +
-    `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="${Math.max(3, x.D / 2 * sc).toFixed(1)}" fill="#f0a02055" stroke="#c77800"/><text x="${(c[0] + 6).toFixed(1)}" y="${(c[1] - 6).toFixed(1)}" class="s b" style="fill:#7a4a00">${esc(x.name)}</text>`; });
+    `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="${Math.max(3, (x.D > 0 ? x.D : 0) / 2 * sc).toFixed(1)}" fill="#f0a02055" stroke="#c77800"/><text x="${(c[0] + 6).toFixed(1)}" y="${(c[1] - 6).toFixed(1)}" class="s b" style="fill:#7a4a00">${esc(x.name)}</text>`; });
   if (EQ) EQ.E.forEach(e => { if (e.p < a || e.p > b) return; const q = at(e.p), p = X(q.N, q.E); g += `<text x="${p[0].toFixed(1)}" y="${(p[1] + 26).toFixed(1)}" class="s b" style="fill:#d32f2f">파정 ${A.fmtSta(e.bk, 3)} = ${A.fmtSta(e.ah, 3)}</text>`; });
   g += `</g>`;
   // 방위표
@@ -3006,7 +3039,7 @@ function gdSheet(a, b, no, nAll, LND0, showL) {
   g += `<path d="${Q.map((q, i) => (i ? 'L' : 'M') + xs(q.s).toFixed(1) + ' ' + ys(q.EL).toFixed(1)).join('')}" fill="none" stroke="#c62828" stroke-width="1"/>`;
   const GQ = Q.filter(q => isFinite(q.GL)); if (GQ.length > 1) g += `<path d="${GQ.map((q, i) => (i ? 'L' : 'M') + xs(q.s).toFixed(1) + ' ' + ys(q.GL).toFixed(1)).join('')}" fill="none" stroke="#4c7d3c" stroke-width="1.3"/>`;
   M.prof.V.forEach(v => { if (v.s < a || v.s > b) return; g += `<path d="M${xs(v.s).toFixed(1)} ${(ys(v.EL) - 7).toFixed(1)}l-4 -7h8z" fill="#c62828"/><text x="${xs(v.s).toFixed(1)}" y="${(ys(v.EL) - 17).toFixed(1)}" class="s c" style="fill:#c62828">VIP ${fmtS(v.s, 1)} · EL ${f3(v.EL, 3)}</text>`; });
-  ST.forEach(x => { const gg = M.accGeo(x), x0 = xs(x.s), w = Math.max(4, x.D / Math.max(1, L) * (VX[2] - 56)); g += `<rect x="${(x0 - w / 2).toFixed(1)}" y="${ys(gg.top).toFixed(1)}" width="${w.toFixed(1)}" height="${(ys(gg.bot) - ys(gg.top)).toFixed(1)}" fill="#f0a02066" stroke="#c77800"/><text x="${(x0 + w / 2 + 3).toFixed(1)}" y="${(ys(gg.top) + 12).toFixed(1)}" class="s b" style="fill:#7a4a00">${esc(x.name)} ${fmtS(x.s, 0)}</text>`; });
+  ST.forEach(x => { const gg = M.accGeo(x), x0 = xs(x.s), w = Math.max(4, (x.D > 0 ? x.D : 0) / Math.max(1, L) * (VX[2] - 56)); g += `<rect x="${(x0 - w / 2).toFixed(1)}" y="${ys(gg.top).toFixed(1)}" width="${w.toFixed(1)}" height="${(ys(gg.bot) - ys(gg.top)).toFixed(1)}" fill="#f0a02066" stroke="#c77800"/><text x="${(x0 + w / 2 + 3).toFixed(1)}" y="${(ys(gg.top) + 12).toFixed(1)}" class="s b" style="fill:#7a4a00">${esc(x.name)} ${fmtS(x.s, 0)}</text>`; });
   if (EQ) EQ.E.forEach(e => { if (e.p < a || e.p > b) return; g += `<line x1="${xs(e.p).toFixed(1)}" y1="${VX[1]}" x2="${xs(e.p).toFixed(1)}" y2="${VX[1] + VX[3]}" stroke="#d32f2f" stroke-dasharray="4 2"/>`; });
   g += `</g>`;
   // ---- 종단 자료 (아래)
@@ -3034,7 +3067,7 @@ function gdSheet(a, b, no, nAll, LND0, showL) {
   let yy = 50;
   const item = (name, sta, sub, col) => { g += `<rect x="${RX + 6}" y="${yy}" width="${RW - 12}" height="30" rx="3" fill="${col}"/><text x="${RX + 12}" y="${yy + 12}" class="s b" style="fill:#5d3a00">${esc(cut(name, RW - 92))}</text><text x="${RX + RW - 10}" y="${yy + 12}" class="s b" text-anchor="end" style="fill:#33475b">${sta}</text><text x="${RX + 12}" y="${yy + 25}" class="s" style="fill:#4a5b6e">${esc(cut(sub, RW - 24))}</text>`; yy += 34; };
   if (stx.length || brs.length) {
-    stx.slice(0, 7).forEach(x => { const gg = M.accGeo(x); item(x.name, fmtS(x.s, 2), [x.kind, `Ø${f3(x.D, 1)}m`, `깊이 ${f3(gg.top - gg.bot, 2)}m`, x.Lh ? `횡갱 ${f3(x.Lh, 1)}m(${x.side > 0 ? '우' : '좌'})` : ''].filter(Boolean).join(' · '), '#fff4e0'); });
+    stx.slice(0, 7).forEach(x => { const gg = M.accGeo(x); item(x.name, fmtS(x.s, 2), [x.kind, x.D > 0 ? `Ø${f3(x.D, 1)}m` : '지름 ?', `깊이 ${f3(gg.top - gg.bot, 2)}m`, x.Lh ? `횡갱 ${f3(x.Lh, 1)}m(${x.side > 0 ? '우' : '좌'})` : ''].filter(Boolean).join(' · '), '#fff4e0'); });
     brs.slice(0, 3).forEach(br => item(br.name, fmtS(br.J.s, 2), `접속 · 연장 ${f3(br.len, 1)}m · 교차 ${f3(Math.abs(br.J.ang), 1)}°`, '#e8eef7'));
     if (stx.length + brs.length > 10) { g += `<text x="${RX + 12}" y="${yy + 8}" class="s" style="fill:#6b7b8f">외 ${stx.length + brs.length - 10}곳</text>`; yy += 14; }
   } else { g += `<text x="${RX + 12}" y="${yy + 14}" class="s" style="fill:#6b7b8f">이 구간에 주요 구조물이 없습니다 (터널 일반 구간)</text>`; yy += 26; }

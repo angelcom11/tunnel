@@ -105,8 +105,154 @@ def _sections(doc, T, log, X):
     return out
 
 
-def scan(doc, name, log, X):
+LEA_RE = re.compile(r'LEA|지시|인출|leader', re.I)
+
+
+def _plan_marks(doc):
+    """평면 표시: 구조물 이름 글자 + 옆 측점 글자 + 지시선 → 지시선 끝점(가리키는 자리)과 그 둘레 선(본선 벽·갱 윤곽) 꼭짓점.
+    모형 공간과 모형 공간에 끼워 넣은 블록(INSERT) 안까지 봄 (쓰이지 않는 블록 정의는 화면에 없으므로 안 봄).
+    좌표는 도면 그대로 — 합칠 때 평면 선형에 투영해 측점이 글자와 맞을 때만 씀(세계 좌표가 아닌 도면은 저절로 빠짐)."""
+    msp = doc.modelspace()
+    txt, seg = [], []          # (x, y, t, h, rot, layer) · (layer, [(x, y)…])
+    kw_cache = {}
+
+    def has_kw(bn, depth=0):
+        if bn in kw_cache: return kw_cache[bn]
+        kw_cache[bn] = False
+        b = doc.blocks.get(bn)
+        if b is None or b.block.is_xref or len(b) > 300000: return False
+        ok = False
+        for e in b:
+            if e.dxftype() == 'TEXT' and kind_of(e.dxf.text or ''): ok = True; break
+            if e.dxftype() == 'INSERT' and depth < 3 and has_kw(e.dxf.name, depth + 1): ok = True; break
+        kw_cache[bn] = ok
+        return ok
+
+    def add(e):
+        t = e.dxftype()
+        try:
+            if t == 'TEXT':
+                s = re.sub(r'\s+', ' ', e.dxf.text or '').strip()
+                if s: txt.append((e.dxf.insert.x, e.dxf.insert.y, s, e.dxf.height or 0, e.dxf.get('rotation', 0) or 0, e.dxf.layer))
+            elif t == 'LWPOLYLINE':
+                P = [(p[0], p[1]) for p in e.get_points('xy')]
+                if e.closed and P: P.append(P[0])
+                if len(P) >= 2: seg.append((e.dxf.layer, P))
+            elif t == 'LINE':
+                seg.append((e.dxf.layer, [(e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y)]))
+        except Exception:
+            pass
+
+    def expand(ins, depth):
+        if not has_kw(ins.dxf.name): return
+        try:
+            for v in ins.virtual_entities():
+                if v.dxftype() == 'INSERT':
+                    if depth < 3: expand(v, depth + 1)
+                else: add(v)
+        except Exception:
+            pass
+    for e in msp:
+        if e.dxftype() == 'INSERT': expand(e, 0)
+        else: add(e)
+    if not txt: return []
+    lab_layers = {l for x, y, t, h, r, l in txt if kind_of(t)}
+    S = [(x, y, parse_sta(t), h) for x, y, t, h, r, l in txt if len(t) <= 40 and parse_sta(t) is not None]
+    if not S: return []
+    LEA = [P for l, P in seg if LEA_RE.search(l)]
+    OUT = [(l, P) for l, P in seg if not LEA_RE.search(l) and l not in lab_layers]
+    marks = []
+    for x, y, t, h, rot, l in txt:
+        k = kind_of(t)
+        if not k or len(t) > 25 or re.search(r'[.:]\s|설치|위치는|적용|한다', t): continue
+        h = h or 3
+        st = sorted((math.hypot(sx - x, sy - y), s) for sx, sy, s, sh in S if math.hypot(sx - x, sy - y) < 4 * max(h, sh, 1))
+        if not st: continue
+        ux, uy = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+        best = None   # 이름 글자 곁에서 시작하고 글자 방향(밑줄)과 다른 지시선 토막 → 먼 끝
+        for P in LEA:
+            for i in range(len(P) - 1):
+                for a, z in ((P[i], P[i + 1]), (P[i + 1], P[i])):
+                    dd = math.hypot(a[0] - x, a[1] - y)
+                    if dd > 3 * h: continue
+                    vx, vy = z[0] - a[0], z[1] - a[1]; L = math.hypot(vx, vy)
+                    if L < h or abs(vx * ux + vy * uy) / L > .97: continue
+                    if best is None or dd < best[0]: best = (dd, z)
+        if not best: continue
+        tx, ty = best[1]
+        V = collections.defaultdict(list)
+        for ll, P in OUT:
+            if len(V[ll]) > 600: continue
+            for q in P:
+                if abs(q[0] - tx) < 30 and abs(q[1] - ty) < 30: V[ll].append([round(q[1], 3), round(q[0], 3)])   # [N, E]
+        marks.append(dict(kind=k, name=_name(k, t), s_txt=round(st[0][1], 3), T=[round(ty, 3), round(tx, 3)], V={a: b for a, b in V.items() if b}))
+        if len(marks) > 400: break
+    return marks
+
+
+WALL_RE = re.compile(r'CONC|EXCV|본선|터널|TUNL|LINING|라이닝|굴착', re.I)
+
+
+def walls_pts(W):
+    """_walls 압축 → {층: [(N, E)…]}"""
+    out = {}
+    for lay, w in (W or {}).items():
+        n0, e0 = w['b']; p = w['p']
+        out[lay] = [(n0 + p[i] / 10, e0 + p[i + 1] / 10) for i in range(0, len(p) - 1, 2)]
+    return out
+
+
+def _walls(doc, cap=150000):
+    """평면(세계 좌표) 도면의 본선 벽·갱 윤곽 선 꼭짓점 — 이름표가 없어도 벽이 옆으로 움푹 나간 곳(갱 입구)을 찾는 데 씀.
+    0.25m 칸으로 겹친 점을 줄이고 0.1m 단위 정수로 압축: {층: {'b': [N0, E0], 'p': [dN, dE, …]}}"""
+    msp = doc.modelspace(); out = collections.defaultdict(list); seen = set(); n = [0]
+    wall_blk = {}
+
+    def blk_ok(bn, depth=0):
+        if bn in wall_blk: return wall_blk[bn]
+        wall_blk[bn] = False
+        b = doc.blocks.get(bn)
+        if b is None or b.block.is_xref or len(b) > 200000: return False
+        ok = any(WALL_RE.search(e.dxf.layer) and not LEA_RE.search(e.dxf.layer) for e in b if e.dxftype() in ('LWPOLYLINE', 'LINE')) or \
+            any(e.dxftype() == 'INSERT' and depth < 2 and blk_ok(e.dxf.name, depth + 1) for e in b)
+        wall_blk[bn] = ok
+        return ok
+
+    def add(e):
+        if n[0] >= cap: return
+        t = e.dxftype(); l = e.dxf.layer
+        if t not in ('LWPOLYLINE', 'LINE') or not WALL_RE.search(l) or LEA_RE.search(l): return
+        try:
+            P = [(p[0], p[1]) for p in e.get_points('xy')] if t == 'LWPOLYLINE' else [(e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y)]
+        except Exception:
+            return
+        for x, y in P:
+            k = (l, round(x * 4), round(y * 4))
+            if k in seen: continue
+            seen.add(k); out[l].append((y, x)); n[0] += 1
+
+    def walk(ents, depth):
+        for e in ents:
+            if e.dxftype() == 'INSERT':
+                if depth < 2 and blk_ok(e.dxf.name):
+                    try: walk(e.virtual_entities(), depth + 1)
+                    except Exception: pass
+            else: add(e)
+    walk(msp, 0)
+    W = {}
+    for l, V in out.items():
+        n0, e0 = round(V[0][0], 1), round(V[0][1], 1); p = []
+        for nn, ee in V: p += [round((nn - n0) * 10), round((ee - e0) * 10)]
+        W[l] = {'b': [n0, e0], 'p': p}
+    return W
+
+
+def scan(doc, name, log, X, world=False):
     msp = doc.modelspace(); T = _texts(msp)
+    try:
+        marks = _plan_marks(doc)
+    except Exception as e:
+        marks = []; log('구조물 평면 표시 읽기 실패: ' + str(e)[:120])
     fk = kind_of_name(name)
     S = [(x, y, parse_sta(t), h) for x, y, t, h, l in T if len(t) <= 40 and parse_sta(t) is not None]
     items = []
@@ -122,7 +268,7 @@ def scan(doc, name, log, X):
             if row and re.search(r'#\s*\d', t):
                 s = min(row)[1]
                 pats = sorted((px - x, re.sub(r'\s+', '', pt)) for px, py, pt, ph, pl in T if abs(py - y) < hh * .6 and px > x and re.fullmatch(r'[A-Z]{1,3}-\d+(-\d+)?', pt.strip()))
-                items.append(dict(kind=k, name=_name(k, t), s=round(s, 3), pat=pats[0][1] if pats else '', src='표'))
+                items.append(dict(kind=k, name=_name(k, t), s=round(s, 3), pat=pats[0][1] if pats else '', src='표', tg=round(x / max(hh, 1) / 10)))   # tg = 표 칸(이름 글자 x) — 같은 표끼리 묶기
                 continue
             # 1. 이름표 짝 (바로 옆 측점)
             near = sorted((math.hypot(sx - x, sy - y), s) for sx, sy, s, sh in S if math.hypot(sx - x, sy - y) < 4 * max(hh, sh, 1))
@@ -155,10 +301,15 @@ def scan(doc, name, log, X):
             H = [d['m'] for d in _dims(msp) if d['horiz'] and py - 15000 < d['y'] < py and abs(d['x0'] - px) < 20000]
             if H: L = round(max(H) / 1000, 3) if max(H) > 100 else round(max(H), 3)
     secs = _sections(doc, T, log, X) if fk in GALLERY and re.search(r'지보패턴도|단면도|접속부', name) else {}
-    if items or secs or D or L:
+    walls = {}
+    if world:
+        try: walls = _walls(doc)
+        except Exception as e: log('본선 벽 선 읽기 실패: ' + str(e)[:120])
+    if items or secs or D or L or marks:
         log('구조물: ' + (', '.join(f"{i['name']}({i['kind']} {i['s']:.1f} · {i['src']})" for i in items[:6]) + (' …' if len(items) > 6 else '') if items else '-')
-            + (f' · 지름 {D}m' if D else '') + (f' · 갱 길이 {L}m' if L else '') + (f" · 상세 단면 {', '.join(secs)}" if secs else ''))
-    return dict(kind=fk, items=items, D=D, L=L, secs=secs) if (items or secs or D or L) else None
+            + (f' · 지름 {D}m' if D else '') + (f' · 갱 길이 {L}m' if L else '') + (f" · 상세 단면 {', '.join(secs)}" if secs else '')
+            + (f' · 평면 지시선 {len(marks)}곳' if marks else '') + (f" · 벽 선 꼭짓점 {sum(len(w['p']) // 2 for w in walls.values())}개" if walls else ''))
+    return dict(kind=fk, items=items, D=D, L=L, secs=secs, marks=marks, walls=walls) if (items or secs or D or L or marks or walls) else None
 
 
 # 작업장·부지·방재구난지역·갱구부 계획도와 횡단면도: 구조물 이름 옆 측점이 작업장 경계·지시선 측점(구조물 자리가 아님) → 이름표·위치표를 쓰지 않음
@@ -170,6 +321,77 @@ GLOBAL_NO = ('환기구', '연직갱', '기재갱', '경사갱', '수직구')   
 def _sta_txt(a):
     a = a.strip(); sg = -1 if a.startswith('-') else 1; a = a.lstrip('-')
     return sg * (int(a.split('+')[0]) * 1000 + float(a.split('+')[1])) if '+' in a else sg * float(a)
+
+
+def _notch(prj, s0, layers):
+    """측점 s0 둘레 벽 선 꼭짓점(층별 [[N,E]…]) → 갱 입구(벽이 옆으로 움푹 나간 곳): (방향 ±1, 깊이 m, 입구 폭 m) 또는 None.
+    벽 = 같은 층에서 s0±6~25m의 가장 안쪽 선 무리. 입구 = s0±5m 안에서 벽보다 1m 넘게 바깥인 꼭짓점이 있고, 그 바깥 거리가 s0±6~25m엔 없음(나란한 다른 선이 아님)."""
+    best = None
+    for lay, V in layers.items():
+        Q = prj.local_many(s0, list(V))
+        for sg in (1, -1):
+            far = [abs(o) for ss, o in Q if 6 < abs(ss - s0) < 25 and o * sg > 2]
+            if len(far) < 2: continue
+            m0 = min(far); hw = max(v for v in far if v <= m0 + 1.0)
+            if not (3 < hw < 15): continue
+            if any(v > hw + 1 for v in far): continue          # 바깥에 나란한 선(다른 구조물·도로) → 판단 안 함
+            nv = [(ss, abs(o)) for ss, o in Q if abs(ss - s0) < 5 and o * sg > hw + 1 and abs(o) < hw + 60]
+            if len(nv) < 2: continue
+            wid = max(v[0] for v in nv) - min(v[0] for v in nv)
+            if not (1.5 < wid < 15): continue
+            d = max(v[1] for v in nv) - hw
+            if best is None or d > best[1]: best = (sg, round(d, 2), round(wid, 2))
+    return best
+
+
+def _plan_evidence(files, out, log_rep):
+    """평면 지시선 표시 → 평면 선형에 투영. 지시선 끝의 측점이 이름 옆 측점 글자와 1.5m 안에서 맞는 것만 근거로 씀.
+    그 자리 본선 벽 선(같은 층)이 옆으로 움푹 나간 곳(갱 입구) → 방향(좌/우)·갱 깊이·입구 폭."""
+    try:
+        import alignpy
+        prj = alignpy.projector_from_model(out)
+    except Exception:
+        prj = None
+    if not prj: return [], None
+    EV, bad = [], 0
+    for f in files:
+        st = f['res'].get('struct') or {}
+        for m in st.get('marks') or []:
+            r = prj.proj(m['T'][0], m['T'][1], near_only=True)
+            if r is None: continue
+            s0, off0 = r
+            if abs(s0 - m['s_txt']) > 1.5: bad += 1; continue
+            side = dep = wid = None; how = ''
+            nt = _notch(prj, s0, m.get('V') or {})
+            if nt: side, dep, wid = nt; how = '지시선+벽 선'
+            if side is None and abs(off0) > 7:   # 지시선이 갱 끝을 가리킴
+                side, how = (1 if off0 > 0 else -1), '지시선 끝'
+            EV.append(dict(kind=m['kind'], name=m['name'], s=m['s_txt'], s_geo=round(s0, 2), off=round(off0, 2), side=side, dep=dep, wid=wid, how=how, file=f['name']))
+    if bad: log_rep.append(('구조물 평면', '-', f'평면 지시선 {bad}곳은 가리키는 자리의 측점이 글자 측점과 달라(1.5m 넘게) 쓰지 않았습니다', 'ok'))
+    return EV, prj
+
+
+def _wall_evidence(files, prj, items):
+    """이름표가 없는 평면도: 각 갱 측점 둘레 30m 안 벽 선 꼭짓점으로 갱 입구 찾기"""
+    import alignpy
+    G = collections.defaultdict(list)   # 25m 칸 → (파일, 층, N, E)
+    for f in files:
+        for lay, V in walls_pts((f['res'].get('struct') or {}).get('walls')).items():
+            for n, e in V: G[(int(n // 25), int(e // 25))].append((f['name'], lay, n, e))
+    if not G: return []
+    EV = []
+    for x in items:
+        N, E, _ = alignpy.plan_at(prj.pl, x['s'])
+        by = collections.defaultdict(lambda: collections.defaultdict(list))
+        ci, cj = int(N // 25), int(E // 25)
+        for a in (-1, 0, 1):
+            for b in (-1, 0, 1):
+                for fn, lay, n, e in G.get((ci + a, cj + b), ()):
+                    if (n - N) ** 2 + (e - E) ** 2 < 900: by[fn][lay].append((n, e))
+        for fn, L in by.items():
+            nt = _notch(prj, x['s'], L)
+            if nt: EV.append(dict(kind=x['kind'], name=x['name'], s=x['s'], s_geo=x['s'], off=0, side=nt[0], dep=nt[1], wid=nt[2], how='벽 선', file=fn))
+    return EV
 
 
 def merge_struct(files, out, rep, fmt_sta, branch_of=None):
@@ -235,6 +457,18 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
     for x in S:
         if x['name'].startswith('#'): x['name'] = f"{x['kind']} {x['name']}"
     # 이름이 겹치는데 자리가 다르면(표가 터널별로 둘) 측점을 붙임
+    # 한 도면의 위치표가 여러 터널(옆 공구)용이면: 표 하나(같은 칸)의 줄 절반 넘게가 본선 범위 밖 → 그 표 전체를 다른 터널 표로 봄
+    tabs = collections.defaultdict(list)
+    for fn, r in R:
+        for it in r.get('items') or []:
+            if it.get('src') == '표' and it.get('tg') is not None: tabs[(fn, it['tg'])].append(it['s'])
+    other_tab = {k for k, v in tabs.items() if len(v) >= 3 and sum(1 for s_ in v if not (lo <= s_ <= hi)) * 2 > len(v)}
+    if other_tab:
+        bad_s = {(fn, round(s_, 2)) for (fn, tg), v in tabs.items() if (fn, tg) in other_tab for s_ in v}
+        drop = [x for x in S if x['src'] == '표' and all((fn, round(x['s'], 2)) in bad_s for fn in x['files']) and len(x['srcs']) == 1]
+        if drop:
+            rep.append(('구조물', '-', f"다른 터널(옆 공구) 위치표로 보이는 표의 줄 {len(drop)}곳은 뺐습니다 — 표 줄 절반 넘게가 이 본선 범위 밖: " + ', '.join(f"{x['name']} {fmt_sta(x['s'], 0)}" for x in drop if lo <= x['s'] <= hi)[:300], 'ok'))
+            S = [x for x in S if x not in drop]
     inr = [x for x in S if lo <= x['s'] <= hi]
     far = [x for x in S if not (lo <= x['s'] <= hi)]
     # 수직구(연직갱·환기구) 자리의 연결통로 = 그 수직구의 횡갱 → 따로 그리지 않음
@@ -263,6 +497,22 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
     cnt = collections.Counter(x['name'] for x in inr)
     for x in inr:
         if cnt[x['name']] > 1: x['name'] = f"{x['name']} ({fmt_sta(x['s'], 0)})"
+    # 평면도 근거(방향·갱 깊이): 같은 무리·측점 3m 안
+    EV, prj = _plan_evidence(files, out, rep) or ([], None)
+    if prj:
+        try: EV += _wall_evidence(files, prj, [x for x in inr if x['kind'] in GALLERY])
+        except Exception as e: rep.append(('구조물 평면', '-', '벽 선 확인 실패: ' + str(e)[:150], 'warn'))
+    conflict = []
+    for x in inr:
+        ev = [e for e in EV if grp(e['kind']) == grp(x['kind']) and abs(e['s'] - x['s']) < 3]
+        sides = {e['side'] for e in ev if e['side']}
+        if len(sides) == 1: x['side'] = sides.pop(); x['side_src'] = sorted({e['how'] for e in ev if e['side']})
+        elif len(sides) > 1: conflict.append(x['name'])
+        deps = sorted(e['dep'] for e in ev if e['dep'])
+        if deps: x['dep'] = deps[len(deps) // 2]; x['wid'] = sorted(e['wid'] for e in ev if e['dep'])[len(deps) // 2]
+        if ev: x['ev_files'] = sorted({e['file'] for e in ev})
+        moved = [e for e in ev if abs(e['s_geo'] - x['s']) > 1.0]
+        if moved: x['geo_warn'] = moved[0]['s_geo']
     lines, added, skipped = [], [], []
     for x in sorted(inr, key=lambda v: v['s']):
         k = x['kind']
@@ -276,32 +526,48 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
         if sh:
             xs = [p[0] for p in sh['ex']]; ys = [p[1] for p in sh['ex']]
             aw, ah = f'{max(xs) - min(xs):g}', f'{max(ys) - min(ys):g}'
-        if k in GALLERY:
-            Lh = Lk.get(k) or {'기재갱': 6, '연결통로': 30, '경사갱': 100}[k]
-            lines.append(f"{x['name']}, {fmt_sta(x['s'], 2)}, {k}, 0, {Lh:g}, 우, {aw}, {ah}, , , , {x.get('pat', '')}")
+        if k in GALLERY:   # 갱 길이: 평면도 벽에서 깊이 → 접속부 일반도 치수 → 모름(?) · 방향: 평면도 → 모름(?)
+            Lh = x.get('dep') or Lk.get(k)
+            sd = {1: '우', -1: '좌'}.get(x.get('side'), '?')
+            if not aw and x.get('wid'): aw = f"{x['wid']:g}"
+            lines.append(f"{x['name']}, {fmt_sta(x['s'], 2)}, {k}, 0, {f'{Lh:g}' if Lh else '?'}, {sd}, {aw or '?'}, {ah or '?'}, , , , {x.get('pat', '')}")
         elif k in SHAFT:   # 연결통로(횡갱) 상세가 있으면 그 길이·단면으로 본선과 잇기
             c = secs.get('연결통로'); cw = ch = ''
             if c:
                 c1 = next(iter(c.values())); xs = [p[0] for p in c1['ex']]; ys = [p[1] for p in c1['ex']]; cw, ch = f'{max(xs) - min(xs):g}', f'{max(ys) - min(ys):g}'
             Lc = Lk.get('연결통로') or Lk.get(k)
-            lines.append(f"{x['name']}, {fmt_sta(x['s'], 2)}, {k}, {Dk.get(k) or Dk.get('연직갱') or Dk.get('수직구') or 10:g}, {f'{Lc:g}' if Lc else ''}, 좌, {cw}, {ch}, , , , {x.get('pat', '')}")
+            Dv = Dk.get(k) or Dk.get('연직갱') or Dk.get('수직구')
+            via = bool(c) or any(re.search(r'연결\s*(터널|통로)', fn) and kind_of_name(fn) in SHAFT for fn, r in R)   # 연결터널로 본선과 떨어져 있음
+            sd = {1: '우', -1: '좌'}.get(x.get('side'), '?' if (Lc or via) else '')
+            lines.append(f"{x['name']}, {fmt_sta(x['s'], 2)}, {k}, {f'{Dv:g}' if Dv else '?'}, {f'{Lc:g}' if Lc else '?' if via else ''}, {sd}, {cw}, {ch}, , , , {x.get('pat', '')}")
         else:
-            lines.append(f"{x['name']}, {fmt_sta(x['s'], 2)}, {k}, {Dk.get(k) or ({'정거장': 20, '가시설': 14, '호이스트': 3, '카리프트': 4}.get(k, 10)):g}, , , , , , , , {x.get('pat', '')}")
+            Dv = Dk.get(k)
+            lines.append(f"{x['name']}, {fmt_sta(x['s'], 2)}, {k}, {f'{Dv:g}' if Dv else '?'}, , , , , , , , {x.get('pat', '')}")
         added.append(x)
     if lines:
-        hdr = '# 구조물 도면에서 찾은 것 — 이름, STA, 종류, 지름(갱은 0), 갱 길이 m, 방향(가정), 갱 폭, 갱 높이, 바닥 EL, 지상 EL, 터널경계 EL, 지보패턴'
+        hdr = '# 구조물 도면에서 찾은 것 — 이름, STA, 종류, 지름(갱은 0), 갱 길이 m, 방향(진행 방향 좌/우), 갱 폭, 갱 높이, 바닥 EL, 지상 EL, 터널경계 EL, 지보패턴 · ? = 도면에 없는 값(그리지 않고 자리만 표시)'
         out['acc'] = ((out.get('acc') or '').rstrip('\n') + '\n' if out.get('acc') else '') + hdr + '\n' + '\n'.join(lines)
     if secs:
         out['structSec'] = {k: v for k, v in secs.items()}
     if added:
         by = collections.Counter(x['kind'] for x in added)
-        rep.append(('구조물', ', '.join(sorted({x['file'] for x in added}))[:300], f"{len(added)}곳 — " + ', '.join(f'{k} {n}' for k, n in by.items()) + ' · ' + ', '.join(f"{x['name']} {fmt_sta(x['s'], 1)}" for x in added[:8]) + (' …' if len(added) > 8 else '') + (' · 갱 방향(좌/우)은 도면에 없어 우측으로 가정' if any(x['kind'] in GALLERY for x in added) else ''), 'ok'))
-    guess = sorted({x['kind'] for x in added if x['kind'] in GALLERY and not Lk.get(x['kind'])})
-    if guess:
-        rep.append(('구조물', '-', '갱 길이를 도면(접속부 일반도 평면도)에서 못 찾아 가정한 것: ' + ', '.join(f"{k} {({'기재갱': 6, '연결통로': 30, '경사갱': 100})[k]}m" for k in guess), 'warn'))
+        rep.append(('구조물', ', '.join(sorted({x['file'] for x in added}))[:300], f"{len(added)}곳 — " + ', '.join(f'{k} {n}' for k, n in by.items()) + ' · ' + ', '.join(f"{x['name']} {fmt_sta(x['s'], 1)}" for x in added[:8]) + (' …' if len(added) > 8 else ''), 'ok'))
+    gal = [x for x in added if x['kind'] in GALLERY]
+    if gal:
+        ok = [x for x in gal if x.get('side')]
+        rep.append(('구조물 방향', ', '.join(sorted({f for x in ok for f in x.get('ev_files', [])}))[:300] or '-',
+                    f"갱 {len(gal)}곳 중 {len(ok)}곳은 평면도(세계 좌표)의 지시선·본선 벽 모양으로 방향을 정했습니다 (좌 {sum(1 for x in ok if x['side'] < 0)} · 우 {sum(1 for x in ok if x['side'] > 0)})"
+                    + (f" · {len(gal) - len(ok)}곳은 방향을 보여 주는 평면도가 없어 본선에 자리만 표시: " + ', '.join(x['name'] for x in gal if not x.get('side'))[:400] if len(gal) > len(ok) else ''), 'ok' if len(ok) == len(gal) else 'warn'))
+        nol = [x['name'] for x in gal if not (x.get('dep') or Lk.get(x['kind']))]
+        if nol: rep.append(('구조물 길이', '-', f"갱 길이를 도면(평면도 벽 모양·접속부 일반도 치수)에서 찾지 못한 {len(nol)}곳은 길이 없이 자리만 표시: " + ', '.join(nol)[:400], 'warn'))
+    if conflict: rep.append(('구조물 방향', '-', '평면도마다 방향이 달라 정하지 않은 것: ' + ', '.join(conflict[:10]), 'warn'))
+    gw = [x for x in added if x.get('geo_warn') is not None]
+    if gw: rep.append(('구조물 위치', '-', '평면도 지시선 자리와 측점 글자가 1m 넘게 다른 것(글자 측점을 씀): ' + ', '.join(f"{x['name']} {fmt_sta(x['s'], 2)} ↔ 평면 {fmt_sta(x['geo_warn'], 2)}" for x in gw[:8]), 'warn'))
+    nod = [x['name'] for x in added if x['kind'] not in GALLERY and x['kind'] != '정거장' and not Dk.get(x['kind']) and not (x['kind'] in SHAFT and (Dk.get('연직갱') or Dk.get('수직구')))]
+    if nod: rep.append(('구조물 크기', '-', f"지름·크기가 도면에 없어 자리(기둥 표시)만 그린 것 {len(nod)}곳: " + ', '.join(nod)[:400], 'warn'))
     nolen = [x['name'] for x in added if x['kind'] in SHAFT and not (Lk.get('연결통로') or Lk.get(x['kind']))]
-    if nolen and secs.get('연결통로'):
-        rep.append(('구조물', '-', f"연결터널 상세 단면은 있지만 길이를 못 찾아 {', '.join(nolen[:4])}은 본선 위에 수직구만 그림", 'warn'))
+    if nolen and (secs.get('연결통로') or any(re.search(r'연결\s*(터널|통로)', fn) and kind_of_name(fn) in SHAFT for fn, r in R)):
+        rep.append(('구조물', '-', f"연결터널로 본선과 이어지지만 연결터널 길이·방향을 도면에서 못 찾아 {', '.join(nolen[:4])}은 본선 측점에 자리(기둥)만 표시", 'warn'))
     if secs:
         rep.append(('구조물 상세', '-', ' · '.join(f"{k}: {', '.join(v)}" for k, v in secs.items()) + ' — 갱 단면 모양을 구조물 자리에 그림', 'ok'))
     if far:
