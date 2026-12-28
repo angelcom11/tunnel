@@ -44,12 +44,26 @@ curl http://localhost:8097/healthz
 server.js       Express 서버 (인증·관리·도면 서비스 중계·지도 조각 중계·페이지)
 exc.js          🔗 굴착관리 연동 (가져오기·저장·API)
 db.js           MySQL 연결 풀, 테이블 생성 (gtx_tunnel: projects · sites · users · audit_log · app_settings · exc_link · sessions)
-tunnel-conv/    도면 서비스 (Python: DWG→DXF 변환, 선형·데이터 추출, 측량 TMF·TPF)
+tunnel-conv/    도면 서비스 (Python, HTTP :8790)
+  server.py        차례(큐)·파일·프로젝트·측량·지형 API
+  extract.py       GTX-B 도면 규칙 (선형·종단·지보패턴·부속·표준단면·합치기)
+  generic.py       다른 현장(다른 설계사) 도면 규칙 — GTX-B 규칙이 못 찾을 때만
+  docs.py          제원 문서 (엑셀·CSV·PDF·HWP/HWPX)
+  tmf.py · tpf.py  측량 단면(TMF) · 터널 설계(TPF) 파일
+  dem.py           ⛰️ 정밀 지형 (압축·GeoTIFF·IMG·ASC·XYZ, 브이월드 DEM API)
+  cpts.py          📍 현장측량좌표 DXF·DWG에서 기준점 뽑기
 public/
-  tunnel.html        터널관리 (🚇 터널관리 · 🔗 굴착관리 연동 탭)
+  tunnel.html        터널관리 화면 틀 (🚇 터널관리 · 🔗 굴착관리 연동 탭)
   tunnel-help.html   사용법 (/tunnel/help)
   login.html · admin.html
-  static/tunnel/     선형 계산(align.js)·아이콘·사용법 그림, vendor/three (three.js r160, MIT)
+  static/tunnel/
+    app.js           화면 본체 (3D·평면·종단 보기, 표, 창)
+    align.js         평면·종단 선형 계산 (IP·완화곡선·종단곡선·DXF)
+    survey.js        📍 현장측량좌표 읽기 · 트래버스 검산
+    geo.js           TM 좌표 ↔ 경위도, 지도 조각 번호
+    tunnel.css       화면 모양
+    icons/ · help/   아이콘 · 사용법 그림
+  static/vendor/three  three.js r160 (MIT)
 ```
 
 ## 버전

@@ -632,6 +632,7 @@ app.get('/admin', wrap(async (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 }));
 app.get('/favicon.ico', (req, res) => res.redirect('/tunnel/icon/favicon.ico'));
+app.use('/static/tunnel', express.static(path.join(__dirname, 'public', 'static', 'tunnel'), { maxAge: 0, etag: true, lastModified: true, setHeaders: r => r.set('Cache-Control', 'no-cache') }));   // 화면 모듈(app.js·align.js…)은 배포 뒤 바로 새것 (ETag로 확인만)
 app.use('/static', express.static(path.join(__dirname, 'public', 'static'), { maxAge: '1h' }));
 
 /* ------------------------------------------------------------------ 🔗 굴착관리 연동 */

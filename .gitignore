@@ -17,3 +17,4 @@ Thumbs.db
 # 원본 엑셀(현장 실적 데이터)은 저장소에 올리지 않음
 *.xlsx
 *.xls
+__pycache__/

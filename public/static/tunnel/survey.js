@@ -109,14 +109,13 @@ export function traverse(pts, obs, opt = {}) {
     f = Math.hypot(fN, fE); ratio = f > 0 ? L / f : Infinity;
   }
   const rows = [{ n: A.n, role: '후시', N: A.N, E: A.E, az: az0, known: true }];
-  let N = B.N, E = B.E, acc = 0;
+  let N = B.N, E = B.E;
   for (let i = 0; i < m; i++) {
     const s = S[i], k = P.get(s.n), l = leg[i];
     const r = { n: s.n, role: i === 0 ? '출발' : closed && i === m - 1 ? '도착' : '', b: s.b, braw: s.braw, bAdj: isFinite(s.b) ? s.b + dir * cA : NaN, az: az[i], azRaw: azRaw[i], N, E, known: !!k && (i === 0 || (closed && i === m - 1)) };
     if (l) {
       const cN = closed ? -fN * l.d / L : 0, cE = closed ? -fE * l.d / L : 0;
       Object.assign(r, { d: l.d, dN: l.dN, dE: l.dE, cN, cE });
-      acc += l.d;
     }
     if (k && !r.known) { r.chk = { N: k.N, E: k.E, dN: N - k.N, dE: E - k.E, d: Math.hypot(N - k.N, E - k.E) }; }   // 좌표를 아는 중간 점 = 대조
     if (closed && i === m - 1) r.close = { dN: fN, dE: fE };
