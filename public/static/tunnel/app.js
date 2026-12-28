@@ -234,6 +234,7 @@ let RGRADE = new Map(), COLF = null;
 function rockGrades(rows) { const c = new Map(); for (const r of rows) { if (!r.grade || !r.pattern) continue; const k = r.pattern.trim(), m = c.get(k) || {}; m[r.grade] = (m[r.grade] || 0) + 1; c.set(k, m); }
   return new Map([...c].map(([k, m]) => [k, Object.entries(m).sort((a, b) => b[1] - a[1])[0][0]])); }
 function rockGrade(p) { p = String(p || '').trim(); if (!p) return ''; if (RGRADE.has(p)) return RGRADE.get(p);
+  if (/^P[A-Z]*F/i.test(p)) return 'Ⅴ';   // PDF·PF = 단층파쇄대
   const m = p.match(/^P[A-Z]{0,2}-?(\d)/i); return m ? RG_ORD[Math.min(5, Math.max(1, +m[1])) - 1] : ''; }
 const rockColor = p => RG_COL[rockGrade(p)] || '#b0bec5';
 
@@ -500,7 +501,7 @@ async function build0() {
   let tpfB = null; try { tpfB = tpfBase(); } catch (e) { }
   if (tpfB) d = tpfModel(d, tpfB, fromDrw);
   EQ = tpfB ? null : makeEq(d.eq);
-  if (EQ) d = { ...d, prof: cvtSta(d.prof, [0]), pat: cvtSta(d.pat, [0, 1]), stype: cvtSta(d.stype, [0, 1]), acc: cvtSta(d.acc, [1]), dig: cvtSta(d.dig, [0, 1]), zone: cvtSta(d.zone, [1, 2]), plan: d.mode === 'pts' ? cvtSta(d.plan, [0]) : d.plan };
+  if (EQ) d = { ...d, prof: cvtSta(d.prof, [0]), pat: cvtSta(d.pat, [0, 1]), stype: cvtSta(d.stype, [0, 1]), blast: cvtSta(d.blast, [0, 1]), acc: cvtSta(d.acc, [1]), dig: cvtSta(d.dig, [0, 1]), zone: cvtSta(d.zone, [1, 2]), plan: d.mode === 'pts' ? cvtSta(d.plan, [0]) : d.plan };
   const sta0 = A.parseSta(d.sta0);
   const plan = A.buildPlan(d.mode, A.parseTable(d.plan), isFinite(sta0) ? sta0 : 0);
   const prof = A.buildProfile(A.parseTable(d.prof));
@@ -520,7 +521,7 @@ async function build0() {
   const base = isFinite(nzs(d.sec.base)) ? +d.sec.base : isStd && isFinite(+STD.rl) ? +STD.rl : 0;
   const HH = d.sec.kind === 'circle' ? W : H, sk = isStd || d.sec.kind !== 'std' ? d.sec.kind : 'horse';
   const shape = isStd ? null : A.sectionShape(sk, W, HH); let vc = isStd ? STD.sl : HH / 2;
-  const PAT = A.parsePatterns(A.parseTable(d.pat || '')), STY = A.parsePatterns(A.parseTable(d.stype || ''));
+  const PAT = A.parsePatterns(A.parseTable(d.pat || '')), STY = A.parsePatterns(A.parseTable(d.stype || '')), BLAST = A.parsePatterns(A.parseTable(d.blast || ''));
   // 종단 보기: 평면 곡선을 펴서(측점 = 가로 거리) 종단면도처럼 그림
   const dev = camMode === 'side', p00 = A.planAt(plan, plan.s0);
   const at = s => { const p = dev ? { ...A.planAt(plan, s), N: p00.N, E: p00.E + (s - plan.s0), az: Math.PI / 2 } : A.planAt(plan, s), v = A.profAt(prof, s), pt = PAT.length ? A.patAt(PAT, s) : null, sy = STY.length ? A.patAt(STY, s) : null;
@@ -556,7 +557,7 @@ async function build0() {
   M = { plan, prof, fine, at, acc, dig, W, H: HH, shape, PAT, STY, r0, r1, base, isStd, vc, profx: d.profx || null, rock: d.rock || [], digAuto, tpfB, lsel: lselKey(), tpfBr: TB };
   const CLC = tpfB ? TPF_COL : 0xff1744;   // 중심선 색: 도면 기준 = 빨강, TPF 기준 = 청록
   RGRADE = rockGrades(d.rock || []);
-  M.accGeo = accGeo; M.extra = []; M.ZON = ZON;
+  M.accGeo = accGeo; M.extra = []; M.ZON = ZON; M.BLAST = BLAST;
   renderLegend();
 
   clearWorld();
@@ -1123,7 +1124,7 @@ let vfitH = 0;
 function viewFit() {
   if (innerWidth <= 1000 || document.body.classList.contains('printing')) { if (view.style.height) { view.style.height = ''; vfitH = 0; } return; }
   const top = view.getBoundingClientRect().top + scrollY, pb = $('pbOut'), wrap = $('pbWrap');
-  let extra = 0; if (pb && !pb.hidden) { wrap.style.maxHeight = Math.max(150, Math.round(innerHeight * .3)) + 'px'; extra = pb.offsetHeight + 10; }
+  let extra = 0; if (pb && !pb.hidden) { wrap.style.maxHeight = 'none'; extra = pb.offsetHeight + 10; }   // 종단 자료 표는 줄을 다 보임(세로 스크롤 없음) — 보기창이 그만큼 줄어듦
   const h = Math.max(420, Math.round(innerHeight - top - extra - 12));
   if (Math.abs(h - vfitH) > 1) { vfitH = h; view.style.height = h + 'px'; } }
 addEventListener('resize', () => viewFit());
@@ -1390,7 +1391,8 @@ function bandOut() {
     if (k === 'gr') { let i = V.findIndex((v, j) => j < V.length - 1 && s >= v.s && s < V[j + 1].s); if (i < 0) i = s < V[0].s ? 0 : V.length - 2; return isFinite(gr[i]) ? (gr[i] * 100).toFixed(3) + '%' : '-'; }
     if (k === 'aln') { const e = els.find(e => s >= e.s0 - 1e-6 && s <= e.s0 + e.L + 1e-6); return !e ? '-' : e.type === 'arc' ? `원곡선 R=${f3(e.R, 0)}` : e.type === 'tr' ? '완화곡선' : '직선'; }
     if (k === 'sty') { const t = M.STY.length ? A.patAt(M.STY, s) : null; return t ? esc(t.p) : '-'; }
-    if (k === 'rock') { const r = rockAt(s); return r.rock ? esc(r.rock) : '-'; }
+    if (k === 'blast') { const b = blastAt(s); return b ? `<span class="bl">${esc(b)}</span>` : '-'; }
+    if (k === 'rock') { const r = rockState(s); return r.t ? `<span class="rk">${esc(r.t)}</span>${r.est ? '<sup title="암반등급으로 어림">≈</sup>' : ''}` : '-'; }
     if (k === 'grade') { const r = rockAt(s); return r.grade ? `<span class="pt" style="background:${RG_COL[r.grade] || '#b0bec5'};color:${inkOn(RG_COL[r.grade] || '#b0bec5')};text-shadow:none">${esc(r.grade)}</span>${r.how === 'est' ? '<sup title="지보패턴 번호로 어림">≈</sup>' : ''}` : '-'; }
     return '-'; };
   // 여기 넣는 값은 숫자·측점 글자·esc()한 패턴/암반 이름뿐
@@ -1648,13 +1650,20 @@ mapKeyLoad();
 
 /* ---------- 종단 보기 아래 종단 자료 (측점 · 지반고 · 계획고 · 토피 · 지보패턴 · 경사) ---------- */
 let bandKey = '';
-const BAND_T = { sta: '측점', gl: '지반고 GL', el: '계획고 EL', cut: '절성고', fill: '성토고', aln: '선형', cov: '토피 (m)', pat: '지보패턴', sty: '적용단면', gr: '종단 경사', rock: '암반', grade: '암반등급' };
+const BAND_T = { sta: '측점', gl: '지반고 GL', el: '계획고 EL', cut: '절성고', fill: '성토고', aln: '선형', cov: '토피 (m)', pat: '지보패턴', blast: '발파패턴', sty: '적용단면', gr: '종단 경사', rock: '암반 상태', grade: '암반등급' };
+// 암반 상태: 도면 글자(풍화암·연암…)가 있으면 그것, 없으면 암반등급으로 (Ⅰ 극경암 · Ⅱ 경암 · Ⅲ 보통암 · Ⅳ 연암 · Ⅴ 풍화암, 파쇄대 패턴 = 단층파쇄대)
+const RG_STATE = { 'Ⅰ': '극경암', 'Ⅱ': '경암', 'Ⅲ': '보통암', 'Ⅳ': '연암', 'Ⅴ': '풍화암' };
+function rockState(s) { const r = rockAt(s); if (r.rock) return { t: r.rock, est: false }; const pt = M && M.PAT.length ? A.patAt(M.PAT, s) : null;
+  if (pt && /^P[A-Z]*F/i.test(String(pt.p).trim())) return { t: '단층파쇄대', est: true }; return r.grade && RG_STATE[r.grade] ? { t: RG_STATE[r.grade], est: true } : { t: '', est: false }; }
+const blastAt = s => { const t = M && M.BLAST && M.BLAST.length ? A.patAt(M.BLAST, s) : null; return t ? t.p : ''; };
 function bandRows() {   // 도면 범례표(줄 머리)가 있으면 그 순서, 없으면 기본
   const lg = M && M.profx && M.profx.legend, map = { 측점: 'sta', 지반고: 'gl', 계획고: 'el', 절성고: 'cut', 성토고: 'fill', 선형: 'aln', 토피: 'cov', 경사: 'gr' };
-  const has = k => k === 'sty' ? !!(M && M.STY && M.STY.length) : k === 'rock' ? rockIdx().any && [...rockIdx().byPat.values(), ...rockIdx().iv].some(r => r.rock) || !!(M && M.PAT.some(p => p.extra && p.extra[0])) : k === 'grade' ? !!(M && M.PAT.length) : true;
-  if (!lg || !lg.length) return ['sta', 'gl', 'el', 'cov', 'pat', 'sty', 'gr', 'rock', 'grade'].filter(has);
+  const has = k => k === 'sty' ? !!(M && M.STY && M.STY.length) : k === 'blast' ? !!(M && M.BLAST && M.BLAST.length) : k === 'rock' || k === 'grade' ? !!(M && M.PAT.length) || rockIdx().any : true;
+  if (!lg || !lg.length) return ['sta', 'gl', 'el', 'cov', 'pat', 'blast', 'sty', 'gr', 'rock', 'grade'].filter(has);
   const r = lg.map(n => map[n]).filter(Boolean); if (!r.includes('sta')) r.unshift('sta');
-  ['cov', 'pat', 'sty', 'gr', 'rock', 'grade'].forEach(k => { if (!r.includes(k)) r.push(k); }); return [...new Set(r)].filter(has);
+  ['cov', 'pat', 'sty', 'gr', 'rock', 'grade'].forEach(k => { if (!r.includes(k)) r.push(k); });
+  if (!r.includes('blast')) r.splice(r.indexOf('pat') + 1, 0, 'blast');   // 발파패턴 = 지보패턴과 적용단면 사이
+  return [...new Set(r)].filter(has);
 }
 function bandH() { return 8 + bandRows().length * 21; }
 function drawBand() {
@@ -1674,7 +1683,7 @@ function drawBand() {
   // 수직 그리드 (그리드 켬: 도면 간격 또는 자동)
   if ($('showGrid').checked && M.grid && M.grid.dx * pxm >= 6) for (const s of staTicks(lo, hi, M.grid.dx)) { const x = sx(s); if (x > LW && x < W) g += `<line x1="${x.toFixed(1)}" y1="0" x2="${x.toFixed(1)}" y2="${H0}" stroke="#edf1f6"/>`; }
   rows.forEach((k, i) => { const y = ytop(i); g += `<line x1="0" y1="${y + rh}" x2="${W}" y2="${y + rh}" stroke="#d5dde8"/><text x="6" y="${y + 14.5}" class="h">${BAND_T[k]}</text>`; });
-  const cellRows = rows.filter(k => ['sta', 'gl', 'el', 'cut', 'fill', 'cov', 'sty', 'rock', 'grade'].includes(k)), used = [];
+  const cellRows = rows.filter(k => ['sta', 'gl', 'el', 'cut', 'fill', 'cov', 'blast', 'sty', 'rock', 'grade'].includes(k)), used = [];
   for (const s of staTicks(lo, hi, step)) {
     const x = sx(s); if (x < LW + 18 || x > W - 18 || used.some(u => Math.abs(u - x) < 58)) continue; used.push(x); const q = M.at(s), cv = isFinite(q.GL) ? q.GL - q.B - M.H : NaN, xs = x.toFixed(1);
     for (const k of cellRows) { const i = ri(k);
@@ -1683,7 +1692,8 @@ function drawBand() {
       const t = k === 'sta' ? [fmtS(s, step < 1 ? 1 : 0), 'c b'] : k === 'gl' ? [isFinite(q.GL) ? q.GL.toFixed(2) : '-', 'c g'] : k === 'el' ? [q.EL.toFixed(3), 'c r'] : k === 'cov' ? [isFinite(cv) ? cv.toFixed(1) : '-', 'c'] :
         k === 'cut' ? [isFinite(cut) && cut >= 0 ? cut.toFixed(2) : '-', 'c k' + (cd === undefined ? ' i' : '')] :
         k === 'sty' ? [esc((M.STY.length && A.patAt(M.STY, s) || {}).p || '-'), 'c s'] :
-        k === 'rock' ? [esc(rockAt(s).rock || '-'), 'c'] :
+        k === 'blast' ? [esc(blastAt(s) || '-'), 'c s'] :
+        k === 'rock' ? [(r => r.t ? esc(r.t) + (r.est ? '≈' : '') : '-')(rockState(s)), 'c'] :
         k === 'grade' ? [(r => r.grade ? esc(r.grade) + (r.how === 'est' ? '≈' : '') : '-')(rockAt(s)), 'c'] :
         [isFinite(cut) && cut < 0 ? (-cut).toFixed(2) : '-', 'c k'];
       g += `<text x="${xs}" y="${yy(i)}" class="${t[1]}">${t[0]}</text>`; }

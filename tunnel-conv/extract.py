@@ -972,9 +972,41 @@ def extract_pattern(doc, T, log, span=None):
         if span:
             st = [[max(a, span[0]), min(b, span[1]), t] for a, b, t in st if b > span[0] and a < span[1]]
     if org: st = [[a - org, b - org, t] for a, b, t in st]
-    log(f"지보패턴: 패턴 글자 {len(P)} · 경계선 {len(B)} · {len(M)}구간 (빈틈 {len(g2)}) · 적용단면 {len(st)}구간")
+    # 발파패턴 줄: 띠 왼쪽 머리 '발파공법'·'발파패턴'(패턴 줄 아래 60 안) — 칸 경계선 사이 글자, 글자 없는 칸은 앞 칸 값을 이어감
+    bl = []
+    HB = [t for t in T if t[0] in LAY + ('축척바-문자',) and re.fullmatch(r'발파\s*(공법|패턴|형식|TYPE)', t[3].strip(), re.I) and 0 < py - t[2] < 60]
+    if HB:
+        hb = min(HB, key=lambda t: py - t[2]); by = hb[2]
+        # 칸 안 글자(여러 줄이면 위→아래로 ' / '로 이음): CB2-2 · CB2-1(굴축1.5) · 상부 무진동 · N(무진동) … (숫자만인 글자·머리 글자 제외)
+        BT = sorted(((round(t[1], 2), round(t[2], 2), t[3].strip()) for t in T if abs(t[2] - by) < 7 and t[1] > hb[1] + 20 and t is not hb
+                     and len(t[3].strip()) <= 30 and not re.fullmatch(r'[-+]?\d+(\.\d+)?', t[3].strip()) and not re.fullmatch(r'발파\s*(공법|패턴|형식|TYPE)', t[3].strip(), re.I)
+                     and re.search(r'[A-Za-z]|발파|진동|굴착', t[3])), key=lambda v: (v[0], -v[1]))
+        BV = sorted(set((x, t) for x, y, t in BT))
+        if BV:
+            VB = _verticals(msp, by - 2, by + 2, strict=False)
+            ivb = list(zip(VB[:-1], VB[1:]))
+            labb = {}
+            for x, y, t in sorted(BT, key=lambda v: -v[1]):
+                for a, b in ivb:
+                    if a <= x <= b:
+                        L = labb.setdefault((a, b), [])
+                        if t not in L: L.append(t)
+                        break
+            labb = {k: ' / '.join(v).replace(',', '·') for k, v in labb.items()}   # 쉼표는 표 칸 구분이라 '·'로
+            cur = None
+            for a, b in ivb:
+                if b <= BV[0][0] - 1e-6 and (a, b) not in labb: continue
+                t = labb.get((a, b), cur)
+                if t is None: continue
+                cur = t
+                if bl and bl[-1][2] == t and abs(bl[-1][1] - a) < 0.01: bl[-1][1] = b
+                else: bl.append([a, b, t])
+            if span: bl = [[max(a, span[0]), min(b, span[1]), t] for a, b, t in bl if b > span[0] and a < span[1]]
+            if org: bl = [[a - org, b - org, t] for a, b, t in bl]
+    log(f"지보패턴: 패턴 글자 {len(P)} · 경계선 {len(B)} · {len(M)}구간 (빈틈 {len(g2)}) · 적용단면 {len(st)}구간" + (f" · 발파패턴 {len(bl)}구간" if bl else ''))
     return dict(pat='\n'.join(['# 지보패턴 구간 — 시작 STA, 끝 STA, 패턴'] + [f'{fmt_sta(a, 1)}, {fmt_sta(b, 1)}, {p}' for a, b, p in M]),
                 stype='\n'.join(['# 적용단면 구간 — 시작 STA, 끝 STA, 단면'] + [f'{a:.2f}, {b:.2f}, {t}' for a, b, t in st]) if st else '',
+                blast='\n'.join(['# 발파패턴 구간 — 시작 STA, 끝 STA, 발파패턴'] + [f'{a:.2f}, {b:.2f}, {t}' for a, b, t in bl]) if bl else '',
                 n=len(M), gaps=len(g2), nst=len(st), s0=M[0][0] if M else None, s1=M[-1][1] if M else None,
                 kinds=collections.Counter(p for _, _, p in M).most_common())
 
@@ -1543,12 +1575,12 @@ def _merge_one(files):
     if T:
         f, p = max(T, key=lambda q: q[1]['n'])
         rng = (P_rng[0] - 0.01, P_rng[1] + 0.01) if P_rng else None
-        out['pat'] = clip_rows(p['pat'], rng); out['stype'] = clip_rows(p['stype'], rng)
+        out['pat'] = clip_rows(p['pat'], rng); out['stype'] = clip_rows(p['stype'], rng); out['blast'] = clip_rows(p.get('blast', ''), rng)
         if rng and p['s1'] > rng[1] + 1:
             rep.append(('지보패턴', f['name'], f"평면 선형 끝({fmt_sta(rng[1], 1)}) 뒤 구간(상선 등)은 뺐습니다", 'ok'))
         R = [[_sta_of(c.split(',')[0]), _sta_of(c.split(',')[1]), c.split(',')[2].strip()] for c in out['pat'].split('\n') if c.strip() and not c.startswith('#')]
         if not R:   # 측점 체계가 다른 도면(경사갱 등) — 평면 선형 범위와 겹치지 않음
-            out['pat'] = out['stype'] = ''
+            out['pat'] = out['stype'] = out['blast'] = ''
             rep.append(('지보패턴', f['name'], f"지보패턴 {p['n']}구간({fmt_sta(p['s0'], 1)}~{fmt_sta(p['s1'], 1)})이 평면 선형 측점 범위" + (f"({fmt_sta(P_rng[0], 1)}~{fmt_sta(P_rng[1], 1)})" if P_rng else '') + "와 겹치지 않아 넣지 않았습니다", 'warn'))
             T = []
     if T:
