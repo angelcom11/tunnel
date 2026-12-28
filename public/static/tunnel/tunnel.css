@@ -206,3 +206,7 @@ html[data-theme=dark] .mvarc{color:#64b5f6}
 html[data-theme=dark] #miniView .mvl{border-color:#3d4b5e}
 html[data-theme=dark] #pbTbl .g{color:#8bc34a}html[data-theme=dark] #pbTbl .r{color:#ff8a80}html[data-theme=dark] #pbTbl .k{color:#d7a37f}
 html[data-theme=dark] .lbl.land{text-shadow:0 0 2px #0009}
+html[data-theme=dark] #miniView .mvi{background:#3a3214;color:#f3e6b0;border-top-color:#6b5520}
+html[data-theme=dark] #miniView .mvi b{color:#ffe08a}
+.cpmark{color:#c2185b}html[data-theme=dark] .cpmark{color:#f48fb1}
+.inNote{color:#1a56c4!important}html[data-theme=dark] .inNote{color:#8ab8ff!important}

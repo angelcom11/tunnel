@@ -42,7 +42,7 @@
       <div id="cpList" class="fl"></div>
       <div class="abar"><button class="btn" id="cpEdit" title="기준점 좌표와 트래버스 관측(관측각·거리)을 직접 입력하고 저장합니다 — 저장하면 바로 검산">✏️ 좌표 입력 · 트래버스</button><button class="btn" id="cpGo" title="아래 📍 좌표확인 표로 갑니다 (트래버스 검산 결과 · 좌표 · 방위각)">📍 좌표확인 보기</button></div>
       <div class="ahint"><span class="hint" id="cpMsg"></span></div>
-      <p class="hint" style="margin:2px 0 0">기준점(BM·TBM·도근점 등)은 보기 화면에 <b style="color:#c2185b">▼ 점명</b>으로 표시되고, 트래버스 관측을 넣으면 <b>각 폐합차 · 위치 폐합오차 · 정밀도</b>를 계산해 선형 자료 아래 <b>📍 좌표확인</b> 표에 좌표·방위각과 함께 보여 줍니다.</p>
+      <p class="hint" style="margin:2px 0 0">기준점(BM·TBM·도근점 등)은 보기 화면에 <b class="cpmark">▼ 점명</b>으로 표시되고, 트래버스 관측을 넣으면 <b>각 폐합차 · 위치 폐합오차 · 정밀도</b>를 계산해 선형 자료 아래 <b>📍 좌표확인</b> 표에 좌표·방위각과 함께 보여 줍니다.</p>
     </div></details>
     <details class="files acard" id="svBox" data-k="sv"><summary><span class="act">📏 측량데이터</span><span class="acnt" id="svCnt"></span><span class="chev">▾</span></summary><div class="acb">
       <div class="row arow">
@@ -261,7 +261,7 @@
       </div>
     </section>
 
-    <p class="hint" id="inNote" hidden style="margin:0;color:#1a56c4">📐 지금 3D는 <b>올린 도면에서 뽑은 자료</b>로 그렸습니다 — 아래 입력칸(①~④)은 쓰지 않습니다. 입력칸으로 그리려면 ▶ 선형 그리기.</p>
+    <p class="hint inNote" id="inNote" hidden style="margin:0">📐 지금 3D는 <b>올린 도면에서 뽑은 자료</b>로 그렸습니다 — 아래 입력칸(①~④)은 쓰지 않습니다. 입력칸으로 그리려면 ▶ 선형 그리기.</p>
     <div class="row"><button class="btn pri" id="apply">▶ 선형 그리기</button><button class="btn" id="loadSample">↺ 처음 값으로</button></div>
 </div></dialog>
 <dialog id="svvDlg" class="dlg" style="width:min(1300px,98vw)"><div class="dlgH"><b>👁 측량데이터 보기</b><span class="hint" id="svvSite"></span><span style="flex:1"></span><button class="btn" id="svPrev" title="앞 측점">◀</button><select id="svPick" style="min-width:220px"></select><button class="btn" id="svNext" title="뒤 측점">▶</button><button class="btn" id="svvX">✖ 닫기</button></div>
