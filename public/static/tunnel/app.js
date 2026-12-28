@@ -2070,7 +2070,7 @@ function renderFolder() {
   const list = $('fldList');
   if (!FLD.length) { list.innerHTML = '<p class="hint" style="margin:0">불러온 도면이 없습니다.</p>'; selSync('fld'); return; }
   list.innerHTML = FLD.map(f => `<div class="fldi ${f.status === 'done' ? 'done' : f.status === 'error' ? 'err' : ''}">
-    <input type="checkbox" data-fid="${esc(f.id)}" data-cd="${f.canDel === false ? 0 : 1}" title="${f.canDel === false ? '이 도면 선택 (다른 사람이 올린 도면이라 내려받기만 됩니다)' : '이 도면 선택'}">
+    <input type="checkbox" data-fid="${esc(f.id)}" data-cd="${f.canDel === false ? 0 : 1}" data-rt="${f.status === 'done' || f.status === 'error' ? 1 : 0}" title="${f.canDel === false ? '이 도면 선택 (다른 사람이 올린 도면이라 내려받기만 됩니다)' : '이 도면 선택'}">
     <div class="nm">${f.ext === 'dwg' || f.ext === 'dxf' ? '📐' : /xls|csv/.test(f.ext) ? '📊' : f.ext === 'pdf' ? '📕' : /hwp/.test(f.ext) ? '📝' : '📄'} ${esc(f.name)} <span class="hint" style="font-weight:400">${MB(f.size)}${f.uname ? ' · ' + esc(f.uname) : ''}</span></div>
     <div class="acts">${f.status === 'done' && (f.ext === 'dwg' || f.ext === 'dxf') ? `<a class="btn" href="/api/tunnel/files/${esc(f.id)}/dxf${PROJ ? '?project=' + PROJ : ''}" download>⬇️ DXF</a>` : ''}${f.canDel !== false ? `<button class="btn" data-fdel="${esc(f.id)}">🗑</button>` : ''}</div>
     <div class="st">${fldStage(f)}</div>
@@ -2082,7 +2082,7 @@ async function loadFolder() {
   if (!ME || !ME.site) {
     cap.innerHTML = '<span style="color:#c0392b">🔐 로그인이 필요합니다.</span>';
     list.innerHTML = '<p class="hint" style="margin:0">로그인하면 도면 폴더를 보고 올리고 지울 수 있습니다.</p>';
-    $('fldDelAll').hidden = true; $('fldDelSel').disabled = true; $('fldUp').disabled = true; $('fldDl').disabled = true;
+    $('fldDelAll').hidden = true; $('fldDelSel').disabled = true; $('fldUp').disabled = true; $('fldDl').disabled = true; $('fldRetrySel').disabled = true;
     return;
   }
   $('fldUp').disabled = false;
@@ -2090,6 +2090,8 @@ async function loadFolder() {
     const j = await API('/files');
     FLD = j.files || [];
     cap.innerHTML = capFull(j);
+    clearTimeout(fldPoll);   // 처리 중인 도면이 있으면 창이 열려 있는 동안 진행 상황을 새로 읽음
+    if ($('folderDlg').open && FLD.some(f => f.status === 'queued' || f.status === 'work')) fldPoll = setTimeout(() => $('folderDlg').open && loadFolder(), 3000);
     $('fldDelAll').hidden = !FLD.length;
     renderFolder();
   } catch (e) {
@@ -2111,6 +2113,7 @@ $('fldFile').onchange = async e => {
 function selSync(k) {
   const box = $(k === 'fld' ? 'fldList' : 'sfList'), on = [...box.querySelectorAll('input[type=checkbox]:checked')], all = box.querySelectorAll('input[type=checkbox]');
   $(k + 'Dl').disabled = !on.length; $(k + 'DelSel').disabled = !on.some(c => c.dataset.cd === '1');
+  if (k === 'fld') $('fldRetrySel').disabled = !on.some(c => c.dataset.rt === '1');
   $(k + 'All').checked = !!all.length && on.length === all.length; $(k + 'SelN').textContent = on.length ? `${on.length}개 선택` : '';
 }
 function selDownload(kind, ids) {
@@ -2130,6 +2133,19 @@ $('fldList').addEventListener('click', async e => {
   try { await API('/files/' + f.id, { method: 'DELETE' }); } catch (err) { alert(err.message); return loadFolder(); }
   await Promise.all([loadFolder(), loadFiles()]);
 });
+let fldPoll = null;
+$('fldRetrySel').onclick = async () => {   // ↻ 선택 재처리 — 끝났거나 오류 난 도면만 (처리 중인 것은 건너뜀)
+  const ids = [...$('fldList').querySelectorAll('input[data-fid][data-rt="1"]:checked')].map(x => x.dataset.fid);
+  if (!ids.length) return;
+  const names = FLD.filter(f => ids.includes(f.id)).map(f => f.name);
+  const skip = $('fldList').querySelectorAll('input[data-fid][data-rt="0"]:checked').length;
+  if (!confirm(`선택한 ${ids.length}개 도면을 다시 변환하고, 끝나면 자료를 다시 추출할까요?${skip ? `\n(처리 중인 ${skip}개는 건너뜁니다)` : ''}\n\n${names.join('\n')}`)) return;
+  autoUse = true; autoWait = 0;
+  let n = 0; const bad = [];
+  for (const id of ids) { try { await API(`/files/${id}/retry`, { method: 'POST' }); n++; } catch (err) { bad.push(`${(FLD.find(f => f.id === id) || {}).name || id}: ${err.message}`); } }
+  if (bad.length) alert(`${n}개를 다시 처리 차례에 넣었습니다.\n못 넣은 것:\n${bad.join('\n')}`);
+  await Promise.all([loadFolder(), loadFiles()]);
+};
 $('fldDelSel').onclick = async () => {
   const ids = [...$('fldList').querySelectorAll('input[data-fid][data-cd="1"]:checked')].map(x => x.dataset.fid);
   if (!ids.length) return;
