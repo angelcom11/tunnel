@@ -19,7 +19,7 @@
   GET/PUT /extra                   현장·프로젝트 공유 설정 (🔗 굴착 연동 · 🚧 공구 경계)
   GET/POST/DELETE /dem, GET /dem/bin  ⛰️ 정밀 지형(수치표고) — 앱이 줄인 격자(Float32)를 저장
 """
-import json, os, re, shutil, subprocess, threading, time, uuid, queue, gc, traceback, urllib.parse
+import json, os, re, shutil, subprocess, tempfile, threading, time, uuid, queue, gc, traceback, urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 import ezdxf
@@ -29,6 +29,7 @@ import extract
 import docs
 import tmf
 import tpf
+import cpts
 try:
     import dem as DEMM   # GDAL·numpy (정밀 지형 파일·브이월드 DEM)
 except Exception as e:   # noqa
@@ -338,6 +339,21 @@ def dedupe(sid, m, res):
         update(sid, m['id'], dupRemoved=(m.get('dupRemoved') or []) + gone)
         print('중복 삭제', sid, gone, flush=True)
     return gone
+
+
+def _read_dxf_small(dxf):   # 작은 DXF 한 번에 읽기 (깨지면 복구 읽기, 한글 코드페이지 바로잡기)
+    try:
+        doc = ezdxf.readfile(dxf)
+    except Exception:
+        doc, _ = recover.readfile(dxf)
+    smp = [l.dxf.name for l in doc.layers] + [e.dxf.text for e in doc.modelspace().query('TEXT')][:3000]
+    if any(SURR.search(t) for t in smp) or (doc.dxfversion < 'AC1021' and (doc.encoding or '').lower() in ('cp1252', 'iso-8859-1', 'latin-1')):
+        with open(dxf, 'rb') as f: raw = f.read()
+        if any(b > 127 for b in raw[:4000000]):
+            try: raw.decode('utf-8'); enc = 'utf-8'
+            except UnicodeDecodeError: enc = 'cp949'
+            doc = ezdxf.readfile(dxf, encoding=enc)
+    return doc
 
 
 def do_merge(sid, by='자동'):
@@ -871,15 +887,16 @@ class H(BaseHTTPRequestHandler):
         except FileNotFoundError: return self.send(200, {})
 
     def PUT_extra(self, sid, me, m, q):
-        if me.get('role') not in ('admin', 'pmanager', 'manager'):
-            raise Bad(403, '관리자만 바꿀 수 있습니다.')
         b = self.body_json()
         if not isinstance(b, dict): raise Bad(400, '잘못된 설정입니다.')
+        if set(b) - {'cp'} and me.get('role') not in ('admin', 'pmanager', 'manager'):   # 📍 현장측량좌표는 누구나(측량 담당), 나머지는 관리자
+            raise Bad(403, '관리자만 바꿀 수 있습니다.')
+        if 'cp' in b and len(json.dumps(b['cp'])) > 4_000_000: raise Bad(400, '현장측량좌표가 너무 많습니다.')
         p = os.path.join(SITES, sid, 'extra.json'); os.makedirs(os.path.dirname(p), exist_ok=True)
         try:
             with open(p, encoding='utf-8') as f: cur = json.load(f)
         except FileNotFoundError: cur = {}
-        for k in ('dig', 'bound'):
+        for k in ('dig', 'bound', 'cp'):
             if k in b: cur[k] = b[k]
         cur['by'] = me.get('uname', ''); cur['at'] = time.time()
         with open(p + '.tmp', 'w', encoding='utf-8') as f: json.dump(cur, f, ensure_ascii=False)
@@ -1007,6 +1024,37 @@ class H(BaseHTTPRequestHandler):
             meta, buf = DEMM.build_vworld(key, dom, crs, ll, bb, log)
             meta['name'] = '브이월드 DEM API (국토교통부 공간정보 오픈플랫폼)'; return meta, buf
         return self._dem_job(sid, me, '브이월드 DEM', fn)
+
+    def POST_cp_dxf(self, sid, me, m, q):   # 📍 현장측량좌표 DXF·DWG (본문 = 파일, 64MB) → 기준점 목록 (저장은 앱이 /extra 로)
+        name = (q.get('name') or ['cp.dxf'])[0]; ext = os.path.splitext(name)[1].lower()
+        if ext not in ('.dxf', '.dwg'): raise Bad(400, 'DXF·DWG 파일만 읽습니다.')
+        n = int(self.headers.get('Content-Length') or 0)
+        if n <= 0 or n > 64 << 20: raise Bad(400, '파일이 너무 큽니다 (64MB까지).')
+        tmp = tempfile.mkdtemp(prefix='cp_')
+        try:
+            src = os.path.join(tmp, 'src' + ext)
+            with open(src, 'wb') as f:
+                left = n
+                while left:
+                    b = self.rfile.read(min(left, 1 << 20))
+                    if not b: break
+                    f.write(b); left -= len(b)
+            self._read = True
+            dxf = src
+            if ext == '.dwg':
+                dxf = os.path.join(tmp, 'conv.dxf')
+                r = subprocess.run(['dwg2dxf', '-y', '-o', dxf, src], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+                if not os.path.exists(dxf): raise Bad(400, 'DWG를 DXF로 바꾸지 못했습니다 — CAD에서 DXF로 저장해 올려 주세요.')
+            try:
+                doc = _read_dxf_small(dxf)
+            except Exception as e:
+                raise Bad(400, 'DXF를 읽지 못했습니다: ' + str(e)[:150])
+            logs = []
+            P = cpts.extract(doc, logs.append)
+            if not P: raise Bad(400, '도면에서 기준점을 찾지 못했습니다 — 좌표 표(점명·X·Y) 글자, 이름이 붙은 블록·점이 있어야 합니다. CSV로 올리거나 직접 입력해 주세요.')
+            return self.send(200, {'pts': P, 'log': logs})
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True); gc.collect()
 
     def GET_dem_job(self, sid, me, m, q):
         try:
