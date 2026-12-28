@@ -213,3 +213,5 @@ html[data-theme=dark] #miniView .mvi b{color:#ffe08a}
 
 #pbTbl .bl{font-weight:700;color:#6a1b9a}#pbTbl .rk{font-weight:600;color:#5d4037}html[data-theme=dark] #pbTbl .bl{color:#ce93d8}html[data-theme=dark] #pbTbl .rk{color:#d7ccc8}
 #pbTbl td,#pbTbl th{padding-top:2px;padding-bottom:2px}
+#pbTbl .xr{font-size:11.5px;white-space:nowrap}#pbTbl .xr.major{color:#c62828;font-weight:700}#pbTbl .xr.inv{color:#1565c0}#pbTbl .xr.aux{color:#2e7d32;font-weight:600}
+html[data-theme=dark] #pbTbl .xr.major{color:#ff8a80}html[data-theme=dark] #pbTbl .xr.inv{color:#90caf9}html[data-theme=dark] #pbTbl .xr.aux{color:#a5d6a7}

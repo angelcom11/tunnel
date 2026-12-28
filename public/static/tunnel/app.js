@@ -501,7 +501,7 @@ async function build0() {
   let tpfB = null; try { tpfB = tpfBase(); } catch (e) { }
   if (tpfB) d = tpfModel(d, tpfB, fromDrw);
   EQ = tpfB ? null : makeEq(d.eq);
-  if (EQ) d = { ...d, prof: cvtSta(d.prof, [0]), pat: cvtSta(d.pat, [0, 1]), stype: cvtSta(d.stype, [0, 1]), blast: cvtSta(d.blast, [0, 1]), acc: cvtSta(d.acc, [1]), dig: cvtSta(d.dig, [0, 1]), zone: cvtSta(d.zone, [1, 2]), plan: d.mode === 'pts' ? cvtSta(d.plan, [0]) : d.plan };
+  if (EQ) d = { ...d, prof: cvtSta(d.prof, [0]), pat: cvtSta(d.pat, [0, 1]), stype: cvtSta(d.stype, [0, 1]), blast: cvtSta(d.blast, [0, 1]), aux: cvtSta(d.aux, [0, 1]), inv: cvtSta(d.inv, [0, 1]), major: cvtSta(d.major, [0, 1]), acc: cvtSta(d.acc, [1]), dig: cvtSta(d.dig, [0, 1]), zone: cvtSta(d.zone, [1, 2]), plan: d.mode === 'pts' ? cvtSta(d.plan, [0]) : d.plan };
   const sta0 = A.parseSta(d.sta0);
   const plan = A.buildPlan(d.mode, A.parseTable(d.plan), isFinite(sta0) ? sta0 : 0);
   const prof = A.buildProfile(A.parseTable(d.prof));
@@ -521,7 +521,7 @@ async function build0() {
   const base = isFinite(nzs(d.sec.base)) ? +d.sec.base : isStd && isFinite(+STD.rl) ? +STD.rl : 0;
   const HH = d.sec.kind === 'circle' ? W : H, sk = isStd || d.sec.kind !== 'std' ? d.sec.kind : 'horse';
   const shape = isStd ? null : A.sectionShape(sk, W, HH); let vc = isStd ? STD.sl : HH / 2;
-  const PAT = A.parsePatterns(A.parseTable(d.pat || '')), STY = A.parsePatterns(A.parseTable(d.stype || '')), BLAST = A.parsePatterns(A.parseTable(d.blast || ''));
+  const PAT = A.parsePatterns(A.parseTable(d.pat || '')), STY = A.parsePatterns(A.parseTable(d.stype || '')), BLAST = A.parsePatterns(A.parseTable(d.blast || '')), XR = Object.fromEntries(['aux', 'inv', 'major'].map(k => [k, A.parsePatterns(A.parseTable(d[k] || ''))]));
   // 종단 보기: 평면 곡선을 펴서(측점 = 가로 거리) 종단면도처럼 그림
   const dev = camMode === 'side', p00 = A.planAt(plan, plan.s0);
   const at = s => { const p = dev ? { ...A.planAt(plan, s), N: p00.N, E: p00.E + (s - plan.s0), az: Math.PI / 2 } : A.planAt(plan, s), v = A.profAt(prof, s), pt = PAT.length ? A.patAt(PAT, s) : null, sy = STY.length ? A.patAt(STY, s) : null;
@@ -557,7 +557,7 @@ async function build0() {
   M = { plan, prof, fine, at, acc, dig, W, H: HH, shape, PAT, STY, r0, r1, base, isStd, vc, profx: d.profx || null, rock: d.rock || [], digAuto, tpfB, lsel: lselKey(), tpfBr: TB };
   const CLC = tpfB ? TPF_COL : 0xff1744;   // 중심선 색: 도면 기준 = 빨강, TPF 기준 = 청록
   RGRADE = rockGrades(d.rock || []);
-  M.accGeo = accGeo; M.extra = []; M.ZON = ZON; M.BLAST = BLAST;
+  M.accGeo = accGeo; M.extra = []; M.ZON = ZON; M.BLAST = BLAST; M.XR = XR;
   renderLegend();
 
   clearWorld();
@@ -1388,10 +1388,12 @@ function bandOut() {
     if (k === 'fill') return isFinite(cut) && cut < 0 ? `<span class="k">${(-cut).toFixed(2)}</span>` : '-';
     if (k === 'cov') return isFinite(cv) ? cv.toFixed(1) : '-';
     if (k === 'pat') return q.pat ? `<span class="pt" style="background:${patColor(q.pat)};color:${inkOn(patColor(q.pat))};text-shadow:none">${esc(q.pat)}</span>` : '-';
-    if (k === 'gr') { let i = V.findIndex((v, j) => j < V.length - 1 && s >= v.s && s < V[j + 1].s); if (i < 0) i = s < V[0].s ? 0 : V.length - 2; return isFinite(gr[i]) ? (gr[i] * 100).toFixed(3) + '%' : '-'; }
+    if (k === 'gr') { let i = V.findIndex((v, j) => j < V.length - 1 && s >= v.s && s < V[j + 1].s); if (i < 0) i = s < V[0].s ? 0 : V.length - 2; return isFinite(gr[i]) ? (gr[i] * 1000).toFixed(2) + '‰' : '-'; }
     if (k === 'aln') { const e = els.find(e => s >= e.s0 - 1e-6 && s <= e.s0 + e.L + 1e-6); return !e ? '-' : e.type === 'arc' ? `원곡선 R=${f3(e.R, 0)}` : e.type === 'tr' ? '완화곡선' : '직선'; }
     if (k === 'sty') { const t = M.STY.length ? A.patAt(M.STY, s) : null; return t ? esc(t.p) : '-'; }
     if (k === 'blast') { const b = blastAt(s); return b ? `<span class="bl">${esc(b)}</span>` : '-'; }
+    if (k === 'len') { const p = M.PAT.length ? A.patAt(M.PAT, s) : null; return p ? f3(p.b - p.a, 1) : '-'; }
+    if (k === 'aux' || k === 'inv' || k === 'major') { const v = xrAt(k, s); return v ? `<span class="xr ${k}">${esc(v)}</span>` : '-'; }
     if (k === 'rock') { const r = rockState(s); return r.t ? `<span class="rk">${esc(r.t)}</span>${r.est ? '<sup title="암반등급으로 어림">≈</sup>' : ''}` : '-'; }
     if (k === 'grade') { const r = rockAt(s); return r.grade ? `<span class="pt" style="background:${RG_COL[r.grade] || '#b0bec5'};color:${inkOn(RG_COL[r.grade] || '#b0bec5')};text-shadow:none">${esc(r.grade)}</span>${r.how === 'est' ? '<sup title="지보패턴 번호로 어림">≈</sup>' : ''}` : '-'; }
     return '-'; };
@@ -1650,17 +1652,19 @@ mapKeyLoad();
 
 /* ---------- 종단 보기 아래 종단 자료 (측점 · 지반고 · 계획고 · 토피 · 지보패턴 · 경사) ---------- */
 let bandKey = '';
-const BAND_T = { sta: '측점', gl: '지반고 GL', el: '계획고 EL', cut: '절토', fill: '성토', aln: '선형', cov: '토피 (m)', pat: '지보패턴', blast: '발파패턴', sty: '적용단면', gr: '종단 경사', rock: '암반 상태', grade: '암반등급' };
+const BAND_T = { sta: '측점', gl: '지반고 GL', el: '계획고 EL', cut: '절토', fill: '성토', aln: '선형', cov: '토피 (m)', pat: '지보패턴', len: '연장 (m)', blast: '발파패턴', aux: '보조공법', inv: '시공중조사', major: '주요구간', sty: '적용단면', gr: '종단 경사', rock: '암반 상태', grade: '암반등급' };
 // 암반 상태: 도면 글자(풍화암·연암…)가 있으면 그것, 없으면 암반등급으로 (Ⅰ 극경암 · Ⅱ 경암 · Ⅲ 보통암 · Ⅳ 연암 · Ⅴ 풍화암, 파쇄대 패턴 = 단층파쇄대)
 const RG_STATE = { 'Ⅰ': '극경암', 'Ⅱ': '경암', 'Ⅲ': '보통암', 'Ⅳ': '연암', 'Ⅴ': '풍화암' };
 function rockState(s) { const r = rockAt(s); if (r.rock) return { t: r.rock, est: false }; const pt = M && M.PAT.length ? A.patAt(M.PAT, s) : null;
   if (pt && /^P[A-Z]*F/i.test(String(pt.p).trim())) return { t: '단층파쇄대', est: true }; return r.grade && RG_STATE[r.grade] ? { t: RG_STATE[r.grade], est: true } : { t: '', est: false }; }
+const xrAt = (k, s) => { const R = M && M.XR && M.XR[k]; if (!R || !R.length) return ''; const t = A.patAt(R, s); return t && s >= t.a - 1e-6 && s <= t.b + 1e-6 ? t.p : ''; };
 const blastAt = s => { const t = M && M.BLAST && M.BLAST.length ? A.patAt(M.BLAST, s) : null; return t ? t.p : ''; };
-function bandRows() {   // 도면 순서: 종단면도 범례(절토·성토·계획고·지반고·선형) → 지보패턴개요도 띠(측점·암종구분·암반등급·적용단면·지보패턴·발파공법) → 도면에 없는 줄(토피·종단 경사)
-  const lg = M && M.profx && M.profx.legend, map = { 절토: 'cut', 절성고: 'cut', 성토: 'fill', 성토고: 'fill', 계획고: 'el', 지반고: 'gl', 선형: 'aln', 토피: 'cov', 경사: 'gr' };
-  const has = k => k === 'sty' ? !!(M && M.STY && M.STY.length) : k === 'blast' ? !!(M && M.BLAST && M.BLAST.length) : k === 'rock' || k === 'grade' ? !!(M && M.PAT.length) || rockIdx().any : true;
-  const top = lg && lg.length ? lg.map(n => map[String(n).replace(/\s/g, '')]).filter(k => k && k !== 'cov' && k !== 'gr') : ['el', 'gl'];
-  return [...new Set([...top, 'sta', 'rock', 'grade', 'sty', 'pat', 'blast', 'cov', 'gr'])].filter(has);
+function bandRows() {   // 측점 맨 위 → 종단면도 범례(절토·성토·계획고·지반고·선형) → 지보패턴개요도 띠(암종구분·암반등급·적용단면·지보패턴·연장·발파공법·보조공법·시공중조사·주요구간) → 토피·종단 경사
+  const lg = M && M.profx && M.profx.legend, map = { 절토: 'cut', 절성고: 'cut', 성토: 'fill', 성토고: 'fill', 계획고: 'el', 지반고: 'gl', 선형: 'aln' };
+  const X = k => !!(M && M.XR && M.XR[k] && M.XR[k].length);
+  const has = k => k === 'sty' ? !!(M && M.STY && M.STY.length) : k === 'blast' ? !!(M && M.BLAST && M.BLAST.length) : k === 'len' ? !!(M && M.PAT.length) : ['aux', 'inv', 'major'].includes(k) ? X(k) : k === 'rock' || k === 'grade' ? !!(M && M.PAT.length) || rockIdx().any : true;
+  const top = lg && lg.length ? lg.map(n => map[String(n).replace(/\s/g, '')]).filter(Boolean) : ['el', 'gl'];
+  return [...new Set(['sta', ...top, 'rock', 'grade', 'sty', 'pat', 'len', 'blast', 'aux', 'inv', 'major', 'cov', 'gr'])].filter(has);
 }
 function bandH() { return 8 + bandRows().length * 21; }
 function drawBand() {
@@ -1680,7 +1684,7 @@ function drawBand() {
   // 수직 그리드 (그리드 켬: 도면 간격 또는 자동)
   if ($('showGrid').checked && M.grid && M.grid.dx * pxm >= 6) for (const s of staTicks(lo, hi, M.grid.dx)) { const x = sx(s); if (x > LW && x < W) g += `<line x1="${x.toFixed(1)}" y1="0" x2="${x.toFixed(1)}" y2="${H0}" stroke="#edf1f6"/>`; }
   rows.forEach((k, i) => { const y = ytop(i); g += `<line x1="0" y1="${y + rh}" x2="${W}" y2="${y + rh}" stroke="#d5dde8"/><text x="6" y="${y + 14.5}" class="h">${BAND_T[k]}</text>`; });
-  const cellRows = rows.filter(k => ['sta', 'gl', 'el', 'cut', 'fill', 'cov', 'blast', 'sty', 'rock', 'grade'].includes(k)), used = [];
+  const cellRows = rows.filter(k => ['sta', 'gl', 'el', 'cut', 'fill', 'cov', 'len', 'blast', 'aux', 'inv', 'major', 'sty', 'rock', 'grade'].includes(k)), used = [];
   for (const s of staTicks(lo, hi, step)) {
     const x = sx(s); if (x < LW + 18 || x > W - 18 || used.some(u => Math.abs(u - x) < 58)) continue; used.push(x); const q = M.at(s), cv = isFinite(q.GL) ? q.GL - q.B - M.H : NaN, xs = x.toFixed(1);
     for (const k of cellRows) { const i = ri(k);
@@ -1690,6 +1694,8 @@ function drawBand() {
         k === 'cut' ? [isFinite(cut) && cut >= 0 ? cut.toFixed(2) : '-', 'c k' + (cd === undefined ? ' i' : '')] :
         k === 'sty' ? [esc((M.STY.length && A.patAt(M.STY, s) || {}).p || '-'), 'c s'] :
         k === 'blast' ? [esc(blastAt(s) || '-'), 'c s'] :
+        k === 'len' ? [(p => p ? f3(p.b - p.a, 1) : '-')(M.PAT.length ? A.patAt(M.PAT, s) : null), 'c'] :
+        k === 'aux' || k === 'inv' || k === 'major' ? [esc(xrAt(k, s) || '-'), 'c s'] :
         k === 'rock' ? [(r => r.t ? esc(r.t) + (r.est ? '≈' : '') : '-')(rockState(s)), 'c'] :
         k === 'grade' ? [(r => r.grade ? esc(r.grade) + (r.how === 'est' ? '≈' : '') : '-')(rockAt(s)), 'c'] :
         [isFinite(cut) && cut < 0 ? (-cut).toFixed(2) : '-', 'c k'];
@@ -1709,7 +1715,7 @@ function drawBand() {
   const V = M.prof.V, gr = M.prof.g;
   if (ri('gr') >= 0) for (let k = 0; k < V.length - 1; k++) { const sa = Math.max(V[k].s, lo), sb = Math.min(V[k + 1].s, hi); if (sb <= sa) continue; const [a, b] = X(sa, sb); if (b - a < 1) continue; const i = ri('gr');
     const up = gr[k] >= 0, ym = yy(i) - 4; g += `<line x1="${a.toFixed(1)}" y1="${up !== inv ? ym + 5 : ym - 5}" x2="${b.toFixed(1)}" y2="${up !== inv ? ym - 5 : ym + 5}" stroke="#78909c"/><line x1="${b.toFixed(1)}" y1="${ytop(i)}" x2="${b.toFixed(1)}" y2="${ytop(i) + rh}" stroke="#c3cfdd"/>` +
-      (b - a > 56 ? `<text x="${((a + b) / 2).toFixed(1)}" y="${yy(i)}" class="c">${(gr[k] * 100).toFixed(2)}%${b - a > 120 ? ` · ${f3(V[k + 1].s - V[k].s, 1)}m` : ''}</text>` : ''); }
+      (b - a > 56 ? `<text x="${((a + b) / 2).toFixed(1)}" y="${yy(i)}" class="c">${(gr[k] * 1000).toFixed(2)}‰${b - a > 120 ? ` · ${f3(V[k + 1].s - V[k].s, 1)}m` : ''}</text>` : ''); }
   if (EQ) for (const e of EQ.E) { if (e.p < lo || e.p > hi) continue; const x = sx(e.p); if (x < LW || x > W) continue; g += `<line x1="${x.toFixed(1)}" y1="0" x2="${x.toFixed(1)}" y2="${H0}" stroke="#d32f2f" stroke-width="1.4" stroke-dasharray="4 2"/><text x="${(x + 3).toFixed(1)}" y="11" style="fill:#d32f2f;font-size:10px;font-weight:700">파정</text>`; }
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H0}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><style>text{font:11.5px 'Noto Sans KR',sans-serif;fill:#33404f}.h{font-weight:700;font-size:11px}.c{text-anchor:middle}.b{font-weight:700}.g{fill:#4c7d3c}.r{fill:#c62828}.k{fill:#6d4c41}.i{opacity:.7}.s{font-size:10px;fill:#b85c00}.w{fill:#fff;font-weight:700;paint-order:stroke;stroke:#0005;stroke-width:2px}</style>${g}<line x1="${LW}" y1="0" x2="${LW}" y2="${H0}" stroke="#b8c4d3"/></svg>`;
 }
@@ -2866,7 +2872,7 @@ function gdSheet(a, b, no, nAll, LND0, showL) {
       : e.type === 'tr' ? `<line x1="${x0.toFixed(1)}" y1="${(e.out ? ym - (e.dir > 0 ? 6 : -6) : ym).toFixed(1)}" x2="${x1.toFixed(1)}" y2="${(e.out ? ym : ym - (e.dir > 0 ? 6 : -6)).toFixed(1)}" stroke="#ef6c00"/>` : `<line x1="${x0.toFixed(1)}" y1="${ym}" x2="${x1.toFixed(1)}" y2="${ym}" stroke="#78909c"/>`; });
   const V = M.prof.V, gr = M.prof.g;
   for (let k = 0; k < V.length - 1; k++) { const sa = Math.max(V[k].s, a), sb = Math.min(V[k + 1].s, b); if (sb <= sa) continue; const x0 = xs(sa), x1 = xs(sb), ym = BX[1] + 7 * rh + rh / 2, up = gr[k] >= 0;
-    g += `<line x1="${x0.toFixed(1)}" y1="${ym + (up ? 5 : -5)}" x2="${x1.toFixed(1)}" y2="${ym + (up ? -5 : 5)}" stroke="#78909c"/>` + (x1 - x0 > 60 ? `<text x="${((x0 + x1) / 2).toFixed(1)}" y="${ym + 3.5}" class="s c">${(gr[k] * 100).toFixed(3)}%</text>` : ''); }
+    g += `<line x1="${x0.toFixed(1)}" y1="${ym + (up ? 5 : -5)}" x2="${x1.toFixed(1)}" y2="${ym + (up ? -5 : 5)}" stroke="#78909c"/>` + (x1 - x0 > 60 ? `<text x="${((x0 + x1) / 2).toFixed(1)}" y="${ym + 3.5}" class="s c">${(gr[k] * 1000).toFixed(2)}‰</text>` : ''); }
   // ---- 오른쪽: 주요 구조물 · 터널 일반도(표준단면) · 표제
   const RX = 916, RW = W - RX - 24;
   const cut = (t, px) => { t = String(t || ''); let w = 0, o = ''; for (const ch of t) { w += /[ -~]/.test(ch) ? 5.6 : 9.6; if (w > px) return o + '…'; o += ch; } return o; };   // 9.5px 글자 폭 어림

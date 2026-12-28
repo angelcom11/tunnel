@@ -972,41 +972,79 @@ def extract_pattern(doc, T, log, span=None):
         if span:
             st = [[max(a, span[0]), min(b, span[1]), t] for a, b, t in st if b > span[0] and a < span[1]]
     if org: st = [[a - org, b - org, t] for a, b, t in st]
-    # 발파패턴 줄: 띠 왼쪽 머리 '발파공법'·'발파패턴'(패턴 줄 아래 60 안) — 칸 경계선 사이 글자, 글자 없는 칸은 앞 칸 값을 이어감
-    bl = []
-    HB = [t for t in T if t[0] in LAY + ('축척바-문자',) and re.fullmatch(r'발파\s*(공법|패턴|형식|TYPE)', t[3].strip(), re.I) and 0 < py - t[2] < 60]
-    if HB:
+    # 띠 아래 줄들 (패턴 줄 아래 90 안, 왼쪽 머리 글자로 찾음): 발파공법 · 보조공법 · 시공중조사 · 주요구간
+    #   칸 경계선 사이 글자(여러 줄이면 위→아래로 ' / ', 쉼표는 '·'). 발파공법은 빈 칸 = 앞 칸 값 이어감, 나머지는 글자 있는 칸만
+    # 글자 가운데 x (TEXT 가운데·오른쪽 정렬이면 맞춤점, 아니면 삽입점 + 글자 폭 반 — 한글 1.0h · 그 밖 0.6h 어림)
+    CX = {}
+    for e in msp.query('TEXT MTEXT'):
+        try:
+            if e.dxftype() == 'TEXT':
+                t = e.dxf.text.strip(); h = e.dxf.get('height', 1) or 1; ha = e.dxf.get('halign', 0)
+                w = sum(1.0 if ord(c) > 0x2e80 else 0.6 for c in t) * h * (e.dxf.get('width', 1) or 1)
+                if ha in (1, 4) and e.dxf.hasattr('align_point'): cx = e.dxf.align_point.x
+                elif ha == 2 and e.dxf.hasattr('align_point'): cx = e.dxf.align_point.x - w / 2
+                else: cx = e.dxf.insert.x + w / 2
+            else:
+                t = e.plain_text().strip(); h = e.dxf.get('char_height', 1) or 1; ap = e.dxf.get('attachment_point', 1)
+                w = max((sum(1.0 if ord(c) > 0x2e80 else 0.6 for c in ln) for ln in t.split('\n')), default=0) * h
+                cx = e.dxf.insert.x + (0 if ap in (2, 5, 8) else w / 2 if ap in (1, 4, 7) else -w / 2)
+            CX[(round(e.dxf.insert.x, 2), round(e.dxf.insert.y, 2), t)] = cx
+        except Exception:
+            continue
+    def band_row(head_re, carry):
+        HB = [t for t in T if t[0] in LAY + ('축척바-문자',) and re.fullmatch(head_re, re.sub(r'\s+', '', t[3])) and 0 < py - t[2] < 90]
+        if not HB: return []
         hb = min(HB, key=lambda t: py - t[2]); by = hb[2]
-        # 칸 안 글자(여러 줄이면 위→아래로 ' / '로 이음): CB2-2 · CB2-1(굴축1.5) · 상부 무진동 · N(무진동) … (숫자만인 글자·머리 글자 제외)
-        BT = sorted(((round(t[1], 2), round(t[2], 2), t[3].strip()) for t in T if abs(t[2] - by) < 7 and t[1] > hb[1] + 20 and t is not hb
-                     and len(t[3].strip()) <= 30 and not re.fullmatch(r'[-+]?\d+(\.\d+)?', t[3].strip()) and not re.fullmatch(r'발파\s*(공법|패턴|형식|TYPE)', t[3].strip(), re.I)
-                     and re.search(r'[A-Za-z]|발파|진동|굴착', t[3])), key=lambda v: (v[0], -v[1]))
-        BV = sorted(set((x, t) for x, y, t in BT))
-        if BV:
-            VB = _verticals(msp, by - 2, by + 2, strict=False)
-            ivb = list(zip(VB[:-1], VB[1:]))
-            labb = {}
+        BT = [(round(t[1], 2), round(t[2], 2), t[3].strip()) for t in T if abs(t[2] - by) < 7 and t[1] > hb[1] + 20 and t is not hb
+              and len(t[3].strip()) <= 30 and not re.fullmatch(r'[-+]?\d+(\.\d+)?', t[3].strip()) and not re.fullmatch(head_re, re.sub(r'\s+', '', t[3]))
+              and not any(h in t[3] for h in ('발파공법', '보조공법', '시공중조사', '주요구간'))]
+        if not BT: return []
+        if head_re == r'보조공법': BT = [v for v in BT if not re.search(r'CB\d|무진동|발파|:', v[2])]   # 발파 메모 글자가 걸침
+        if not carry:   # 띄엄띄엄 쓴 줄(보조공법·시공중조사·주요구간): 글자 가운데가 놓인 지보패턴 칸에 붙임
+            cells = {}
             for x, y, t in sorted(BT, key=lambda v: -v[1]):
-                for a, b in ivb:
-                    if a <= x <= b:
-                        L = labb.setdefault((a, b), [])
-                        if t not in L: L.append(t)
-                        break
-            labb = {k: ' / '.join(v).replace(',', '·') for k, v in labb.items()}   # 쉼표는 표 칸 구분이라 '·'로
-            cur = None
+                cx = CX.get((x, y, t), x)
+                c = next(((a, b) for a, b in iv if a <= cx <= b), None) or min(iv, key=lambda ab: min(abs(cx - ab[0]), abs(cx - ab[1])), default=None)
+                if c is None or min(abs(cx - c[0]), abs(cx - c[1])) > 15 and not (c[0] <= cx <= c[1]): continue
+                L = cells.setdefault(c, [])
+                if t not in L: L.append(t)
+            out = []
+            for (a, b), v in sorted(cells.items()):
+                t = ' / '.join(v).replace(',', '·')
+                if out and out[-1][2] == t and abs(out[-1][1] - a) < 0.01: out[-1][1] = b
+                else: out.append([a, b, t])
+            if span: out = [[max(a, span[0]), min(b, span[1]), t] for a, b, t in out if b > span[0] and a < span[1]]
+            if org: out = [[a - org, b - org, t] for a, b, t in out]
+            return out
+        VB = _verticals(msp, by - 2, by + 2, strict=False)
+        ivb = list(zip(VB[:-1], VB[1:]))
+        labb = {}
+        for x, y, t in sorted(BT, key=lambda v: -v[1]):
             for a, b in ivb:
-                if b <= BV[0][0] - 1e-6 and (a, b) not in labb: continue
-                t = labb.get((a, b), cur)
-                if t is None: continue
-                cur = t
-                if bl and bl[-1][2] == t and abs(bl[-1][1] - a) < 0.01: bl[-1][1] = b
-                else: bl.append([a, b, t])
-            if span: bl = [[max(a, span[0]), min(b, span[1]), t] for a, b, t in bl if b > span[0] and a < span[1]]
-            if org: bl = [[a - org, b - org, t] for a, b, t in bl]
-    log(f"지보패턴: 패턴 글자 {len(P)} · 경계선 {len(B)} · {len(M)}구간 (빈틈 {len(g2)}) · 적용단면 {len(st)}구간" + (f" · 발파패턴 {len(bl)}구간" if bl else ''))
+                if a <= x <= b:
+                    L = labb.setdefault((a, b), [])
+                    if t not in L: L.append(t)
+                    break
+        labb = {k: ' / '.join(v).replace(',', '·') for k, v in labb.items()}
+        x0 = min(x for x, _, _ in BT); out = []; cur = None
+        for a, b in ivb:
+            if b <= x0 - 1e-6 and (a, b) not in labb: continue
+            t = labb.get((a, b), cur if carry else None)
+            if t is None: continue
+            cur = t
+            if out and out[-1][2] == t and abs(out[-1][1] - a) < 0.01: out[-1][1] = b
+            else: out.append([a, b, t])
+        if span: out = [[max(a, span[0]), min(b, span[1]), t] for a, b, t in out if b > span[0] and a < span[1]]
+        if org: out = [[a - org, b - org, t] for a, b, t in out]
+        return out
+    bl = band_row(r'발파(공법|패턴|형식|TYPE)', True)
+    xrow = {k: band_row(r, False) for k, r in (('aux', r'보조공법'), ('inv', r'시공중조사|시공중계측|선진조사'), ('major', r'주요구간|특수구간'))}
+    xrow = {k: v for k, v in xrow.items() if v}
+    log(f"지보패턴: 패턴 글자 {len(P)} · 경계선 {len(B)} · {len(M)}구간 (빈틈 {len(g2)}) · 적용단면 {len(st)}구간" + (f" · 발파패턴 {len(bl)}구간" if bl else '') + ''.join(f" · {n} {len(xrow[k])}칸" for k, n in (('aux', '보조공법'), ('inv', '시공중조사'), ('major', '주요구간')) if k in xrow))
     return dict(pat='\n'.join(['# 지보패턴 구간 — 시작 STA, 끝 STA, 패턴'] + [f'{fmt_sta(a, 1)}, {fmt_sta(b, 1)}, {p}' for a, b, p in M]),
                 stype='\n'.join(['# 적용단면 구간 — 시작 STA, 끝 STA, 단면'] + [f'{a:.2f}, {b:.2f}, {t}' for a, b, t in st]) if st else '',
                 blast='\n'.join(['# 발파패턴 구간 — 시작 STA, 끝 STA, 발파패턴'] + [f'{a:.2f}, {b:.2f}, {t}' for a, b, t in bl]) if bl else '',
+                **{k: '\n'.join([f'# {n} 구간 — 시작 STA, 끝 STA, 내용'] + [f'{a:.2f}, {b:.2f}, {t}' for a, b, t in v]) for k, v in xrow.items() for n in [{'aux': '보조공법', 'inv': '시공중조사', 'major': '주요구간'}[k]]},
                 n=len(M), gaps=len(g2), nst=len(st), s0=M[0][0] if M else None, s1=M[-1][1] if M else None,
                 kinds=collections.Counter(p for _, _, p in M).most_common())
 
@@ -1576,11 +1614,14 @@ def _merge_one(files):
         f, p = max(T, key=lambda q: q[1]['n'])
         rng = (P_rng[0] - 0.01, P_rng[1] + 0.01) if P_rng else None
         out['pat'] = clip_rows(p['pat'], rng); out['stype'] = clip_rows(p['stype'], rng); out['blast'] = clip_rows(p.get('blast', ''), rng)
+        for k in ('aux', 'inv', 'major'):
+            if p.get(k): out[k] = clip_rows(p[k], rng)
         if rng and p['s1'] > rng[1] + 1:
             rep.append(('지보패턴', f['name'], f"평면 선형 끝({fmt_sta(rng[1], 1)}) 뒤 구간(상선 등)은 뺐습니다", 'ok'))
         R = [[_sta_of(c.split(',')[0]), _sta_of(c.split(',')[1]), c.split(',')[2].strip()] for c in out['pat'].split('\n') if c.strip() and not c.startswith('#')]
         if not R:   # 측점 체계가 다른 도면(경사갱 등) — 평면 선형 범위와 겹치지 않음
             out['pat'] = out['stype'] = out['blast'] = ''
+            for k in ('aux', 'inv', 'major'): out.pop(k, None)
             rep.append(('지보패턴', f['name'], f"지보패턴 {p['n']}구간({fmt_sta(p['s0'], 1)}~{fmt_sta(p['s1'], 1)})이 평면 선형 측점 범위" + (f"({fmt_sta(P_rng[0], 1)}~{fmt_sta(P_rng[1], 1)})" if P_rng else '') + "와 겹치지 않아 넣지 않았습니다", 'warn'))
             T = []
     if T:
