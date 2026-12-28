@@ -603,15 +603,15 @@ async function build0() {
   [...PAT, ...STY].forEach(x => { [x.a, x.b].forEach(v => { if (v > r0 && v < r1) { ss.add(+(v - 1e-4).toFixed(6)); ss.add(+(v + 1e-4).toFixed(6)); } }); });
   const fine = [...ss].sort((a, b) => a - b).map(at);
   const nz = v => v === undefined || String(v).trim() === '' ? NaN : +v;
-  const acc = A.parseTable(d.acc).map(r => ({ name: r[0], s: A.parseSta(r[1]), kind: r[2] || '수직구', D: +r[3] || 10, Lh: nz(r[4]) || 0, side: /우|R/i.test(r[5] || '') ? 1 : -1, sideTxt: r[5] || '',
-    aw: nz(r[6]) || 7.8, ah: nz(r[7]) || 7.1, bot: nz(r[8]), top: nz(r[9]), bnd: nz(r[10]) })).filter(a => isFinite(a.s));
+  const acc = A.parseTable(d.acc).map(r => ({ name: r[0], s: A.parseSta(r[1]), kind: r[2] || '수직구', D: isFinite(nz(r[3])) ? nz(r[3]) : 10, Lh: nz(r[4]) || 0, side: /우|R/i.test(r[5] || '') ? 1 : -1, sideTxt: r[5] || '',
+    aw: nz(r[6]) || (GALK.test(r[2] || '') ? 4.8 : 7.8), ah: nz(r[7]) || (GALK.test(r[2] || '') ? 4.2 : 7.1), bot: nz(r[8]), top: nz(r[9]), bnd: nz(r[10]), pat: (r[11] || '').trim() })).filter(a => isFinite(a.s));
   const dig = A.parseTable(d.dig).map(r => ({ a: A.parseSta(r[0]), b: A.parseSta(r[1]), name: r[2] || '' })).filter(x => isFinite(x.a) && isFinite(x.b)).map(x => x.a > x.b ? { ...x, a: x.b, b: x.a } : x);
   const ZON = A.parseTable(d.zone || '').map(r => ({ name: r[0], a: A.parseSta(r[1]), b: A.parseSta(r[2]), kind: r[3] || '공구' })).filter(z => isFinite(z.a) && isFinite(z.b)).map(z => z.a > z.b ? { ...z, a: z.b, b: z.a } : z);
   acc.forEach(a => { if (a.s < plan.s0 || a.s > plan.s1) msg.push(`<div class="e">⚠️ ${esc(a.name)}(${fmtS(a.s, 0)})이 선형 밖에 있습니다.</div>`); });
   M = { plan, prof, fine, at, acc, dig, W, H: HH, shape, PAT, STY, r0, r1, base, isStd, vc, profx: d.profx || null, rock: d.rock || [], digAuto, tpfB, lsel: lselDrawn(), tpfBr: TB };
   const CLC = tpfB ? TPF_COL : 0xff1744;   // 중심선 색: 도면 기준 = 빨강, TPF 기준 = 청록
   RGRADE = rockGrades(d.rock || []);
-  M.accGeo = accGeo; M.extra = []; M.ZON = ZON; M.BLAST = BLAST; M.XR = XR;
+  M.accGeo = accGeo; M.extra = []; M.ZON = ZON; M.SSEC = d.structSec || {}; M.BLAST = BLAST; M.XR = XR;
   renderLegend();
 
   clearWorld();
@@ -720,29 +720,36 @@ async function build0() {
     const via = BR.find(b => b.J && Math.abs(b.J.s - a.s) < 20 && (/경사갱/.test(a.name) ? b.kind === '경사갱' : /연결통로|횡갱/.test(a.name) && b.kind === '연결통로'));
     if (via) { const e = via.far; world.add(label(`${a.name} — ${via.name} ${f3(via.len, 1)}m로 연결`, 'acc', P3(e.N, e.E, (isFinite(e.GL) ? e.GL : e.B + 10) + 6))); return; }   // 수직 원통 대신 갈래 구간으로
     const g = accGeo(a), q = g.q, top = g.top, hsel = sel && sel.k === 'acc' && sel.i === ai;
-    const col = a.kind.includes('정거장') ? 0x7a8a9a : a.kind.includes('환기') ? 0x3aa0c8 : a.kind.includes('횡갱') ? 0x8a6ad0 : 0xf0a020;
+    const col = STRC[structKind(a)] || (a.kind.includes('정거장') ? 0x7a8a9a : a.kind.includes('환기') ? 0x3aa0c8 : a.kind.includes('횡갱') ? 0x8a6ad0 : 0xf0a020);
     const mat = c => SMat({ color: c, transparent: true, opacity: hsel ? .85 : .6, side: THREE.DoubleSide, depthWrite: false, emissive: hsel ? 0x550033 : 0 });
+    if (drawStruct(a, ai, g, mat, col, hsel, fine, dev)) { accLbl(a, ai, g, hsel); return; }   // 🏗️ 갱·정거장·가시설·장비 (구조물 도면)
     const parts = isFinite(a.bnd) && a.bnd > g.bot && a.bnd < top ? [[g.bot, a.bnd, col], [a.bnd, top, 0xa89f91]] : [[g.bot, top, col]];   // 터널경계 위 = 개착 구간(회색)
     if (hsel) M.extra = [P3(g.C.N, g.C.E, g.bot), P3(g.C.N, g.C.E, top), P3(q.N, q.E, g.bot)];
     for (const [z0, z1, c] of parts) { const m = new THREE.Mesh(new THREE.CylinderGeometry(a.D / 2, a.D / 2, z1 - z0, 40, 1, true), mat(c)); m.position.copy(P3(g.C.N, g.C.E, (z0 + z1) / 2)); m.userData.acc = ai; world.add(m); }
     const ring = new THREE.Mesh(new THREE.TorusGeometry(a.D / 2, Math.max(.35, a.D / 30) * (hsel ? 2 : 1), 8, 48), SMat({ color: hsel ? 0xff2d95 : col })); ring.rotation.x = Math.PI / 2; ring.position.copy(P3(g.C.N, g.C.E, top)); world.add(ring);
     if (a.Lh > 0) {   // 횡갱: 본선 중심 → 수직구 중심, 바닥 g.bot 수평 (벽 + 반원 아치)
-      const hw = a.ah - a.aw / 2, prof = [[-a.aw / 2, 0], [-a.aw / 2, hw]];
-      for (let k = 1; k < 16; k++) { const t = Math.PI - Math.PI * k / 16; prof.push([a.aw / 2 * Math.cos(t), hw + a.aw / 2 * Math.sin(t)]); }
-      prof.push([a.aw / 2, hw], [a.aw / 2, 0]);
+      const cs = structShape('연결통로', a.pat);   // 연결터널(횡갱) 상세 단면이 있으면 그 모양
+      const hw = a.ah - a.aw / 2, prof = cs ? cs.ex : [[-a.aw / 2, 0], [-a.aw / 2, hw]];
+      if (!cs) { for (let k = 1; k < 16; k++) { const t = Math.PI - Math.PI * k / 16; prof.push([a.aw / 2 * Math.cos(t), hw + a.aw / 2 * Math.sin(t)]); }
+        prof.push([a.aw / 2, hw], [a.aw / 2, 0]); }
       // 본선 굴착선 벽 ~ 수직구 벽 사이만 (안으로 파고들지 않게 — 접속부가 이어져 보이도록)
       const hw0 = q.sec ? Math.max(...q.sec.ex.map(p => Math.abs(p[0]))) * .97 : M.W / 2, cA = Math.cos(g.ang), sA = Math.sin(g.ang), r2 = a.D / 2 * .98;
       const A0 = { N: q.N + cA * Math.min(hw0, a.Lh / 2), E: q.E + sA * Math.min(hw0, a.Lh / 2), Z: g.bot }, B0 = { N: g.C.N - cA * Math.min(r2, a.Lh / 2), E: g.C.E - sA * Math.min(r2, a.Lh / 2), Z: g.bot };
       const m = new THREE.Mesh(extrude(prof, A0, B0), mat(hsel ? 0xd04a9a : 0x8a6ad0)); m.userData.acc = ai; world.add(m);
     }
+    accLbl(a, ai, g, hsel);
+  });
+  function accLbl(a, ai, g, hsel) {
+    const top = g.top, gal = structKind(a) && GALK.test(a.kind) && !(a.D > 0);
+    const sk = structKind(a), z0 = gal ? g.bot + a.ah : top, info = gal ? ` · ${a.kind}${a.pat ? ' ' + a.pat : ''} · 길이 ${f3(a.Lh, 2)}m` : sk === '호이스트' || sk === '카리프트' ? ` · ${sk}` : sk === '가시설' ? ' · 흙막이' : ` · 깊이 ${(top - g.bot).toFixed(1)}m${a.Lh ? ` · 횡갱 ${a.Lh}m` : ''}`;
     if (dev) {   // 종단: 깃발 (도면·지표면에 가리지 않게 위로 올림)
       const near = accLast.filter(x => Math.abs(x - a.s) < RL / 18).length, z1 = zSky + fH * (2.2 + (near % 2) * 1.1); accLast.push(a.s);
       const k = a.kind.includes('정거장') ? 'sta' : a.kind.includes('환기') ? 'vent' : a.kind.includes('횡갱') ? 'cross' : '';
-      flagObj(`<b>${esc(RL > 6000 ? a.name.replace('본선 ', '') : a.name)}</b><small>${esc(fmtS(a.s, 0))}${RL <= 6000 ? ` · 깊이 ${(top - g.bot).toFixed(1)}m` : ''}</small>`, 'fa ' + k + (hsel ? ' hl' : ''), g.C.N, g.C.E, top, z1, 0xe65100, { acc: ai });
+      flagObj(`<b>${esc(RL > 6000 ? a.name.replace('본선 ', '') : a.name)}</b><small>${esc(fmtS(a.s, 0))}${RL <= 6000 ? esc(info) : ''}</small>`, 'fa ' + k + (hsel ? ' hl' : ''), g.C.N, g.C.E, z0, z1, 0xe65100, { acc: ai });
     } else {
-    const lb = label(RL > 6000 ? a.name.replace('본선 ', '') : `${a.name} · ${fmtS(a.s, 0)} · 깊이 ${(top - g.bot).toFixed(1)}m${a.Lh ? ` · 횡갱 ${a.Lh}m` : ''}`, 'acc' + (hsel ? ' hl' : ''), P3(g.C.N, g.C.E, top + 4));
-    lb.userData.acc = ai; world.add(lb); }
-  });
+      const lb = label(RL > 6000 ? a.name.replace('본선 ', '') : `${a.name} · ${fmtS(a.s, 0)}${info}`, 'acc' + (hsel ? ' hl' : ''), P3(g.C.N, g.C.E, z0 + 4));
+      lb.userData.acc = ai; world.add(lb); }
+  }
   drawZones(ZON, r0, r1, RL);
   drawHighlight(fine, r0, r1, RL);
   M.land = null;
@@ -807,7 +814,8 @@ async function build0() {
     (M.land ? M.landLayers.map(x => `<div><i style="background:${x.color};height:3px"></i>용지도 · ${esc(x.name.replace(/^.*\$0\$/, '').replace(/_/g, ' '))}</div>`).join('') : '') +
     (M.lines || []).map(l => `<div><i style="background:${l.color};height:3px"></i>${esc(l.name)}</div>`).join('') +
     '<div><i style="background:#e8742c"></i>굴착 완료</div>' + (M.tpfB ? '<div><i style="background:#00acc1;height:3px"></i>중심선 (🛤 TPF 기준)</div>' : '<div><i style="background:#d32f2f;height:3px"></i>중심선</div>') +
-    ((M.tpfBr || []).some(b => b.same) && $('showTpf').checked ? '<div><i style="background:#00acc1;height:3px"></i>🛤 TPF 선형</div>' : '') + '<div><i style="background:#6b9e5a"></i>지표면(GL)</div><div><i style="background:#f0a020"></i>수직구 · <span style="color:#3aa0c8">■</span>환기구 · <span style="color:#7a8a9a">■</span>정거장</div>' + (M.landFill ? '<div><i style="background:#8e24aa;opacity:.55"></i>지적도 전체 필지</div>' : '');
+    ((M.tpfBr || []).some(b => b.same) && $('showTpf').checked ? '<div><i style="background:#00acc1;height:3px"></i>🛤 TPF 선형</div>' : '') + '<div><i style="background:#6b9e5a"></i>지표면(GL)</div><div><i style="background:#f0a020"></i>수직구 · <span style="color:#3aa0c8">■</span>환기구 · <span style="color:#7a8a9a">■</span>정거장</div>' + (() => { const K = [...new Set((M.acc || []).map(structKind).filter(k => k && !['연직갱', '정거장'].includes(k)))];   // 🏗️ 구조물 도면에서 찾은 갱·장비
+      return K.length ? '<div>' + K.map(k => `<span style="color:#${STRC[k].toString(16).padStart(6, '0')}">■</span>${k}`).join(' · ') + '</div>' : ''; })() + (M.landFill ? '<div><i style="background:#8e24aa;opacity:.55"></i>지적도 전체 필지</div>' : '');
 
   // 표 · 요약
   const L = plan.s1 - plan.s0, deep = fine.filter(q => isFinite(q.GL)).map(q => q.GL - q.EL);
@@ -918,8 +926,51 @@ function drawZones(Z, r0, r1, RL) {
 function zoneOf(s) { return (M && M.ZON || []).filter(z => /공구/.test(z.kind) && s >= z.a && s <= z.b).map(z => z.name).join(' / '); }
 /* ---------- 부속(수직구·횡갱) 위치 ---------- */
 // 횡갱 길이 Lh가 있으면 수직구 중심 = 본선 접속점에서 진행 방향 좌(−)/우(+) 직각으로 Lh
+/* ---------- 🏗️ 구조물 (구조물 도면: 기재갱·경사갱·연결통로 = 본선 벽에서 옆으로 뻗는 갱 · 정거장 = 본선을 감싸는 큰 공간 · 가시설 = 수직구 둘레 흙막이 · 호이스트·카리프트 = 수직구 안 장비) ---------- */
+const GALK = /기재갱|경사갱|연결통로|연결터널/;
+const STRC = { 기재갱: 0x8d6e63, 경사갱: 0x7e57c2, 연결통로: 0x8a6ad0, 연직갱: 0x3aa0c8, 정거장: 0x78909c, 가시설: 0xa1887f, 호이스트: 0xfbc02d, 카리프트: 0xef6c00 };
+const structKind = a => ['기재갱', '경사갱', '연결통로', '연직갱', '정거장', '가시설', '호이스트', '카리프트'].find(k => (a.kind || '').includes(k) || k === '연결통로' && /연결터널/.test(a.kind || '')) || '';
+function structShape(k, pat) {   // 상세 도면(표준지보패턴도·표준단면도)에서 읽은 갱 단면 — 패턴이 같으면 그것, 아니면 첫 단면
+  const S = M && M.SSEC && M.SSEC[k]; if (!S) return null; const key = pat && S[pat] ? pat : Object.keys(S)[0]; return key ? { ...S[key], key } : null; }
+const mainHalf = q => q.sec ? Math.max(...q.sec.ex.map(p => Math.abs(p[0]))) : M.W / 2;
+function drawStruct(a, ai, g, mat, col, hsel, fine, dev) {
+  const k = structKind(a); if (!k) return false;
+  const q = g.q, cA = Math.cos(g.ang), sA = Math.sin(g.ang);
+  if (GALK.test(a.kind) && !(a.D > 0)) {   // 갱: 본선 굴착선 벽 → 갱 길이만큼 (바닥 = 본선 바닥)
+    const sh = structShape(k, a.pat), hw0 = mainHalf(q) * .97;
+    const prof = sh ? sh.ex : (() => { const P = [[-a.aw / 2, 0], [-a.aw / 2, a.ah - a.aw / 2]]; for (let i = 1; i < 16; i++) { const t = Math.PI - Math.PI * i / 16; P.push([a.aw / 2 * Math.cos(t), a.ah - a.aw / 2 + a.aw / 2 * Math.sin(t)]); } P.push([a.aw / 2, a.ah - a.aw / 2], [a.aw / 2, 0]); return P; })();
+    const A0 = { N: q.N + cA * hw0, E: q.E + sA * hw0, Z: g.bot }, B0 = { N: q.N + cA * (hw0 + a.Lh), E: q.E + sA * (hw0 + a.Lh), Z: g.bot };
+    const m = new THREE.Mesh(extrude(prof, A0, B0), mat(hsel ? 0xd04a9a : col)); m.userData.acc = ai; m.renderOrder = 4; world.add(m);
+    if (sh && sh.in) { const m2 = new THREE.Mesh(extrude(sh.in, A0, B0), SMat({ color: 0xc5cdd8, transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false })); m2.userData.acc = ai; m2.renderOrder = 3; world.add(m2); }
+    // 막힌 끝 면
+    const end = new THREE.Shape(prof.map(([u, v]) => new THREE.Vector2(u, v))), eg = new THREE.ShapeGeometry(end), lN = -sA, lE = cA, P = eg.attributes.position;
+    for (let i = 0; i < P.count; i++) { const u = P.getX(i), v = P.getY(i), w = P3(B0.N + lN * u, B0.E + lE * u, B0.Z + v); P.setXYZ(i, w.x, w.y, w.z); }
+    eg.computeVertexNormals(); const em = new THREE.Mesh(eg, mat(col)); em.userData.acc = ai; world.add(em);
+    return true; }
+  if (k === '정거장') {   // 본선을 감싸는 상자 — 적용단면 '정거장' 구간이 있으면 그 길이, 없으면 지름(가정 폭)만큼
+    const st = (M.STY || []).find(x => /정거장/.test(x.p) && a.s >= x.a - 50 && a.s <= x.b + 50), a0 = st ? st.a : a.s - (a.D || 20) * 2, b0 = st ? st.b : a.s + (a.D || 20) * 2;
+    const W = Math.max(a.D || 20, mainHalf(q) * 2 + 8), Hh = Math.max(M.H * 1.6, 14), rect = [[-W / 2, -1], [W / 2, -1], [W / 2, Hh], [-W / 2, Hh]];
+    const gg = tubeGeo(fine, () => rect, a0, b0, 0, null, 0); if (!gg) return false;
+    const m = new THREE.Mesh(gg, mat(hsel ? 0xd04a9a : col)); m.material.opacity = hsel ? .5 : .22; m.userData.acc = ai; m.renderOrder = 1; world.add(m);
+    const eg = new THREE.LineSegments(new THREE.EdgesGeometry(gg, 30), new THREE.LineBasicMaterial({ color: col })); eg.userData.acc = ai; world.add(eg);
+    return true; }
+  const host = (M.acc || []).find(b => b !== a && /수직구|연직갱|환기구|작업구/.test(b.kind + b.name) && Math.abs(b.s - a.s) < 60);   // 장비·가시설이 붙는 수직구
+  const hg = host ? accGeo(host) : g, C = hg.C, top = hg.top, bot = hg.bot, D = host ? host.D : (a.D || 10);
+  if (k === '가시설') {   // 수직구 둘레 네모 흙막이 (지상에서 깊이 1/3, 최대 25m)
+    const w = D + 4, h = Math.min(25, Math.max(8, (top - bot) / 3)), bx = new THREE.BoxGeometry(w, h, w);
+    const m = new THREE.Mesh(bx, mat(col)); m.material.opacity = .25; m.position.copy(P3(C.N, C.E, top - h / 2)); m.rotation.y = -q.az; m.userData.acc = ai; world.add(m);
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(bx), new THREE.LineBasicMaterial({ color: 0x6d4c41 })); e.position.copy(m.position); e.rotation.copy(m.rotation); e.userData.acc = ai; world.add(e);
+    g.C = C; g.top = top; return true; }
+  if (k === '호이스트' || k === '카리프트') {   // 수직구 안 승강 장비: 바닥 ~ 지상 위 탑
+    const w = k === '호이스트' ? 1.6 : 3.2, off = Math.max(0, D / 2 - w), h = top - bot + (k === '호이스트' ? 8 : 5);
+    const bx = new THREE.BoxGeometry(w, h, w), m = new THREE.Mesh(bx, SMat({ color: hsel ? 0xd04a9a : col, transparent: true, opacity: .8 }));
+    m.position.copy(P3(C.N + Math.cos(q.az) * off * (k === '호이스트' ? 1 : -1), C.E + Math.sin(q.az) * off * (k === '호이스트' ? 1 : -1), bot + h / 2)); m.userData.acc = ai; world.add(m);
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(bx), new THREE.LineBasicMaterial({ color: 0x5d4037 })); e.position.copy(m.position); e.userData.acc = ai; world.add(e);
+    g.C = C; g.top = top + h - (top - bot); return true; }
+  return false;   // 연직갱 = 수직구 그리기 그대로
+}
 function accGeo(a) {
-  const q = M.at(a.s), ang = q.az + a.side * Math.PI / 2, L = a.Lh || 0;
+  const q = M.at(a.s), ang = q.az + a.side * Math.PI / 2, gal = GALK.test(a.kind || '') && !(a.D > 0), L = gal ? (q.sec ? Math.max(...q.sec.ex.map(p => Math.abs(p[0]))) : M.W / 2) + (a.Lh || 0) : a.Lh || 0;
   const C = { N: q.N + Math.cos(ang) * L, E: q.E + Math.sin(ang) * L };
   const bot = isFinite(a.bot) ? a.bot : q.B, top = isFinite(a.top) ? a.top : isFinite(q.GL) ? q.GL : q.B + M.H + 30;
   return { q, C, bot, top, ang };

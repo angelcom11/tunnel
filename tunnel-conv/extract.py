@@ -1266,6 +1266,14 @@ def analyze(doc, log=print, name=''):
         if eq: res['eqs'] = eq; kinds.append('eqs'); log('파정: ' + ', '.join(f'{fmt_sta(a)} = {fmt_sta(b)}' for a, b in eq))
     except ImportError:
         pass
+    try:   # 구조물 (기재갱·경사갱·연결통로·연직갱·정거장·가시설·호이스트·카리프트 …) — structs.py
+        import structs, sys
+        st = structs.scan(doc, name, log, sys.modules[__name__])
+        if st: res['struct'] = st; kinds.append('struct')
+    except ImportError:
+        pass
+    except Exception as e:
+        log('구조물 읽기 실패: ' + str(e)[:200])
     if 'lines' in res and 'lines' not in kinds: kinds.append('lines')
     if 'rock' in res and 'rock' not in kinds: kinds.append('rock')
     res['kinds'] = [k for k in kinds if k in res] + (['section'] if 'section' in res else []) + (['spec'] if 'spec' in res else []) + (['patsec'] if 'patsec' in res else [])
@@ -1484,6 +1492,20 @@ def rocktable(doc):
 
 
 def merge(files):
+    """_merge_core + 구조물 도면(structs.merge_struct)"""
+    out, rep = _merge_core(files)
+    try:
+        import structs
+        structs.merge_struct(files, out, rep, fmt_sta, branch_of)
+    except ImportError:
+        pass
+    except Exception as e:
+        rep.append(('구조물', '-', '구조물 합치기 실패: ' + str(e)[:200], 'warn'))
+    out.pop('_prng', None)
+    return out, rep
+
+
+def _merge_core(files):
     """본선 도면과 갈래(경사갱·연결통로) 도면을 따로 합친 뒤 하나로: 본선 = 모델 바탕, 갈래 = model['branches'].
     본선 평면이 없으면 앱 기본 본선(gtxb8)에 붙임(mainRef). 접속 측점은 앱이 갈래 시점 좌표를 본선에 투영해 구함"""
     G = collections.OrderedDict()
@@ -1569,6 +1591,7 @@ def _merge_one(files):
         f, p = max(P, key=lambda q: (q[1].get('ips', 0), q[1]['length'])); pmain = p
         out.update(mode=p['mode'], plan=p['plan'], sta0=fmt_sta(p['sta0']))
         P_rng = (p['sta0'], p['sta1'])
+        out['_prng'] = P_rng   # 구조물 합치기(structs)가 씀 — merge()에서 뺌
         rep.append(('평면선형' + (' (직접 고름)' if p.get('manual') else ''), f['name'], f"{p['layer']} · 연장 {p['length']:,.3f}m · {fmt_sta(p['sta0'])} ~ {fmt_sta(p['sta1'])} · IP {p['ips']}개" + (f" · 같은 선 {p['copies']}벌 중 실좌표 사용" if p['copies'] > 1 else ''), 'ok'))
         for n in p.get('notes', []): rep.append(('평면선형', f['name'], n, 'warn'))
     else:
