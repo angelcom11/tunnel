@@ -138,13 +138,36 @@ const inkOn = c => { const m = String(c).match(/^#?([0-9a-f]{6})$/i); if (!m) re
 /* ---------- 3D 기본 ---------- */
 let M = null, ex = 1, camMode = '3d', rows = [], sel = null;   // sel = 선형 자료 표에서 고른 줄 {k: ip|vip|acc, i}
 const view = $('view');
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.localClippingEnabled = true;
+/* ⚡ 빠른 보기(저사양): CPU 4개 이하 또는 메모리 4GB 이하면 자동으로 켬 — 🗂 단면층 메뉴에서 바꿀 수 있음
+   켜면: 화면 해상도 1배(움직이는 동안 0.6배) · 계단 다듬기(MSAA) 끔 · 빛 계산이 가벼운 재질 · 측점 간격 넓게 · 지도 조각 수 절반 */
+const GPU_NAME = (() => { try { const g = document.createElement('canvas').getContext('webgl'); const x = g && g.getExtension('WEBGL_debug_renderer_info'); const n = x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; const l = g && g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); return String(n || ''); } catch (e) { return ''; } })();
+const SOFT_GL = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(GPU_NAME);   // 그래픽 카드 없이 CPU로 그리는 PC
+const PERF_AUTO = SOFT_GL || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+let LOW = (() => { let v = ''; try { v = localStorage.getItem('tunnel.v1.perf') || ''; } catch (e) { } return v ? v === 'low' : PERF_AUTO; })();
+// 재질: 보통은 PBR(MeshStandard), 빠른 보기는 MeshLambert(거칠기·금속 값은 버림)
+const SMat = o => { if (!LOW) return new THREE.MeshStandardMaterial(o); const r = { ...(o || {}) }; delete r.roughness; delete r.metalness; return new THREE.MeshLambertMaterial(r); };
+const renderer = new THREE.WebGLRenderer({ antialias: !LOW, powerPreference: 'high-performance' }); renderer.localClippingEnabled = true;   // preserveDrawingBuffer 없음 — 인쇄는 그리자마자 바로 뜸
 const cutPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
-renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+let basePR = () => Math.min(LOW ? 1 : 2, devicePixelRatio), curPR = basePR();
+const setPR = v => { v = Math.round(v * 100) / 100; if (Math.abs(v - curPR) < .01) return; curPR = v; renderer.setPixelRatio(v); const w = view.clientWidth, h = view.clientHeight; if (w && h) renderer.setSize(w, h); };
+renderer.setPixelRatio(curPR);
 view.prepend(renderer.domElement);
 const lr = new CSS2DRenderer(); lr.domElement.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none;z-index:1'; renderer.domElement.id = 'glc'; view.appendChild(lr.domElement);   // z-index:1 = 라벨 z가 밖으로 새지 않음
 { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.id = 'lead'; view.insertBefore(s, lr.domElement); }   // 🏷️ 라벨 지시선 (라벨 층 바로 밑)
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xe6edf5);
+/* 🔁 필요할 때만 다시 그림: 예전엔 쉬는 동안에도 1초에 60번 그려 저사양 PC가 계속 바빴음.
+   다시 그리는 때 = 화면을 움직일 때(관성 포함) · 물체를 넣고 뺄 때 · 그림(지도 조각)이 도착할 때 · 입력·클릭 뒤 · 창 크기 변화 · 그리고 1초에 한 번 */
+let needR = 3, sceneVer = 0; const inval = (n = 3) => { if (needR < n) needR = n; };   // sceneVer = 물체·그림이 바뀐 횟수 (작은 터널 3D가 봄)
+{ const P = THREE.Object3D.prototype, a = P.add, r = P.remove, c = P.clear;
+  P.add = function (...x) { needR = Math.max(needR, 3); sceneVer++; return a.apply(this, x); }; P.remove = function (...x) { needR = Math.max(needR, 3); return r.apply(this, x); }; P.clear = function () { needR = Math.max(needR, 3); return c.call(this); };
+  const d = Object.getOwnPropertyDescriptor(THREE.Texture.prototype, 'needsUpdate');
+  if (d && d.set) Object.defineProperty(THREE.Texture.prototype, 'needsUpdate', { configurable: true, get: d.get, set(v) { d.set.call(this, v); if (v) { needR = Math.max(needR, 3); sceneVer++; } } });
+  const b = Object.getOwnPropertyDescriptor(THREE.BufferAttribute.prototype, 'needsUpdate');   // 지형 높이 등 꼭짓점이 바뀔 때
+  if (b && b.set) Object.defineProperty(THREE.BufferAttribute.prototype, 'needsUpdate', { configurable: true, get: b.get, set(v) { b.set.call(this, v); if (v) needR = Math.max(needR, 3); } });
+  ['pointerdown', 'pointerup', 'click', 'dblclick', 'wheel', 'keydown', 'input', 'change', 'toggle'].forEach(t => document.addEventListener(t, () => inval(4), { capture: true, passive: true }));
+  // 쉬는 동안: 1초마다 보이는 물체 수·투명도만 훑어서 바뀌었을 때만 다시 그림 (그림을 아예 안 그림 — CPU로 그리는 PC는 한 장에 0.5초 넘게 걸림)
+  let sig0 = ''; setInterval(() => { if (needR > 0 || typeof world === 'undefined') return; let n = 0, op = 0; world.traverseVisible(o => { n++; const m = o.material; if (m && !Array.isArray(m)) op += m.opacity; }); const sg = n + ':' + op.toFixed(2) + ':' + world.scale.y;
+    if (sg !== sig0) { if (sig0) inval(1); sig0 = sg; } }, 1000); }
 // 테마(라이트/다크): 3D 장면 배경 [장면, 라이트 색, 다크 색] — 작은 터널 3D도 여기에 넣음
 const THEME_BG = [[scene, 0xe6edf5, 0x18212d]];
 const isDark = () => document.documentElement.dataset.theme === 'dark';
@@ -160,15 +183,30 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => { let
 const camera = new THREE.PerspectiveCamera(45, 1, 1, 200000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.screenSpacePanning = true;
+/* 🖱️ 쉽게 돌리기: 관성 짧게(손을 떼면 바로 멈춤) · 돌리는 속도 0.6배(화면 높이만큼 끌면 약 200°) · 휠은 마우스가 가리키는 곳으로 확대
+   · 땅 밑으로 너무 넘어가 뒤집히지 않게 아래로 보기 각을 제한 · 돌리기 시작할 때 축을 화면 가운데에 보이는 선형 깊이로 옮김(멀리 있는 점을 축으로 크게 휘둘리지 않음) */
+controls.dampingFactor = .18; controls.rotateSpeed = .6; controls.zoomToCursor = true; controls.zoomSpeed = 1.2;
+controls.minPolarAngle = .02; controls.maxPolarAngle = Math.PI * .62;
+controls.addEventListener('change', () => inval(2));
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-1, 2, 1.2); scene.add(sun);
 const world = new THREE.Group(); scene.add(world);
 let moved = false;   // 사용자가 화면을 돌리기 전에는 창 크기가 바뀌면 다시 맞춤
 controls.addEventListener('start', () => { moved = true; });
-function resize() { const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return; renderer.setSize(w, h); lr.setSize(w, h); if (M && M.thick) M.thick.material.resolution.set(w, h); if (M && M.gline) for (const l of M.gline.children) l.material.resolution.set(w, h); if (M && M.halo) M.halo.material.resolution.set(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); if (M && !moved) setCam(camMode); }
+function resize() { const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return; inval(3); renderer.setSize(w, h); lr.setSize(w, h); if (M && M.thick) M.thick.material.resolution.set(w, h); if (M && M.gline) for (const l of M.gline.children) l.material.resolution.set(w, h); if (M && M.halo) M.halo.material.resolution.set(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); if (M && !moved) setCam(camMode); }
 new ResizeObserver(resize).observe(view); resize(); setTimeout(() => { try { viewFit(); } catch (e) { } }, 0);
 applyTheme();
-(function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); lr.render(scene, camera); if (typeof drawBand === 'function') drawBand(); if (typeof pbFollow === 'function') pbFollow(); if (typeof navDraw === 'function') try { navDraw(); flagLayout(); lblLayout(); } catch (e) { } })();
+let moving = false, ftAvg = 0, prT = 0;
+controls.addEventListener('start', () => { moving = true; clearTimeout(prT); });
+controls.addEventListener('end', () => { moving = false; clearTimeout(prT); prT = setTimeout(() => { if (!moving) { setPR(basePR()); inval(2); } }, 260); });   // 멈추면 원래 선명도로 한 번 다시
+let lastR = 0;
+(function loop() { requestAnimationFrame(loop); if (rotHold) rotHold(); if (controls.update()) inval(2); if (needR <= 0) return; needR--;
+  const t0 = performance.now(), gap = t0 - lastR; lastR = t0;
+  renderer.render(scene, camera); lr.render(scene, camera); if (typeof drawBand === 'function') drawBand(); if (typeof pbFollow === 'function') pbFollow(); if (typeof navDraw === 'function') try { navDraw(); flagLayout(); lblLayout(); } catch (e) { }
+  // 움직이는 동안 한 장 간격이 40ms(초당 25장)보다 길면 해상도를 낮춰 부드럽게 — 그래픽 카드 시간까지 들어가도록 '그리는 간격'으로 잼
+  if (moving || rotHold) { if (gap < 2000) { ftAvg = ftAvg ? ftAvg * .6 + gap * .4 : gap; const lo = Math.max(.35, basePR() * (LOW ? .5 : .4)); if (ftAvg > 40 && curPR > lo + .01) { setPR(Math.max(lo, curPR * .7)); ftAvg = 0; } } }
+  else ftAvg = 0;
+})();
 
 let O = { N: 0, E: 0 };   // 3D 원점(BP)
 const P3 = (N, E, z) => new THREE.Vector3(E - O.E, z, -(N - O.N));
@@ -194,6 +232,16 @@ function tubeGeo(samples, shapeOf, a, b, grow = 0, colorOf = null, vc = 0) {
   for (let i = 0; i < S.length - 1; i++) for (let k = 0; k < n; k++) { const a0 = i * n + k, a1 = i * n + (k + 1) % n, b0 = a0 + n, b1 = a1 + n; idx.push(a0, b0, a1, a1, b0, b1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (colorOf) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
+
+// 같은 재질의 작은 관들을 한 덩어리로 합침 (그리기 호출 수 줄이기 — 공동구·배수관이 350개 따로 그려졌음)
+function mergeGeos(G) {
+  G = G.filter(Boolean); if (!G.length) return null; if (G.length === 1) return G[0];
+  let nv = 0, ni = 0; for (const g of G) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), idx = new Uint32Array(ni); let ov = 0, oi = 0;
+  for (const g of G) { const p = g.attributes.position, n = g.attributes.normal; pos.set(p.array, ov * 3); if (n) nor.set(n.array, ov * 3);
+    if (g.index) { const a = g.index.array; for (let i = 0; i < a.length; i++) idx[oi + i] = a[i] + ov; oi += a.length; } else { for (let i = 0; i < p.count; i++) idx[oi + i] = ov + i; oi += p.count; }
+    ov += p.count; g.dispose(); }
+  const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(pos, 3)); m.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); m.setIndex(new THREE.BufferAttribute(idx, 1)); return m; }
 
 /* ---------- 갈래 구간 (경사갱 · 연결통로): 본선에서 갈라지는 접속 측점을 찾아 본선 벽에서 이어 그림 ---------- */
 let M0W = 0;   // 본선 폭 (단면이 없는 본선에서 갈래를 자를 때)
@@ -363,7 +411,7 @@ function drawBranches(BR, r0, r1, LY, usePat, isStd) {
     const F = b.fine, vc = b.shape ? b.vcB : F[0].sec ? F[0].sec.sl : 3, dec = 2, dm = f => q => f(q).filter((_, i) => i % dec === 0);
     if (b.shape) {   // 🛤 TPF 갈래: TPF 설계 단면으로 관 + 청록 중심선 · 접속선(부드럽게 이은 곳)은 점선
       const g = tubeGeo(F, () => b.shape, b.a, b.z, 0, null, vc);
-      if (g) { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x80deea, transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false, roughness: .7 })); m.userData.pick = true; m.userData.layer = 'ex'; m.renderOrder = 3; world.add(m); }
+      if (g) { const m = new THREE.Mesh(g, SMat({ color: 0x80deea, transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false, roughness: .7 })); m.userData.pick = true; m.userData.layer = 'ex'; m.renderOrder = 3; world.add(m); }
       const cl = F.map(q => P3(q.N, q.E, q.B + vc)), lg = new LineGeometry(); lg.setPositions(cl.flatMap(v => [v.x, v.y, v.z]));
       const lm = new LineMaterial({ color: TPF_COL, linewidth: 3, depthTest: false, depthWrite: false, transparent: true }); lm.resolution.set(view.clientWidth || 1, view.clientHeight || 1);
       const l2 = new Line2(lg, lm); l2.computeLineDistances(); l2.renderOrder = 21; l2.raycast = () => {}; world.add(l2);
@@ -377,14 +425,14 @@ function drawBranches(BR, r0, r1, LY, usePat, isStd) {
     if (!isStd) continue;
     const inner = LY.sc || LY.ln;
     if (LY.ex || !inner) { const g = tubeGeo(F, dm(q => q.sec.ex), b.a, b.z, 0, usePat ? COLF : null, vc);
-      if (g) { const m = new THREE.Mesh(g, usePat ? new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: inner ? .42 : .82, side: THREE.DoubleSide, roughness: .7, depthWrite: !inner }) : new THREE.MeshStandardMaterial({ color: 0x9fb7d6, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false }));
+      if (g) { const m = new THREE.Mesh(g, usePat ? SMat({ vertexColors: true, transparent: true, opacity: inner ? .42 : .82, side: THREE.DoubleSide, roughness: .7, depthWrite: !inner }) : SMat({ color: 0x9fb7d6, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false }));
         m.userData.layer = 'ex'; m.renderOrder = 3; world.add(m); } }
-    const lay2 = (f, color, op, ro) => { const g = tubeGeo(F, dm(f), b.a, b.z, 0, null, vc); if (g) { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, transparent: op < 1, opacity: op, side: THREE.DoubleSide, roughness: .8, depthWrite: op >= 1 })); m.renderOrder = ro; world.add(m); } };
+    const lay2 = (f, color, op, ro) => { const g = tubeGeo(F, dm(f), b.a, b.z, 0, null, vc); if (g) { const m = new THREE.Mesh(g, SMat({ color, transparent: op < 1, opacity: op, side: THREE.DoubleSide, roughness: .8, depthWrite: op >= 1 })); m.renderOrder = ro; world.add(m); } };
     if (LY.sc) lay2(q => q.sec.sc, 0x7da443, LY.ln ? .5 : .75, 2);
     if (LY.ln) lay2(q => q.sec.inner, 0xc5cdd8, .9, 1);
     if (LY.pipe && (F[0].sec.pipes || []).length && F.every(q => (q.sec.pipes || []).length === F[0].sec.pipes.length)) {
       const ring = (p, n = 10) => Array.from({ length: n }, (_, k) => [p.u + p.r * Math.cos(k / n * 2 * Math.PI), p.v + p.r * Math.sin(k / n * 2 * Math.PI)]);
-      F[0].sec.pipes.forEach((p0, j) => { const g = tubeGeo(F, q => ring(q.sec.pipes[j]), b.a, b.z, 0, null, 0); if (g) { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: /유공|주배수/.test(p0.name) ? 0x1976d2 : 0x00a0b0, roughness: .5 })); m.renderOrder = 4; world.add(m); } });
+      F[0].sec.pipes.forEach((p0, j) => { const g = tubeGeo(F, q => ring(q.sec.pipes[j]), b.a, b.z, 0, null, 0); if (g) { const m = new THREE.Mesh(g, SMat({ color: /유공|주배수/.test(p0.name) ? 0x1976d2 : 0x00a0b0, roughness: .5 })); m.renderOrder = 4; world.add(m); } });
     }
     world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(F.map(q => P3(q.N, q.E, q.B + vc))), new THREE.LineBasicMaterial({ color: 0xd32f2f })));
     // 지보패턴 깃발 (갈래)
@@ -455,7 +503,7 @@ function drawLines(XL, vf, vt, dev, p00, plan, vc = 0) {
     if (tube) {   // 🚇 상·하선 터널: 그 선 위에 단선 단면(마제형 폭×높이)을 씌움 — 바닥 = 본선 계획고 − 레일면 (같은 측점)
       const S = P.map((q, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]; return { s: q.s, N: q.N, E: q.E, az: Math.atan2(b.E - a.E, b.N - a.N), B: q.Z - vc }; });
       const g = tubeGeo(S, () => tsh, S[0].s, S[S.length - 1].s, 0, null, th / 2);
-      if (g) { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: l.color, transparent: true, opacity: .38, side: THREE.DoubleSide, depthWrite: false, roughness: .7 })); m.renderOrder = 3; m.userData.layer = 'ln'; world.add(m); } }
+      if (g) { const m = new THREE.Mesh(g, SMat({ color: l.color, transparent: true, opacity: .38, side: THREE.DoubleSide, depthWrite: false, roughness: .7 })); m.renderOrder = 3; m.userData.layer = 'ln'; world.add(m); } }
     const V = P.map(q => dev ? P3(p00.N, p00.E + (q.s - plan.s0), q.Z) : P3(q.N, q.E, q.Z));
     const g = new THREE.Line(new THREE.BufferGeometry().setFromPoints(V), new THREE.LineBasicMaterial({ color: l.color })); g.renderOrder = 5; world.add(g);
     const tag = (q, v, t) => { const o = label(t, 'ln', v.clone().add(new THREE.Vector3(0, 3, 0))); o.element.style.background = l.color; world.add(o); };
@@ -549,7 +597,7 @@ async function build0() {
   // 보기 구간
   const vf = parseS($('vFrom').value), vt = parseS($('vTo').value);
   const r0 = isFinite(vf) ? Math.max(plan.s0, Math.min(vf, plan.s1)) : plan.s0, r1 = isFinite(vt) ? Math.min(plan.s1, Math.max(vt, r0 + 1)) : plan.s1, RL = r1 - r0;
-  const step = RL > 15000 ? 10 : 5;
+  const step = LOW ? (RL > 15000 ? 20 : RL > 3000 ? 10 : 5) : RL > 15000 ? 10 : 5;
   const ss = new Set(); for (let s = Math.ceil(r0 / step) * step; s < r1; s += step) ss.add(+s.toFixed(6)); ss.add(r0); ss.add(r1);
   plan.key.forEach(k => { if (k.s > r0 && k.s < r1) ss.add(+k.s.toFixed(6)); });
   [...PAT, ...STY].forEach(x => { [x.a, x.b].forEach(v => { if (v > r0 && v < r1) { ss.add(+(v - 1e-4).toFixed(6)); ss.add(+(v + 1e-4).toFixed(6)); } }); });
@@ -571,37 +619,46 @@ async function build0() {
   // 터널 (지보패턴 색 또는 단색) — 표준단면이면 층(굴착선 · 숏크리트 · 라이닝 · 배수관)을 따로
   const useRock = PAT.length && $('colRock').checked, usePat = PAT.length && ($('colPat').checked || useRock), LY = lay(), inner = isStd && (LY.sc || LY.ln);
   COLF = useRock ? q => rockColor(q.pat) : q => patColor(q.pat);
-  const dec = RL > 3000 ? 4 : RL > 800 ? 2 : 1, decim = f => dec === 1 ? f : q => f(q).filter((_, i) => i % dec === 0);   // 긴 구간은 단면 점을 줄임
+  // 긴 구간은 단면 둘레 점을 줄임 (멀리서 보면 차이가 안 보임) — 37km 전체를 볼 때 터널 한 겹이 90만 삼각형이었음
+  const dec = RL > 15000 ? (LOW ? 12 : 8) : RL > 3000 ? (LOW ? 8 : 4) : RL > 800 ? (LOW ? 4 : 2) : LOW ? 2 : 1, decim = f => dec === 1 ? f : q => f(q).filter((_, i) => i % dec === 0);
+  // 🔺 3D 관(터널 층·배수관·공동구)의 고리 간격: 긴 구간은 넓게 (지보패턴·적용단면 경계와 선형 주요점 고리는 그대로 둠 → 색 경계·곡선 시작점 위치 그대로)
+  const tsp = RL > 3000 ? Math.max(step, RL / (LOW ? 600 : 1200)) : step;
+  const tKeep = new Set(); plan.key.forEach(k => tKeep.add(+k.s.toFixed(6))); [...PAT, ...STY].forEach(x => [x.a, x.b].forEach(v => { tKeep.add(+(v - 1e-4).toFixed(6)); tKeep.add(+(v + 1e-4).toFixed(6)); }));
+  let tLast = -Infinity; const tfine = tsp <= step + 1e-9 ? fine : fine.filter((q, i) => { if (i === 0 || i === fine.length - 1 || tKeep.has(+q.s.toFixed(6)) || q.s - tLast >= tsp - 1e-6) { tLast = q.s; return true; } return false; });
   if (!isStd || LY.ex || !inner) {
-    const gAll = tubeGeo(fine, isStd ? decim(shapeOf) : shapeOf, r0, r1, 0, usePat ? COLF : null, vc);
-    const tun = new THREE.Mesh(gAll, usePat ? new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: inner ? .42 : .82, side: THREE.DoubleSide, roughness: .7, depthWrite: !inner })
-      : new THREE.MeshStandardMaterial({ color: 0x9fb7d6, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false, roughness: .7 }));
+    const gAll = tubeGeo(tfine, isStd ? decim(shapeOf) : shapeOf, r0, r1, 0, usePat ? COLF : null, vc);
+    const tun = new THREE.Mesh(gAll, usePat ? SMat({ vertexColors: true, transparent: true, opacity: inner ? .42 : .82, side: THREE.DoubleSide, roughness: .7, depthWrite: !inner })
+      : SMat({ color: 0x9fb7d6, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false, roughness: .7 }));
     tun.userData.pick = true; tun.userData.layer = 'ex'; tun.renderOrder = 3; world.add(tun);
   }
   if (isStd) {
-    const layer = (f, color, op, ro, key) => { const g = tubeGeo(fine, decim(f), r0, r1, 0, null, vc); if (!g) return;
-      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, transparent: op < 1, opacity: op, side: THREE.DoubleSide, roughness: .8, depthWrite: op >= 1 })); m.userData.pick = true; m.userData.layer = key; m.renderOrder = ro; world.add(m); };
+    const layer = (f, color, op, ro, key) => { const g = tubeGeo(tfine, decim(f), r0, r1, 0, null, vc); if (!g) return;
+      const m = new THREE.Mesh(g, SMat({ color, transparent: op < 1, opacity: op, side: THREE.DoubleSide, roughness: .8, depthWrite: op >= 1 })); m.userData.pick = true; m.userData.layer = key; m.renderOrder = ro; world.add(m); };
     if (LY.sc) layer(q => q.sec.sc, 0x7da443, LY.ln ? .5 : .75, 2, 'sc');          // 숏크리트 안쪽 = 라이닝 바깥 (방수시트)
     if (LY.ln) layer(q => q.sec.inner, 0xc5cdd8, .9, 1, 'ln');                       // 라이닝 안쪽 = 내공
     if (LY.pipe) {   // 배수관: 측점마다 개수가 같은 구간끼리 관으로
-      const ring = (p, n = 10) => Array.from({ length: n }, (_, k) => [p.u + p.r * Math.cos(k / n * 2 * Math.PI), p.v + p.r * Math.sin(k / n * 2 * Math.PI)]);
+      const ring = (p, n = LOW || RL > 3000 ? 6 : 10) => Array.from({ length: n }, (_, k) => [p.u + p.r * Math.cos(k / n * 2 * Math.PI), p.v + p.r * Math.sin(k / n * 2 * Math.PI)]);
       const runs = []; let run = [];
-      for (const q of fine) { const n = (q.sec.pipes || []).length;
+      for (const q of tfine) { const n = (q.sec.pipes || []).length;
         if (!n || (run.length && run[0].sec.pipes.length !== n)) { if (run.length > 1) runs.push(run); run = []; }
         if (n) run.push(q); }
       if (run.length > 1) runs.push(run);
+      const PG = new Map();   // 색별로 모아 한 덩어리
       for (const R of runs) R[0].sec.pipes.forEach((p0, j) => { const g = tubeGeo(R, q => ring(q.sec.pipes[j]), R[0].s, R[R.length - 1].s, 0, null, 0);
-        if (g) { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: /유공/.test(p0.name) ? 0x1976d2 : 0x00a0b0, roughness: .5 })); m.userData.layer = 'pipe'; m.renderOrder = 4; world.add(m); } });
+        if (g) { const c = /유공/.test(p0.name) ? 0x1976d2 : 0x00a0b0; if (!PG.has(c)) PG.set(c, []); PG.get(c).push(g); } });
+      PG.forEach((G, c) => { const g = mergeGeos(G); if (!g) return; const m = new THREE.Mesh(g, SMat({ color: c, roughness: .5 })); m.userData.layer = 'pipe'; m.renderOrder = 4; world.add(m); });
     }
   }
   if (isStd && (LY.trough || LY.slab)) {   // 공동구 · 보조도상/채움 콘크리트: 측점마다 같은 모양 묶음끼리 이어서 뽑음
     const sig = q => (q.sec.parts || []).map(x => x.name + x.polys.map(P => P.length).join('.')).join('|');
     const runs = []; let run = [];
-    for (const q of fine) { const g = sig(q); if (!g || (run.length && sig(run[0]) !== g)) { if (run.length > 1) runs.push(run); run = []; } if (g) run.push(q); }
+    for (const q of tfine) { const g = sig(q); if (!g || (run.length && sig(run[0]) !== g)) { if (run.length > 1) runs.push(run); run = []; } if (g) run.push(q); }
     if (run.length > 1) runs.push(run);
+    const QG = new Map();   // 색별로 모아 한 덩어리
     for (const Rn of runs) Rn[0].sec.parts.forEach((pt, j) => { if (!partOn(LY, pt.name)) return;
       pt.polys.forEach((_, k) => { const g = tubeGeo(Rn, q => q.sec.parts[j].polys[k], Rn[0].s, Rn[Rn.length - 1].s, 0, null, 0);
-        if (g) { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: PARTC[pt.name] || 0x998877, roughness: .8, side: THREE.DoubleSide })); m.userData.layer = 'part'; m.renderOrder = 4; world.add(m); } }); });
+        if (g) { const c = PARTC[pt.name] || 0x998877; if (!QG.has(c)) QG.set(c, []); QG.get(c).push(g); } }); });
+    QG.forEach((G, c) => { const g = mergeGeos(G); if (!g) return; const m = new THREE.Mesh(g, SMat({ color: c, roughness: .8, side: THREE.DoubleSide })); m.userData.layer = 'part'; m.renderOrder = 4; world.add(m); });
   }
   // 지보패턴 깃발 · 경계 테 (각 측점이 어느 패턴인지)
   if (PAT.length && LY.pat) {
@@ -632,7 +689,7 @@ async function build0() {
   let dug = 0;
   for (const x of dig) { const a = Math.max(x.a, r0), b = Math.min(x.b, r1); if (b <= a) continue;
     const g = tubeGeo(fine.concat([at(a), at(b)]).sort((p, q) => p.s - q.s), shapeOf, a, b, .04, null, vc);
-    if (g) { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xe8742c, side: THREE.DoubleSide, roughness: .6 })); m.userData.pick = true; world.add(m); dug += b - a; } }
+    if (g) { const m = new THREE.Mesh(g, SMat({ color: 0xe8742c, side: THREE.DoubleSide, roughness: .6 })); m.userData.pick = true; world.add(m); dug += b - a; } }
   world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(fine.map(q => P3(q.N, q.E, q.B + vc))), new THREE.LineBasicMaterial({ color: tpfB ? TPF_COL : 0xd32f2f })));
   M.thick = null; M.halo = null;
   if (!dev && fine.length > 1) {   // 🗺️ 평면 보기에서만 굵게 (WebGL 선 굵기는 1px 고정이라 Line2 사용)
@@ -649,7 +706,7 @@ async function build0() {
       gl.push(P3(q.N, q.E, q.GL)); if (i) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     const gnd = new THREE.Group(); gnd.userData.gnd = true;
-    const gm = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x8fbf7a, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false })); gm.renderOrder = 0; gnd.add(gm);
+    const gm = new THREE.Mesh(g, SMat({ color: 0x8fbf7a, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false })); gm.renderOrder = 0; gnd.add(gm);
     gnd.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(gl), new THREE.LineBasicMaterial({ color: 0x4c7d3c })));
     world.add(gnd);
   }
@@ -664,11 +721,11 @@ async function build0() {
     if (via) { const e = via.far; world.add(label(`${a.name} — ${via.name} ${f3(via.len, 1)}m로 연결`, 'acc', P3(e.N, e.E, (isFinite(e.GL) ? e.GL : e.B + 10) + 6))); return; }   // 수직 원통 대신 갈래 구간으로
     const g = accGeo(a), q = g.q, top = g.top, hsel = sel && sel.k === 'acc' && sel.i === ai;
     const col = a.kind.includes('정거장') ? 0x7a8a9a : a.kind.includes('환기') ? 0x3aa0c8 : a.kind.includes('횡갱') ? 0x8a6ad0 : 0xf0a020;
-    const mat = c => new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: hsel ? .85 : .6, side: THREE.DoubleSide, depthWrite: false, emissive: hsel ? 0x550033 : 0 });
+    const mat = c => SMat({ color: c, transparent: true, opacity: hsel ? .85 : .6, side: THREE.DoubleSide, depthWrite: false, emissive: hsel ? 0x550033 : 0 });
     const parts = isFinite(a.bnd) && a.bnd > g.bot && a.bnd < top ? [[g.bot, a.bnd, col], [a.bnd, top, 0xa89f91]] : [[g.bot, top, col]];   // 터널경계 위 = 개착 구간(회색)
     if (hsel) M.extra = [P3(g.C.N, g.C.E, g.bot), P3(g.C.N, g.C.E, top), P3(q.N, q.E, g.bot)];
     for (const [z0, z1, c] of parts) { const m = new THREE.Mesh(new THREE.CylinderGeometry(a.D / 2, a.D / 2, z1 - z0, 40, 1, true), mat(c)); m.position.copy(P3(g.C.N, g.C.E, (z0 + z1) / 2)); m.userData.acc = ai; world.add(m); }
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(a.D / 2, Math.max(.35, a.D / 30) * (hsel ? 2 : 1), 8, 48), new THREE.MeshStandardMaterial({ color: hsel ? 0xff2d95 : col })); ring.rotation.x = Math.PI / 2; ring.position.copy(P3(g.C.N, g.C.E, top)); world.add(ring);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(a.D / 2, Math.max(.35, a.D / 30) * (hsel ? 2 : 1), 8, 48), SMat({ color: hsel ? 0xff2d95 : col })); ring.rotation.x = Math.PI / 2; ring.position.copy(P3(g.C.N, g.C.E, top)); world.add(ring);
     if (a.Lh > 0) {   // 횡갱: 본선 중심 → 수직구 중심, 바닥 g.bot 수평 (벽 + 반원 아치)
       const hw = a.ah - a.aw / 2, prof = [[-a.aw / 2, 0], [-a.aw / 2, hw]];
       for (let k = 1; k < 16; k++) { const t = Math.PI - Math.PI * k / 16; prof.push([a.aw / 2 * Math.cos(t), hw + a.aw / 2 * Math.sin(t)]); }
@@ -1124,7 +1181,7 @@ function applyShow() { const sl = $('showLbl').checked, sa = $('showAcc').checke
 function camLock(mode) {   // 📈 종단·🗺️ 평면 보기는 돌리지 않음 — 왼쪽 끌기·한 손가락 = 옮기기, 휠·두 손가락 = 확대 (평면은 늘 위에서 내려다봄)
   const side = mode === 'side' || mode === 'top'; controls.enableRotate = !side;
   controls.mouseButtons.LEFT = side ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE; controls.touches.ONE = side ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
-  renderer.domElement.style.cursor = side ? 'grab' : ''; }
+  renderer.domElement.style.cursor = side ? 'grab' : ''; const rp = $('rotPad'); if (rp) rp.hidden = side; rotStop(); }
 /* ---------- 🖥️ 보기창 높이: 도구막 아래부터 화면 끝까지 (📈 종단이면 밑 종단 자료 표까지 한 화면에) ---------- */
 let vfitH = 0;
 function viewFit() {
@@ -1446,7 +1503,7 @@ function gmapBuild(fine, zMap, prov) {
   if (!S.every(p => p.lat > 32 && p.lat < 40 && p.lon > 123 && p.lon < 133)) { M.gmapErr = '도면 좌표가 우리나라 측량 좌표(TM)가 아니라 지도 위치를 찾지 못했습니다'; return null; }
   M.gmapErr = '';
   let L = 0; for (let i = 1; i < S.length; i++) L += Math.hypot(S[i].N - S[i - 1].N, S[i].E - S[i - 1].E);
-  const buf = Math.max(400, Math.min(3000, L * .12)), lat0 = S[0].lat, MAXT = 140;
+  const buf = Math.max(400, Math.min(3000, L * .12)), lat0 = S[0].lat, MAXT = LOW ? 70 : 140;
   let pick = null, cornerTM;
   if (P.tm) {   // TM 격자 (카카오 5181 · 국토정보플랫폼 5179)
     const G = TMGRID[P.grid], K = S.map(p => tmFwd(p.lat, p.lon, G.crs));
@@ -1599,7 +1656,7 @@ function gdetUpdate() {
   const mpp = 2 * dist * Math.tan(camera.fov * Math.PI / 360) / (h * camera.zoom);   // 화면 가운데 1화소 = 몇 m
   const t = world.worldToLocal(controls.target.clone()), N = O.N - t.z, E = t.x + O.E, c = tmInv(N, E, crs);
   if (!(c.lat > 32 && c.lat < 40)) { gdetClear(); return; }
-  const base = M.gmap.userData.gmap.z, MAXD = 64;
+  const base = M.gmap.userData.gmap.z, MAXD = LOW ? 36 : 64;
   let R = mpp * Math.hypot(w, h) / 2 * (camMode === '3d' ? 1.6 : 1.1);   // 덮을 반지름 (3D는 앞뒤로 기울어 조금 더)
   let pick = null;
   if (P.tm) { const G = TMGRID[P.grid], k = tmFwd(c.lat, c.lon, G.crs);
@@ -1755,7 +1812,37 @@ $('step').onchange = renderTable;
 
 // 터널을 누르면 가장 가까운 측점 정보
 const ray = new THREE.Raycaster(), mp = new THREE.Vector2(); let down = null;
-renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY];
+  if (!M || !controls.enableRotate || e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey) return;
+  pivotFix(); }, { capture: true });   // OrbitControls보다 먼저 — 돌리기 축을 정한 뒤 돌림
+function pivotFix() {   // 화면 가운데 시선에서 가장 가까운 중심선 점의 깊이로 축(target)을 옮김 — 시선 방향은 그대로라 화면이 튀지 않음
+  if (!M) return; const W = clW(); if (!W.length) return;
+  const cam = camera.position, f = new THREE.Vector3(); camera.getWorldDirection(f);
+  ray.set(cam, f); let bi = -1, bd = Infinity; for (let i = 0; i < W.length; i += 1) { const d = ray.ray.distanceSqToPoint(W[i]); if (d < bd) { bd = d; bi = i; } }
+  if (bi < 0) return; const depth = W[bi].clone().sub(cam).dot(f); if (!(depth > 1)) return;
+  const cur = controls.target.clone().sub(cam).dot(f); if (Math.abs(depth - cur) / Math.max(cur, 1) < .05) return;
+  controls.target.copy(cam).addScaledVector(f, depth); }
+/* ↶ ↷ ⤒ ⤓ 돌리기 버튼(누르고 있으면 계속) · 🧭 북쪽 위로 · ⌂ 처음 화면, 키보드 ← → ↑ ↓ (3D·가까이 보기) */
+function orbit(dAz, dPol) {
+  const off = camera.position.clone().sub(controls.target), sp = new THREE.Spherical().setFromVector3(off);
+  sp.theta += dAz; sp.phi = Math.max(controls.minPolarAngle, Math.min(controls.maxPolarAngle, sp.phi + dPol)); sp.makeSafe();
+  off.setFromSpherical(sp); camera.position.copy(controls.target).add(off); camera.lookAt(controls.target); controls.update(); inval(2); }
+var rotHold = null;   // var: 그리기 고리(위쪽)가 먼저 읽음
+function rotStart(dAz, dPol) { pivotFix(); moving = true; const t0 = performance.now(); let last = t0;
+  rotHold = () => { const t = performance.now(), k = Math.min(.1, (t - last) / 1000) * (t - t0 > 600 ? 1.6 : 1); last = t; orbit(dAz * k, dPol * k); }; }
+function rotStop() { if (!rotHold) return; rotHold = null; moving = false; clearTimeout(prT); prT = setTimeout(() => { setPR(basePR()); inval(2); }, 200); }
+{ const pad = document.createElement('div'); pad.id = 'rotPad';
+  pad.innerHTML = '<button data-r="l" title="왼쪽으로 돌리기 (← 키) — 누르고 있으면 계속">↶</button><button data-r="u" title="더 위에서 내려다보기 (↑ 키)">⤒</button><button data-r="n" title="북쪽을 위로 · 비스듬히 (처음 각도)">🧭</button><button data-r="d" title="더 옆에서 보기 (↓ 키)">⤓</button><button data-r="r" title="오른쪽으로 돌리기 (→ 키) — 누르고 있으면 계속">↷</button>';
+  view.appendChild(pad);
+  const V = { l: [-1.1, 0], r: [1.1, 0], u: [0, -.7], d: [0, .7] };
+  pad.addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); const k = b.dataset.r;
+    if (k === 'n') { const off = camera.position.clone().sub(controls.target), sp = new THREE.Spherical().setFromVector3(off); sp.theta = 0; sp.phi = Math.PI * .3; off.setFromSpherical(sp); camera.position.copy(controls.target).add(off); controls.update(); inval(2); return; }
+    try { b.setPointerCapture(e.pointerId); } catch (x) { } rotStart(...V[k]); });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => pad.addEventListener(t, rotStop));
+  addEventListener('keydown', e => { if (!M || !controls.enableRotate || e.repeat && rotHold) return; const tg = e.target; if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
+    const k = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd' }[e.key]; if (!k) return; if (view.getBoundingClientRect().bottom < 0) return; e.preventDefault(); if (!rotHold) rotStart(...V[k]); });
+  addEventListener('keyup', e => { if (/^Arrow/.test(e.key)) rotStop(); });
+  addEventListener('blur', rotStop); }
 renderer.domElement.addEventListener('pointerup', e => {
   if (!M || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
   const r = renderer.domElement.getBoundingClientRect(); mp.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
@@ -1776,9 +1863,14 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (M.isStd) drawSection(s0);
 });
 $('zoom').oninput = () => { camera.zoom = +$('zoom').value; $('zoomV').textContent = (+$('zoom').value).toFixed(2); camera.updateProjectionMatrix(); };
-function pickSta(e) { if (!M) return NaN; const r = renderer.domElement.getBoundingClientRect(); mp.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(mp, camera); const cl = q => world.localToWorld(P3(q.N, q.E, q.B + M.vc)); let best = M.fine[0], bd = Infinity; for (const q of M.fine) { const dd = ray.ray.distanceSqToPoint(cl(q)); if (dd < bd) { bd = dd; best = q; } } let s0 = best.s; for (let s = best.s - 5; s <= best.s + 5; s += .25) { if (s < M.r0 || s > M.r1) continue; const dd = ray.ray.distanceSqToPoint(cl(M.at(s))); if (dd < bd) { bd = dd; s0 = s; } } return s0; }
+function clW() {   // 중심선 점(월드 좌표) — 선형·높이 과장이 같으면 다시 계산하지 않음
+  if (M._clw && M._clwK === world.scale.y) return M._clw;
+  world.updateMatrixWorld(); M._clwK = world.scale.y; return (M._clw = M.fine.map(q => world.localToWorld(P3(q.N, q.E, q.B + M.vc)))); }
+function pickSta(e) { if (!M) return NaN; const r = renderer.domElement.getBoundingClientRect(); mp.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(mp, camera); const cl = q => world.localToWorld(P3(q.N, q.E, q.B + M.vc)); let best = M.fine[0], bd = Infinity; const W = clW(); for (let i = 0; i < W.length; i++) { const dd = ray.ray.distanceSqToPoint(W[i]); if (dd < bd) { bd = dd; best = M.fine[i]; } } let s0 = best.s; for (let s = best.s - 5; s <= best.s + 5; s += .25) { if (s < M.r0 || s > M.r1) continue; const dd = ray.ray.distanceSqToPoint(cl(M.at(s))); if (dd < bd) { bd = dd; s0 = s; } } return s0; }
 renderer.domElement.addEventListener('dblclick', e => { const s = pickSta(e); if (!isFinite(s)) return; const q = M.at(s); const p = world.localToWorld(P3(q.N, q.E, q.B + M.vc)); p.y += 12; const dir = camera.position.clone().sub(controls.target).normalize(); controls.target.copy(p); camera.position.copy(p).addScaledVector(dir, Math.max(120, camera.position.distanceTo(p) * .55)); controls.update(); });
-renderer.domElement.addEventListener('pointermove', e => { if (!M) { $('mouseInfo').hidden = true; return; } const s = pickSta(e); if (!isFinite(s)) { $('mouseInfo').hidden = true; return; } const q = M.at(s); $('mouseInfo').hidden = false; $('mouseInfo').innerHTML = `<b>${fmtS(s, 2)}</b> · 지보 <b>${esc(q.pat || q.st || '-')}</b><br>X ${f3(q.N)} · Y ${f3(q.E)} · EL ${f3(q.EL)} · FL ${isFinite(q.GL) ? f3(q.GL) : '-'}`; });
+let mmE = null, mmQ = false;   // 마우스 정보는 한 프레임에 한 번만 (마우스 움직임마다 3천여 점을 훑던 것)
+renderer.domElement.addEventListener('pointermove', e => { if (e.buttons) return; mmE = e; if (mmQ) return; mmQ = true; requestAnimationFrame(() => { mmQ = false; const ev = mmE; if (ev) mouseInfoAt(ev); }); });
+function mouseInfoAt(e) { if (!M) { $('mouseInfo').hidden = true; return; } const s = pickSta(e); if (!isFinite(s)) { $('mouseInfo').hidden = true; return; } const q = M.at(s); $('mouseInfo').hidden = false; $('mouseInfo').innerHTML = `<b>${fmtS(s, 2)}</b> · 지보 <b>${esc(q.pat || q.st || '-')}</b><br>X ${f3(q.N)} · Y ${f3(q.E)} · EL ${f3(q.EL)} · FL ${isFinite(q.GL) ? f3(q.GL) : '-'}`; }
 
 /* ---------- 도면 파일 (서버: DWG → DXF 변환 · 선형 추출) ---------- */
 const API = (u, o = {}, base = '/api/tunnel') => fetch(base + u, { ...o, headers: { 'X-Requested-With': 'fetch', ...(base === '/api/tunnel' && PROJ ? { 'X-Project': PROJ } : {}), ...(o.headers || {}) } }).then(async r => { const j = r.headers.get('content-type')?.includes('json') ? await r.json() : {}; if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status, needSite: j.needSite }); return j; });
@@ -2463,15 +2555,16 @@ const miniPts = id => SVPTS[id] || (SVPTS[id] = API('/survey/' + id).catch(() =>
 function miniInit() {
   if (MINI) return MINI;
   const box = $('miniView'), cv = box.querySelector('.mvc');
-  const r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(Math.min(2, devicePixelRatio)); cv.appendChild(r.domElement);
+  const r = new THREE.WebGLRenderer({ antialias: !LOW }); r.setPixelRatio(basePR()); cv.appendChild(r.domElement);
   const l2 = new CSS2DRenderer(); l2.domElement.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none'; cv.appendChild(l2.domElement);
   const sc = new THREE.Scene(); sc.background = new THREE.Color(isDark() ? 0x1e2733 : 0xf2f6fb); THEME_BG.push([sc, 0xf2f6fb, 0x1e2733]);
   sc.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.7)); const dl = new THREE.DirectionalLight(0xffffff, 1.2); dl.position.set(-1, 2, 1.5); sc.add(dl);
-  const cam = new THREE.PerspectiveCamera(40, 1, .1, 5000), ctl = new OrbitControls(cam, r.domElement); ctl.enableDamping = true; ctl.screenSpacePanning = true;
+  const cam = new THREE.PerspectiveCamera(40, 1, .1, 5000), ctl = new OrbitControls(cam, r.domElement); ctl.enableDamping = true; ctl.screenSpacePanning = true; ctl.dampingFactor = .18; ctl.rotateSpeed = .6; ctl.zoomToCursor = true;
+  let mN = 3; ctl.addEventListener('change', () => { mN = 3; }); ['pointerdown', 'wheel'].forEach(t => r.domElement.addEventListener(t, () => { mN = 4; }, { passive: true })); let mV = -1;
   const grp = new THREE.Group(); sc.add(grp);
   const size = () => { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; r.setSize(w, h); l2.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); };
   new ResizeObserver(size).observe(cv);
-  (function lp() { requestAnimationFrame(lp); if (box.hidden) return; ctl.update(); r.render(sc, cam); l2.render(sc, cam); })();
+  (function lp() { requestAnimationFrame(lp); if (box.hidden) { mV = -1; return; } if (ctl.update()) mN = 2; if (mV !== sceneVer) { mV = sceneVer; mN = Math.max(mN, 2); } if (mN <= 0) return; mN--; r.render(sc, cam); l2.render(sc, cam); })();
   // 측점 고리 클릭 → 그 측점 성과표
   const ray = new THREE.Raycaster(), pv = new THREE.Vector2();
   let downAt = null; r.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
@@ -2499,7 +2592,7 @@ function miniDraw(x) {
   P.forEach((p, i) => { const f = fr(p); O.forEach(([u, v], j) => { const k = (i * nO + j) * 3; pos[k] = f.c.x + f.r.x * u; pos[k + 1] = f.c.y + v; pos[k + 2] = f.c.z + f.r.z * u; }); });
   for (let i = 0; i + 1 < P.length; i++) for (let j = 0; j < nO; j++) { const a = i * nO + j, b = i * nO + (j + 1) % nO, c = a + nO, d = b + nO; idx.push(a, b, d, a, d, c); }
   const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); tg.setIndex(idx); tg.computeVertexNormals();
-  g.add(new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ color: 0x9fb7d6, transparent: true, opacity: .32, side: THREE.DoubleSide, depthWrite: false })));
+  g.add(new THREE.Mesh(tg, SMat({ color: 0x9fb7d6, transparent: true, opacity: .32, side: THREE.DoubleSide, depthWrite: false })));
   [0, 1, Math.floor(nO / 2), nO - 2, nO - 1].forEach(j => g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(P.map((_, i) => new THREE.Vector3(pos[(i * nO + j) * 3], pos[(i * nO + j) * 3 + 1], pos[(i * nO + j) * 3 + 2]))), new THREE.LineBasicMaterial({ color: 0x2f4f7f }))));
   // 양 끝 단면 테두리
   [0, P.length - 1].forEach(i => g.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(O.map((_, j) => new THREE.Vector3(pos[(i * nO + j) * 3], pos[(i * nO + j) * 3 + 1], pos[(i * nO + j) * 3 + 2]))), new THREE.LineBasicMaterial({ color: 0x2f4f7f }))));
@@ -2992,3 +3085,7 @@ document.querySelectorAll('details.acard').forEach(d => { const k = KEY + '.card
   d.addEventListener('toggle', () => localStorage.setItem(k, d.open ? '1' : '0')); });
 new MutationObserver(() => { clearTimeout(acardSync.t); acardSync.t = setTimeout(acardSync, 60); }).observe(document.querySelector('aside'), { childList: true, subtree: true, characterData: true });
 $('dataSet').addEventListener('change', () => setTimeout(acardSync, 0)); acardSync();
+
+/* ⚡ 빠른 보기 켜기/끄기 (계단 다듬기는 다음에 열 때 적용) */
+{ const c = $('perfLow'); if (c) { c.checked = LOW; if (PERF_AUTO) c.parentElement.title += ' — 이 PC는 저사양으로 판단되어 자동으로 켜져 있습니다.';
+  c.addEventListener('change', () => { LOW = c.checked; try { localStorage.setItem('tunnel.v1.perf', LOW ? 'low' : 'high'); } catch (e) { } setPR(basePR()); if (M) build(); }); } }

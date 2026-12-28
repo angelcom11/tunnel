@@ -217,3 +217,10 @@ html[data-theme=dark] #miniView .mvi b{color:#ffe08a}
 html[data-theme=dark] #pbTbl .xr.major{color:#ff8a80}html[data-theme=dark] #pbTbl .xr.inv{color:#90caf9}html[data-theme=dark] #pbTbl .xr.aux{color:#a5d6a7}
 /* 흰 글자 + 밝은 색 바탕 이름표(선형·용지): 바탕을 22% 어둡게 덮어 글자 대비 4 이상 */
 .lbl.ln,.lbl.land{background-image:linear-gradient(rgba(0,0,0,.24),rgba(0,0,0,.24));text-shadow:0 0 2px #0008}
+
+/* 🖱️ 돌리기 버튼 (3D·가까이 보기, 보기창 아래 가운데) */
+#rotPad{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:7;display:flex;gap:4px;background:var(--glass);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 2px 8px #0003;user-select:none;touch-action:none}
+#rotPad button{width:36px;height:32px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);font-size:17px;line-height:1;cursor:pointer;padding:0}
+#rotPad button:hover{background:var(--card2)}#rotPad button:active{background:#1565c0;color:#fff}
+#view:has(.pick[style*="block"]) #rotPad{bottom:auto;top:10px}
+@media(max-width:600px){#rotPad button{width:40px;height:36px}}
