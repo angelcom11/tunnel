@@ -132,6 +132,9 @@ function stdSection(stype, pat) {
 const PCOL = [[/^P[DI]-1$/, '#2e7d32'], [/^PD-2-1/, '#66bb6a'], [/^PD-2-2|^PI-2$/, '#a5d66b'], [/^P[DI]-3-1|^PI-3$/, '#fdd835'], [/^P[DI]-3-2/, '#ffb300'], [/^P[DI]-4-1/, '#fb8c00'], [/^P[DI]-4-2/, '#f4511e'],
   [/^P[DI]-5/, '#d32f2f'], [/^P[DI]-6/, '#8e1b1b'], [/^PDF/, '#8e24aa'], [/^PWD/, '#6d4c41'], [/^SPL/, '#78909c'], [/^PS/, '#26a69a']];
 const patColor = p => (PCOL.find(([re]) => re.test(p)) || [0, '#9fb7d6'])[1];
+// 색 바탕 위 글자색: 밝은 바탕(노랑·연두)이면 검은 글자, 어두우면 흰 글자 (WCAG 상대 휘도)
+const inkOn = c => { const m = String(c).match(/^#?([0-9a-f]{6})$/i); if (!m) return '#fff'; const v = [0, 2, 4].map(i => { const x = parseInt(m[1].slice(i, i + 2), 16) / 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; });
+  const L = .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; return (1.05 / (L + .05)) >= ((L + .05) / .05) * .55 ? '#fff' : '#1b1f24'; };
 /* ---------- 3D 기본 ---------- */
 let M = null, ex = 1, camMode = '3d', rows = [], sel = null;   // sel = 선형 자료 표에서 고른 줄 {k: ip|vip|acc, i}
 const view = $('view');
@@ -193,6 +196,7 @@ function tubeGeo(samples, shapeOf, a, b, grow = 0, colorOf = null, vc = 0) {
 }
 
 /* ---------- 갈래 구간 (경사갱 · 연결통로): 본선에서 갈라지는 접속 측점을 찾아 본선 벽에서 이어 그림 ---------- */
+let M0W = 0;   // 본선 폭 (단면이 없는 본선에서 갈래를 자를 때)
 function prepBranches(defs, plan, mainAt, isStd, msg) {
   const out = [];
   for (const b of defs) {
@@ -201,14 +205,14 @@ function prepBranches(defs, plan, mainAt, isStd, msg) {
     const BP = A.parsePatterns(A.parseTable(b.pat || '')), BS = A.parsePatterns(A.parseTable(b.stype || ''));
     const at = s => { const p = A.planAt(bp, s), v = A.profAt(bpr, s), pt = BP.length ? A.patAt(BP, s) : null, sy = BS.length ? A.patAt(BS, s) : null;
       const q = { s, ...p, EL: v.EL, B: v.EL, gr: v.gr, GL: A.glAt(bpr, s), pat: pt ? pt.p : '', st: sy ? sy.p : (b.kind || '') };
-      if (isStd) q.sec = stdSection(q.st, q.pat || ''); return q; };
+      if (isStd && !b.shape) q.sec = stdSection(q.st, q.pat || ''); return q; };
     // 접속: 갈래 시점·종점 중 본선 중심선에 가까운 쪽 → 본선 측점
     const near = P => { let best = null; for (let s = plan.s0; s <= plan.s1; s += 5) { const q = A.planAt(plan, s), dd = Math.hypot(q.N - P.N, q.E - P.E); if (!best || dd < best.d) best = { s, d: dd }; }
       for (let s = Math.max(plan.s0, best.s - 5); s <= Math.min(plan.s1, best.s + 5); s += .01) { const q = A.planAt(plan, s), dd = Math.hypot(q.N - P.N, q.E - P.E); if (dd < best.d) best = { s, d: dd }; } return best; };
     const e0 = near(A.planAt(bp, bp.s0)), e1 = near(A.planAt(bp, bp.s1)), useEnd = e1.d < e0.d, jj = useEnd ? e1 : e0;
     let J = null, trim = useEnd ? bp.s1 : bp.s0;
     if (jj.d < 30) {
-      const qm = mainAt(jj.s), half = qm.sec ? Math.max(...qm.sec.ex.map(p => Math.abs(p[0]))) : 5.5, nN = Math.cos(qm.az + Math.PI / 2), nE = Math.sin(qm.az + Math.PI / 2);
+      const qm = mainAt(jj.s), half = qm.sec ? Math.max(...qm.sec.ex.map(p => Math.abs(p[0]))) : M0W / 2 || 5.5, nN = Math.cos(qm.az + Math.PI / 2), nE = Math.sin(qm.az + Math.PI / 2);
       const lat = s => { const p = A.planAt(bp, s); return Math.abs((p.N - qm.N) * nN + (p.E - qm.E) * nE); };
       const dir = useEnd ? -1 : 1; let s = useEnd ? bp.s1 : bp.s0;
       while ((dir > 0 ? s < bp.s1 : s > bp.s0) && lat(s) < half * .97) s += dir * .1;   // 본선 굴착선 밖으로 나오는 자리부터 그림
@@ -220,7 +224,7 @@ function prepBranches(defs, plan, mainAt, isStd, msg) {
     for (let s = Math.ceil(a / 2) * 2; s < z; s += 2) ss.add(s);
     BP.concat(BS).forEach(x => [x.a, x.b].forEach(v => { if (v > a && v < z) { ss.add(v - 1e-4); ss.add(v + 1e-4); } }));
     const fine = [...ss].sort((x, y) => x - y).map(at);
-    out.push({ name: b.name, kind: b.kind, bp, bpr, at, PAT: BP, J, a, z, fine, len: bp.s1 - bp.s0, far: at(useEnd ? bp.s0 : bp.s1) });
+    out.push({ name: b.name, kind: b.kind, bp, bpr, at, PAT: BP, J, a, z, fine, len: bp.s1 - bp.s0, far: at(useEnd ? bp.s0 : bp.s1), shape: b.shape || null, vcB: b.vcB, color: b.color, join: b.join || null });
   }
   return out;
 }
@@ -355,7 +359,20 @@ function drawBranches(BR, r0, r1, LY, usePat, isStd) {
   M.brPts = [];
   for (const b of BR) {
     if (b.J && (b.J.s < r0 - 300 || b.J.s > r1 + 300)) continue;   // 보기 구간 밖
-    const F = b.fine, vc = F[0].sec ? F[0].sec.sl : 3, dec = 2, dm = f => q => f(q).filter((_, i) => i % dec === 0);
+    const F = b.fine, vc = b.shape ? b.vcB : F[0].sec ? F[0].sec.sl : 3, dec = 2, dm = f => q => f(q).filter((_, i) => i % dec === 0);
+    if (b.shape) {   // 🛤 TPF 갈래: TPF 설계 단면으로 관 + 청록 중심선 · 접속선(부드럽게 이은 곳)은 점선
+      const g = tubeGeo(F, () => b.shape, b.a, b.z, 0, null, vc);
+      if (g) { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x80deea, transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false, roughness: .7 })); m.userData.pick = true; m.userData.layer = 'ex'; m.renderOrder = 3; world.add(m); }
+      const cl = F.map(q => P3(q.N, q.E, q.B + vc)), lg = new LineGeometry(); lg.setPositions(cl.flatMap(v => [v.x, v.y, v.z]));
+      const lm = new LineMaterial({ color: TPF_COL, linewidth: 3, depthTest: false, depthWrite: false, transparent: true }); lm.resolution.set(view.clientWidth || 1, view.clientHeight || 1);
+      const l2 = new Line2(lg, lm); l2.computeLineDistances(); l2.renderOrder = 21; l2.raycast = () => {}; world.add(l2);
+      if (b.join) { const J = F.filter(q => b.join.end === 'end' ? q.s >= b.join.s : q.s <= b.join.s); if (J.length > 1) { const jg = new LineGeometry(); jg.setPositions(J.flatMap(q => { const v = P3(q.N, q.E, q.B + vc); return [v.x, v.y + .05, v.z]; }));
+        const jm = new LineMaterial({ color: 0xffffff, linewidth: 2, dashed: true, dashSize: 2, gapSize: 1.5, depthTest: false, transparent: true }); jm.resolution.copy(lm.resolution); const jl = new Line2(jg, jm); jl.computeLineDistances(); jl.renderOrder = 22; jl.raycast = () => {}; world.add(jl); } }
+      const top = q => q.B + vc * 2 + 2, j0 = b.at(b.J && b.J.end === 'end' ? b.z : b.a);
+      if (b.J) { const o = label(`🔗 ${b.name} 접속 · 본선 ${fmtS(b.J.s, 2)} · 교차각 ${f3(Math.abs(b.J.ang), 1)}° · 높이차 ${f3(b.J.dEL, 2)}m${b.join ? ` · 접속선 ${f3(b.join.L, 1)}m` : ''}`, 'tpf', P3(j0.N, j0.E, top(j0))); world.add(o); }
+      world.add(label(`🛤 ${b.name} ${A.fmtSta(b.far.s, 1)} (연장 ${f3(b.len, 1)}m)`, 'tpf', P3(b.far.N, b.far.E, top(b.far))));
+      if (b.J) F.forEach((q, i) => { if (i % 10 === 0 || i === F.length - 1) M.brPts.push(P3(q.N, q.E, q.B + vc)); });   // 본선에 안 닿는 먼 터널은 화면 맞추기에서 뺌
+      continue; }
     if (!isStd) continue;
     const inner = LY.sc || LY.ln;
     if (LY.ex || !inner) { const g = tubeGeo(F, dm(q => q.sec.ex), b.a, b.z, 0, usePat ? COLF : null, vc);
@@ -373,7 +390,7 @@ function drawBranches(BR, r0, r1, LY, usePat, isStd) {
     if (b.PAT.length && LY.pat) { const flagH = 6 / ex, poleP = [];
       b.PAT.forEach(x => { const s0 = Math.max(x.a, b.a); if (s0 >= Math.min(x.b, b.z)) return; const q = b.at(s0 + 1e-3), top = Math.max(...q.sec.ex.map(p => p[1])), z0 = q.B + top, z1 = z0 + flagH;
         poleP.push(P3(q.N, q.E, z0), P3(q.N, q.E, z1));
-        const dv = document.createElement('div'); dv.className = 'flagw'; const f = document.createElement('span'); f.className = 'flag'; f.style.background = patColor(x.p);
+        const dv = document.createElement('div'); dv.className = 'flagw'; const f = document.createElement('span'); f.className = 'flag'; f.style.background = patColor(x.p); f.style.color = inkOn(patColor(x.p)); f.style.textShadow = 'none';
         f.innerHTML = `<b>${esc(x.p)}</b><small class="st">${esc(b.name)}${q.st && q.st !== b.name ? ' · ' + esc(q.st) : ''}</small><small>${A.fmtSta(x.a, 1)} · ${f3(x.b - x.a, 1)}m</small>`; dv.appendChild(f);
         const o = new CSS2DObject(dv); o.position.copy(P3(q.N, q.E, z1)); o.userData.lbl = 'pat'; o.userData.keepClip = true; world.add(o); });
       if (poleP.length) world.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(poleP), new THREE.LineBasicMaterial({ color: 0xd32f2f }))); }
@@ -381,7 +398,7 @@ function drawBranches(BR, r0, r1, LY, usePat, isStd) {
     const j0 = b.at(b.J && b.J.end === 'end' ? b.z : b.a), top = q => q.B + Math.max(...q.sec.ex.map(p => p[1]));
     if (b.J) world.add(label(`${b.name} 접속 · 본선 ${fmtS(b.J.s, 2)} · 교차각 ${f3(Math.abs(b.J.ang), 1)}° · 높이차 ${f3(b.J.dEL, 2)}m`, 'acc', P3(j0.N, j0.E, top(j0) + 3)));
     world.add(label(`${b.name} ${A.fmtSta(b.far.s, 1)} (연장 ${f3(b.len, 1)}m)`, 'acc', P3(b.far.N, b.far.E, top(b.far) + 3)));
-    F.forEach((q, i) => { if (i % 10 === 0 || i === F.length - 1) M.brPts.push(P3(q.N, q.E, q.B + vc)); });
+    if (b.J) F.forEach((q, i) => { if (i % 10 === 0 || i === F.length - 1) M.brPts.push(P3(q.N, q.E, q.B + vc)); });   // 본선에 안 닿는 먼 터널은 화면 맞추기에서 뺌
   }
 }
 /* ---------- 다른 선형 (상선·하선·다른 중심선): 본선 종단을 따라 중심선, 켜고 끄기 ---------- */
@@ -513,8 +530,10 @@ async function build0() {
   const shapeOf = isStd ? q => q.sec.ex : () => shape;
   if (isStd) vc = at(plan.s0).sec.sl || STD.sl;
   // 갈래 구간(경사갱·연결통로): 시점(또는 종점)을 본선 중심선에 투영해 접속 측점
-  const XLd = (d.lines || []).filter(l => (l.plan || '').trim()), brDefs = (d.branches || []).concat(XLd.filter(l => (l.prof || '').trim()).map(l => ({ ...l, kind: l.kind || '선형', userLine: true })));
-  const BR0 = !dev && brDefs.length ? prepBranches(brDefs, plan, at, isStd, msg) : [];
+  let TB = []; try { TB = tpfBranches(plan, prof, tpfB, msg, W / 2); } catch (e) { console.warn('tpf 갈래', e); }
+  const XLd = (d.lines || []).filter(l => (l.plan || '').trim()), brDefs = (d.branches || []).concat(XLd.filter(l => (l.prof || '').trim()).map(l => ({ ...l, kind: l.kind || '선형', userLine: true })), TB.filter(b => !b.same));
+  M0W = W; const BR0 = !dev && brDefs.length ? prepBranches(brDefs, plan, at, isStd, msg) : [];
+  if (dev && TB.some(b => !b.same)) msg.push(`<div class="o">ℹ️ 📈 종단 보기는 본선만 폅니다 — 고른 다른 TPF 선형(${TB.filter(b => !b.same).map(b => esc(b.name)).join(', ')})은 🧊 3D·🗺️ 평면 보기에서 보입니다.</div>`);
   const XL0 = prepLines(XLd.filter(l => !(l.prof || '').trim()), plan, prof, base, vc, msg);
   lnMenu(BR0, XL0, !!(d.branches && d.branches.length));
   const BR = BR0.filter(b => lnOn(b)), XLs = XL0.filter(l => lnOn(l));
@@ -534,7 +553,7 @@ async function build0() {
   const dig = A.parseTable(d.dig).map(r => ({ a: A.parseSta(r[0]), b: A.parseSta(r[1]), name: r[2] || '' })).filter(x => isFinite(x.a) && isFinite(x.b)).map(x => x.a > x.b ? { ...x, a: x.b, b: x.a } : x);
   const ZON = A.parseTable(d.zone || '').map(r => ({ name: r[0], a: A.parseSta(r[1]), b: A.parseSta(r[2]), kind: r[3] || '공구' })).filter(z => isFinite(z.a) && isFinite(z.b)).map(z => z.a > z.b ? { ...z, a: z.b, b: z.a } : z);
   acc.forEach(a => { if (a.s < plan.s0 || a.s > plan.s1) msg.push(`<div class="e">⚠️ ${esc(a.name)}(${fmtS(a.s, 0)})이 선형 밖에 있습니다.</div>`); });
-  M = { plan, prof, fine, at, acc, dig, W, H: HH, shape, PAT, STY, r0, r1, base, isStd, vc, profx: d.profx || null, rock: d.rock || [], digAuto, tpfB };
+  M = { plan, prof, fine, at, acc, dig, W, H: HH, shape, PAT, STY, r0, r1, base, isStd, vc, profx: d.profx || null, rock: d.rock || [], digAuto, tpfB, lsel: lselKey(), tpfBr: TB };
   const CLC = tpfB ? TPF_COL : 0xff1744;   // 중심선 색: 도면 기준 = 빨강, TPF 기준 = 청록
   RGRADE = rockGrades(d.rock || []);
   M.accGeo = accGeo; M.extra = []; M.ZON = ZON;
@@ -588,13 +607,13 @@ async function build0() {
       poleP.push(P3(q.N, q.E, z0), P3(q.N, q.E, z1));
       const qe = at(Math.min(x.b, r1) + 1e-3), tope = Math.max(...(isStd ? qe.sec.ex : shapeOf(qe)).map(p => p[1])), z0e = qe.B + tope, z1e = z0e + flagH;
       poleP.push(P3(qe.N, qe.E, z0e), P3(qe.N, qe.E, z1e));
-      const d = document.createElement('div'); d.className = 'flagw'; const f = document.createElement('span'); f.className = 'flag'; f.style.background = patColor(x.p);
+      const d = document.createElement('div'); d.className = 'flagw'; const f = document.createElement('span'); f.className = 'flag'; f.style.background = patColor(x.p); f.style.color = inkOn(patColor(x.p)); f.style.textShadow = 'none';
       f.innerHTML = `<b>${esc(x.p)}</b>${q.st ? `<small class="st">${esc(q.st)}</small>` : ''}${RL <= 3000 ? `<small>${fmtS(x.a, 1)} · ${f3(x.b - x.a, 1)}m</small>` : ''}`; d.appendChild(f);
       const o = new CSS2DObject(d); o.position.copy(P3(q.N, q.E, z1)); o.userData.lbl = 'pat'; o.userData.keepClip = true; world.add(o); });
     if (poleP.length) { const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(poleP), new THREE.LineBasicMaterial({ color: 0xd32f2f })); l.userData.layer = 'pole'; world.add(l); }
     if (false) segs.forEach(x => { const q = at((x.a2 + x.b2) / 2), top = Math.max(...(isStd ? q.sec.ex : shapeOf(q)).map(p => p[1]));
       const o = label(RL > 3000 ? x.p : `${x.p} · ${fmtS(x.a, 1)}~${fmtS(x.b, 1)} (${f3(x.b - x.a, 1)}m)`, 'pat', P3(q.N, q.E, q.B + top + (RL > 3000 ? 4 : 1.2)));
-      o.element.style.background = patColor(x.p); o.element.style.borderColor = patColor(x.p); o.userData.keepClip = true; world.add(o); });
+      o.element.style.background = patColor(x.p); o.element.style.borderColor = patColor(x.p); o.element.style.color = inkOn(patColor(x.p)); o.userData.keepClip = true; world.add(o); });
     if (RL <= 3000 && isStd) segs.forEach((x, i) => { if (i && Math.abs(segs[i - 1].b - x.a) < .05 && x.a > r0) { const q = at(x.a + 1e-3);
       const lx = Math.cos(q.az + Math.PI / 2), ly = Math.sin(q.az + Math.PI / 2), P = q.sec.ex.filter((_, k) => k % 3 === 0).map(([u, v]) => P3(q.N + lx * u * 1.01, q.E + ly * u * 1.01, q.B + v + (v - vc) * .01));
       const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(P), new THREE.LineBasicMaterial({ color: patColor(x.p) })); world.add(l); } });
@@ -734,6 +753,7 @@ async function build0() {
     (dug ? ` · 굴착 ${f3(dug, 1)}m` : '') + (deep.length ? ` · 깊이(GL−EL) ${Math.min(...deep).toFixed(1)} ~ ${Math.max(...deep).toFixed(1)}m` : '') + (PAT.length ? ` · 지보패턴 ${Object.keys(patLen).length}종` : '') + (() => { const G = ZON.filter(z => /공구/.test(z.kind)); return G.length ? ` · ${G.map(z => `${z.name} ${f3(z.b - z.a, 0)}m`).join(' · ')}` : ''; })() + brTxt;
   renderData(); renderAcc(); try { cpDraw(); renderCp(); } catch (e) { console.warn('cp', e); }
   try { tpfDraw(); } catch (e) { console.warn('tpf', e); }
+  try { lselRender(); } catch (e) { }
   // 굴착량 = 구간마다 (가운데 측점 굴착 단면적 × 길이) — 적용단면이 바뀌는 곳에서 나눠 계산
   const vol = {}; let volAll = 0, approx = 0;
   if (isStd) { const cuts = [...new Set([r0, r1, ...PAT.flatMap(x => [x.a, x.b]), ...STY.flatMap(x => [x.a, x.b])].filter(v => v >= r0 && v <= r1))].sort((a, b) => a - b);
@@ -1366,12 +1386,12 @@ function bandOut() {
     if (k === 'cut') return isFinite(cut) && cut >= 0 ? `<span class="k">${cut.toFixed(2)}</span>` : '-';
     if (k === 'fill') return isFinite(cut) && cut < 0 ? `<span class="k">${(-cut).toFixed(2)}</span>` : '-';
     if (k === 'cov') return isFinite(cv) ? cv.toFixed(1) : '-';
-    if (k === 'pat') return q.pat ? `<span class="pt" style="background:${patColor(q.pat)}">${esc(q.pat)}</span>` : '-';
+    if (k === 'pat') return q.pat ? `<span class="pt" style="background:${patColor(q.pat)};color:${inkOn(patColor(q.pat))};text-shadow:none">${esc(q.pat)}</span>` : '-';
     if (k === 'gr') { let i = V.findIndex((v, j) => j < V.length - 1 && s >= v.s && s < V[j + 1].s); if (i < 0) i = s < V[0].s ? 0 : V.length - 2; return isFinite(gr[i]) ? (gr[i] * 100).toFixed(3) + '%' : '-'; }
     if (k === 'aln') { const e = els.find(e => s >= e.s0 - 1e-6 && s <= e.s0 + e.L + 1e-6); return !e ? '-' : e.type === 'arc' ? `원곡선 R=${f3(e.R, 0)}` : e.type === 'tr' ? '완화곡선' : '직선'; }
     if (k === 'sty') { const t = M.STY.length ? A.patAt(M.STY, s) : null; return t ? esc(t.p) : '-'; }
     if (k === 'rock') { const r = rockAt(s); return r.rock ? esc(r.rock) : '-'; }
-    if (k === 'grade') { const r = rockAt(s); return r.grade ? `<span class="pt" style="background:${RG_COL[r.grade] || '#b0bec5'};color:#fff">${esc(r.grade)}</span>${r.how === 'est' ? '<sup title="지보패턴 번호로 어림">≈</sup>' : ''}` : '-'; }
+    if (k === 'grade') { const r = rockAt(s); return r.grade ? `<span class="pt" style="background:${RG_COL[r.grade] || '#b0bec5'};color:${inkOn(RG_COL[r.grade] || '#b0bec5')};text-shadow:none">${esc(r.grade)}</span>${r.how === 'est' ? '<sup title="지보패턴 번호로 어림">≈</sup>' : ''}` : '-'; }
     return '-'; };
   // 여기 넣는 값은 숫자·측점 글자·esc()한 패턴/암반 이름뿐
   PBS = S;
@@ -1478,11 +1498,12 @@ async function demSampler(lls) {   // lls: [위도, 경도, …] → (위도, �
     const a = hp(x0, y0), b = hp(x0 + 1, y0), c = hp(x0, y0 + 1), d = hp(x0 + 1, y0 + 1); return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v; };
 }
 const terrGeos = () => [...(M && M.gmap ? M.gmap.userData.geos : []), ...(M && M.gdet ? M.gdet.userData.geos : []), ...(M && M.gcad ? M.gcad.userData.geos : [])];
-async function terrUpdate() { if (!M) return; await demLoad(); const geos = terrGeos().filter(g => !g.userData.hz), GL = M.gline && !M.gline.userData.hz ? M.gline : null; if (!geos.length && !GL) { terrApply(); return; }
+async function terrUpdate() { if (!M) return; await demLoad(); if (!M) return;   // 기다리는 동안 다시 그리기로 M이 비면 그만
+  const geos = terrGeos().filter(g => !g.userData.hz), GL = M.gline && !M.gline.userData.hz ? M.gline : null; if (!geos.length && !GL) { terrApply(); return; }
   if (!$('gmTerr').checked) { terrApply(); return; }
-  const tok = M.terrTok = (M.terrTok || 0) + 1; let f;
+  const M0 = M, tok = M.terrTok = (M.terrTok || 0) + 1; let f;
   try { f = await demSampler(geos.flatMap(g => g.userData.ll).concat(GL ? GL.userData.ll : [])); } catch (e) { console.warn('dem', e); return; }
-  if (M.terrTok !== tok) return;
+  if (M !== M0 || M.terrTok !== tok) return;
   let corr = null; const crs = $('gmCrs').value;
   if (M.gnd) { const F = M.gnd.pts, k = Math.max(1, Math.floor(F.length / 400)), P0 = F.filter((_, i) => i % k === 0), d0 = P0.map(q => { const l = tmInv(q.N, q.E, crs), v = f(l.lat, l.lon); return Number.isFinite(v) && v > -50 && v < 2000 ? q.GL - v : NaN; });
     const W = 7, dm = d0.map((_, i) => { const w = d0.slice(Math.max(0, i - W), i + W + 1).filter(Number.isFinite).sort((a, b) => a - b); return w.length ? w[w.length >> 1] : NaN; }), ok0 = dm.map(Number.isFinite);
@@ -2034,7 +2055,7 @@ function showReport(j) {
 }
 $('apply').addEventListener('click', () => { if (isDrwSet($('dataSet').value)) { $('dataSet').value = 'mine'; localStorage.setItem(KEY + '.set', 'mine'); } }, true);
 $('drwApply').onclick = async () => {
-  tpfBaseSet(null);
+  LSEL.drw = true; lselSave();
   const nR = FL.filter(f => f.status === 'ready').length, nD = FL.filter(f => f.status === 'done').length;
   if (!DRW) { if (nR && !nD) { alert(`도면 ${nR}개가 변환 대기 중입니다. 먼저 ⚙️ 변환 및 추출을 눌러 주세요.`); return; }   // 추출 결과가 있으면 그것으로 그리기만 함
     if (!confirm(`아직 추출 결과가 없습니다. 변환이 끝난 도면 ${nD}개에서 자료를 추출해 그릴까요?`)) return; }
@@ -2045,7 +2066,7 @@ $('drwApply').onclick = async () => {
   b.textContent = t; b.disabled = !FL.some(f => f.status === 'done');
 };
 async function useDrw() {
-  if (M && M.tpfB) return build();   // 🛤 TPF 기준으로 보는 중이면 그대로 (도면이 새로 추출돼도 TPF 기준 유지 — 📐 버튼을 눌러야 도면 기준)
+  if (!LSEL.drw) return build();   // 🛤 TPF만 고른 상태면 그대로 (도면이 새로 추출돼도 유지 — 📐 버튼이나 🧭 카드로 도면 선형을 골라야 도면 기준)
   $('dataSet').value = drwVal(); localStorage.setItem(KEY + '.set', drwVal()); pjHintTxt();
   sel = null; $('vFrom').value = ''; $('vTo').value = ''; camMode = '3d'; drwView = false; await build(); $('repBtn').disabled = false;
 }
@@ -2244,13 +2265,18 @@ const tpfLoad = x => TPFD[x.id] ? Promise.resolve(TPFD[x.id]) : API('/survey/' +
 // 🛤 TPF 기준 선형: TPF의 평면(중심선 점)·종단(구간 → VIP)·설계 단면으로 보기 화면을 그림. 도면 선형과 같은 터널(측점이 겹치고 50m 안)이면
 // 도면의 지보패턴·적용단면·부속·표준단면을 같이 씀, 아니면(작업구 연결터널 등) TPF 설계 단면만. 색: 청록(도면 기준 빨강과 구별)
 const TPF_COL = 0x00acc1;
-let TPFB = localStorage.getItem(KEY + '.tpfb') || null;
+// 🧭 그릴 선형: { drw: 도면(직접 입력) 선형, tpf: [TPF id…] } — 도면을 고르면 도면이 본선, 아니면 고른 TPF 중 가장 긴 것이 본선
+let LSEL = (() => { try { const v = JSON.parse(localStorage.getItem(KEY + '.lsel') || 'null'); if (v && typeof v === 'object') return { drw: v.drw !== false, tpf: Array.isArray(v.tpf) ? v.tpf : [] }; } catch (e) { }
+  const o = localStorage.getItem(KEY + '.tpfb'); return o ? { drw: false, tpf: [o] } : { drw: true, tpf: [] }; })();
+const lselKey = () => JSON.stringify([LSEL.drw, [...LSEL.tpf].sort()]);
+function lselSave() { LSEL.tpf = [...new Set(LSEL.tpf)]; if (!LSEL.drw && !LSEL.tpf.length) LSEL.drw = true; localStorage.setItem(KEY + '.lsel', JSON.stringify(LSEL)); localStorage.removeItem(KEY + '.tpfb'); try { renderSv(); lselRender(); } catch (e) { } }
+const lselTpf = () => { try { return LSEL.tpf.map(id => SV.find(v => v.id === id)).filter(x => x && svIsTpf(x) && TPFD[x.id] && TPFD[x.id].pts && TPFD[x.id].pts.length > 1); } catch (e) { return []; } };
 function tpfAny() { try { return svTpf().some(x => TPFD[x.id]); } catch (e) { return false; } }   // 모듈 앞쪽(그리기)에서 불려도 안전
-function tpfBaseSet(id) { TPFB = id || null; if (TPFB) localStorage.setItem(KEY + '.tpfb', TPFB); else localStorage.removeItem(KEY + '.tpfb'); try { renderSv(); } catch (e) { } }
-function tpfBase() { if (!TPFB) return null; const x = SV.find(v => v.id === TPFB); if (!x || !svIsTpf(x)) { return null; } return TPFD[x.id] ? x : null; }
+function tpfBaseSet(id) { if (id) LSEL = { drw: false, tpf: [id] }; else LSEL.drw = true; lselSave(); }
+function tpfBase() { if (LSEL.drw) return null; const T = lselTpf(); return T.length ? T.reduce((a, b) => (b.tpf.L || 0) > (a.tpf.L || 0) ? b : a) : null; }
 async function tpfDrawAs(id) {
   if (id) { const x = SV.find(v => v.id === id); if (!x) return; $('svMsg').textContent = '⏳ TPF 선형 불러오는 중…'; const D = await tpfLoad(x); if (!D || !D.pts || D.pts.length < 2) { $('svMsg').textContent = '⚠️ TPF 선형을 읽지 못했습니다.'; return; } $('svMsg').textContent = ''; }
-  tpfBaseSet(id); sel = null; $('vFrom').value = ''; $('vTo').value = ''; drwView = false; await build();
+  if (id) tpfBaseSet(id); else { LSEL.drw = true; lselSave(); } sel = null; $('vFrom').value = ''; $('vTo').value = ''; drwView = false; await build();
   if (id) $('view').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 function tpfVips(t, P) {   // TPF 종단 구간 [s0, EL0, s1, EL1, g0%, g1%] → VIP 줄 "STA, EL, L" (구배가 바뀌는 구간 = 종단곡선, 두 접선이 만나는 점)
   const V = t.prof || [], out = [];
@@ -2277,11 +2303,52 @@ function tpfModel(d, x, fromDrw) {
   let gl = ''; if (same) { try { const G = A.buildProfile(A.parseTable(d.prof || '')).G || []; gl = G.map(g => `\n${g.s.toFixed(3)}, , , ${g.GL}`).join(''); } catch (e) { } }   // 도면 지반고(GL)는 같이
   return same ? { ...d, mode: 'pts', sta0: '', plan, prof: prof + gl, eq: '', branches: [], lines: [], acc: (d.acc || '').split('\n').filter(inR).join('\n') }
     : { ...EMPTY, mode: 'pts', plan, prof, sec, lines: [], branches: [] }; }
+// 🔗 고른 TPF 중 본선과 다른 터널: 갈래로 그림. 끝점이 본선에서 떨어져 있으면(0.5~300m) 끝 접선과 본선 접선을 잇는
+// 3차 에르미트 곡선(접속선)을 붙여 본선에 비스듬히 부드럽게 합류(본선 방향과 같은 쪽으로) — 높이는 끝 계획고 → 본선 계획고로 매끄럽게(smoothstep)
+// 본선과 같은 자리(점 절반 이상이 2m 안)면 같은 터널 → 관 없이 청록 선으로만 겹쳐 보임
+function tpfBranches(plan, prof, mainX, msg, half = 5.5) {
+  const out = [];
+  for (const x of lselTpf()) { if (mainX && x.id === mainX.id) continue;
+    const D = TPFD[x.id], t = D.tpf, k = Math.max(1, Math.ceil(D.pts.length / 1500)), P = D.pts.filter((p, i) => i % k === 0 || i === D.pts.length - 1);
+    let near = 0; const ns = Math.max(1, Math.floor(P.length / 24)); let nn = 0;
+    for (let i = 0; i < P.length; i += ns) { nn++; const b = projMain(plan, { N: P[i][1], E: P[i][2] }); if (b && b.d < 2) near++; }
+    const name = t.name && t.name.length > 2 ? t.name : x.name.replace(/\.tpf$/i, '');
+    if (near / nn >= .5) { out.push({ id: x.id, name, same: true }); continue; }
+    const head = { N: P[0][1], E: P[0][2] }, tail = { N: P[P.length - 1][1], E: P[P.length - 1][2] }, b0 = projMain(plan, head), b1 = projMain(plan, tail);
+    const useEnd = b1.d < b0.d, bj = useEnd ? b1 : b0, pe = useEnd ? P[P.length - 1] : P[0], pin = useEnd ? P[Math.max(0, P.length - 2)] : P[Math.min(P.length - 1, 1)];
+    const rows = P.map(p => [p[0], p[1], p[2]]), vips = tpfVips(t, D.pts).map(r => r.split(',').map(Number));
+    let join = null;
+    if (bj.d > half * 1.15 && bj.d <= 300) {   // 끝이 본선 굴착선 안·벽이면(연결터널·경사갱) 그대로 접속, 밖에서 끊겼으면 접속선
+      let tN = pe[1] - pin[1], tE = pe[2] - pin[2]; const tl = Math.hypot(tN, tE) || 1; tN /= tl; tE /= tl;   // 끝에서 밖으로 나가는 방향
+      const mq = A.planAt(plan, bj.s), mN = Math.cos(mq.az), mE = Math.sin(mq.az), dot = tN * mN + tE * mE, sg = dot >= 0 ? 1 : -1;
+      let sq, Q, qN, qE;
+      if (Math.abs(dot) > Math.SQRT1_2) {   // 비스듬히 오면(45° 안) 본선 방향으로 휘어 합류
+        sq = Math.min(plan.s1, Math.max(plan.s0, bj.s + sg * Math.max(10, bj.d * 1.5))); Q = A.planAt(plan, sq); qN = sg * Math.cos(Q.az); qE = sg * Math.sin(Q.az);
+      } else {   // 옆에서 오면 본선 벽(굴착선)에 직각으로 닿게
+        sq = bj.s; const side = Math.sign((pe[1] - mq.N) * -mE + (pe[2] - mq.E) * mN) || 1, nN = -mE * side, nE = mN * side;
+        Q = { N: mq.N + nN * half, E: mq.E + nE * half }; qN = -nN; qE = -nE; }
+      const L = Math.hypot(Q.N - pe[1], Q.E - pe[2]), h = L * .9, n = Math.max(6, Math.ceil(L / 1.5)), C = [];
+      for (let i = 1; i <= n; i++) { const u = i / n, u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+        C.push([h00 * pe[1] + h10 * h * tN + h01 * Q.N + h11 * h * qN, h00 * pe[2] + h10 * h * tE + h01 * Q.E + h11 * h * qE]); }
+      let s = pe[0], prev = [pe[1], pe[2]]; const zs = pe[3] != null ? pe[3] : A.profAt(prof, bj.s).EL, ze = A.profAt(prof, sq).EL, add = [];
+      for (const c of C) { s += (useEnd ? 1 : -1) * Math.hypot(c[0] - prev[0], c[1] - prev[1]); prev = c; add.push([s, c[0], c[1]]); }
+      const Ls = Math.abs(s - pe[0]), zAt = ss => { const u = Math.min(1, Math.abs(ss - pe[0]) / (Ls || 1)); return zs + (ze - zs) * u * u * (3 - 2 * u); };
+      const vAdd = add.filter((_, i) => i % 2 === 1 || i === add.length - 1).map(a => [a[0], zAt(a[0]), 0]);
+      if (useEnd) { rows.push(...add); vips.push(...vAdd); } else { rows.unshift(...add.reverse()); vips.unshift(...vAdd.reverse()); }
+      join = { end: useEnd ? 'end' : 'start', s: pe[0], L: Ls, gap: bj.d };
+      msg.push(`<div class="o">🔗 '${esc(name)}' ${useEnd ? '끝' : '시'}점이 본선에서 ${f3(bj.d, 1)}m 떨어져 있어 접속선 ${f3(Ls, 1)}m로 본선 ${fmtS(sq, 1)}에 부드럽게 이었습니다 (흰 점선).</div>`);
+    } else if (bj.d > 300) msg.push(`<div class="e">ℹ️ '${esc(name)}'은(는) 본선에서 ${f3(bj.d, 0)}m 떨어진 다른 터널이라 이어 그리지 않고 따로 그렸습니다.</div>`);
+    const V = vips.sort((a, b) => a[0] - b[0]).filter((v, i, a) => !i || v[0] - a[i - 1][0] > .01);
+    const sec = t.sec || { W: 5, H: 8, S: 4 }, W = sec.W * 2, H = sec.H;
+    out.push({ id: x.id, name, kind: 'TPF', mode: 'pts', plan: rows.sort((a, b) => a[0] - b[0]).map(r => r.map(v => v.toFixed(4)).join(', ')).join('\n'), prof: V.map(v => `${v[0].toFixed(4)}, ${v[1].toFixed(4)}, ${v[2] || 0}`).join('\n'),
+      shape: A.sectionShape('horse', W, H), vcB: H / 2, color: TPF_COL, join, userLine: true, same: false });
+  }
+  return out; }
 // 겹쳐 그리기: 올린 TPF 중심선을 청록색 선으로 (기준으로 쓰는 TPF는 이미 터널로 그렸으므로 뺌) — 🗂 단면층 '🛤 TPF 선형'
 function tpfDraw() {
   if (!M) return; if (M.tpfG) { world.remove(M.tpfG); M.tpfG.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); M.tpfG = null; }
-  if (!$('showTpf').checked) return;
-  const T = svTpf().filter(x => TPFD[x.id] && x.id !== (M.tpfB && M.tpfB.id)); if (!T.length) return;
+  const brIds = new Set((M.tpfBr || []).filter(b => !b.same).map(b => b.id)), selSame = new Set((M.tpfBr || []).filter(b => b.same).map(b => b.id));
+  const T = svTpf().filter(x => TPFD[x.id] && x.id !== (M.tpfB && M.tpfB.id) && !brIds.has(x.id) && ($('showTpf').checked || selSame.has(x.id))); if (!T.length) return;
   const g = new THREE.Group(), dev = camMode === 'side', res = new THREE.Vector2(view.clientWidth || 1, view.clientHeight || 1);
   let near = null;
   if (dev) {   // 보는 구간 중심선 점(평면 좌표)을 50m 칸에 넣어 가까운 점을 빨리 찾음 (projMain을 점마다 부르면 긴 선형에서 멈춤)
@@ -2305,7 +2372,7 @@ function tpfDraw() {
   M.tpfG = g; world.add(g); try { applyShow(); } catch (e) { } }
 // TPF 상세가 그리기보다 늦게 오면: 기준 TPF면 다시 그리고, 아니면 겹친 선만 다시 (그리는 중이면 끝난 뒤)
 function tpfLate() { clearTimeout(tpfLate.t); tpfLate.t = setTimeout(() => { if (building) return tpfLate();
-  if (TPFB && (!M || !M.tpfB) && tpfBase()) build(); else if (M) { try { tpfDraw(); } catch (e) { console.warn('tpf', e); } } }, 120); }
+  lselRender(); if ((!M && !LSEL.drw) || (M && M.lsel !== lselKey() && lselTpf().length === LSEL.tpf.filter(id => SV.some(v => v.id === id)).length)) build(); else if (M) { try { tpfDraw(); } catch (e) { console.warn('tpf', e); } } }, 120); }
 $('showTpf').onchange = () => { localStorage.setItem(KEY + '.tpfo', $('showTpf').checked ? '1' : '0'); tpfDraw(); };
 if (localStorage.getItem(KEY + '.tpfo') === '0') $('showTpf').checked = false;
 function tpfPt(D, s) { const P = D && D.pts; if (!P || !P.length || s < P[0][0] - 1 || s > P[P.length - 1][0] + 1) return null;
@@ -2349,7 +2416,7 @@ function renderSv() {
     const st = svIsTpf(x) ? `🛤 ${t.name ? '터널 ' + esc(t.name) + ' · ' : ''}${stTxt(t.s0 ?? 0)} ~ ${stTxt(t.s1 ?? t.L)} (${rnd(t.L, 3)}m)${t.nEl > 1 ? ` · 평면 ${t.nEl}요소 (직선 ${t.elCnt.line} · 완화 ${t.elCnt.spiral} · 원곡선 ${t.elCnt.arc})` : ` · 방향 ${rnd(t.azDeg, 2)}°`} · 종단 ${t.nV || 0}구간${t.sec ? ` · 단면 폭 ${rnd(t.sec.W * 2, 2)} · 천단 ${rnd(t.sec.H, 2)}${(t.secs || []).length > 1 ? ` 외 ${t.secs.length - 1}종` : ''}` : ''}${t.closure !== undefined ? ` · 검산 ${t.closure * 1000 < 1 && (t.kink || 0) < 5 ? '✅' : '⚠️'} 끝점 ${rnd(t.closure * 1000, 1)}mm · 꺾임 ${rnd(t.kink || 0, 1)}″` : ''}`
       : `STA <b>${svSta(x)}</b> · ${x.n}점 · 여굴평균 ${x.devAvg !== undefined ? rnd(x.devAvg, 4) : '-'} (${rnd(x.devMin, 3)} ~ ${rnd(x.devMax, 3)})`;
     return `<div class="fi done ${svSel === x.id ? 'on' : ''}" data-sv="${esc(x.id)}"><div class="nm">${svIsTpf(x) ? '🛤' : '📏'} ${esc(x.name)} <span class="hint" style="font-weight:400">${x.uname ? esc(x.uname) : ''}</span>
-      <span class="acts">${svIsTpf(x) ? `<button class="btn${TPFB === x.id ? ' pri' : ''}" data-svbase="${esc(x.id)}" title="${TPFB === x.id ? '지금 이 TPF 선형으로 보는 중 — 누르면 도면 기준으로 돌아감' : '이 TPF의 평면·종단 선형으로 보기 화면을 그림 (청록색)'}">${TPFB === x.id ? '✅ TPF 기준' : '🛤 TPF로 그리기'}</button><button class="btn" data-svmini="${esc(x.id)}" title="3D 화면 오른쪽 위 작은 화면에 이 터널 선형을 띄움">🧊 3D</button>` : `<button class="btn" data-svv="${esc(x.id)}" title="측량 성과표 보기">👁 보기</button>`}${x.canDel !== false ? `<button class="btn" data-svdel="${esc(x.id)}" title="지우기">🗑</button>` : ''}</span></div>
+      <span class="acts">${svIsTpf(x) ? `<button class="btn${LSEL.tpf.includes(x.id) ? ' pri' : ''}" data-svbase="${esc(x.id)}" title="${LSEL.tpf.includes(x.id) ? '지금 그리는 선형 — 누르면 뺌' : '이 TPF 선형만으로 보기 화면을 그림 (청록색) — 여러 개를 같이 그리려면 🧭 그릴 선형 카드에서 체크'}">${LSEL.tpf.includes(x.id) ? '✅ 그리는 중' : '🛤 TPF로 그리기'}</button><button class="btn" data-svmini="${esc(x.id)}" title="3D 화면 오른쪽 위 작은 화면에 이 터널 선형을 띄움">🧊 3D</button>` : `<button class="btn" data-svv="${esc(x.id)}" title="측량 성과표 보기">👁 보기</button>`}${x.canDel !== false ? `<button class="btn" data-svdel="${esc(x.id)}" title="지우기">🗑</button>` : ''}</span></div>
       <div class="st">${st}</div></div>`; }).join('')
     : '<p class="hint" style="margin:0">불러온 측량데이터가 없습니다.</p>';
 }
@@ -2435,7 +2502,7 @@ function miniDraw(x) {
   const mine = svTmf().filter(s => { const c = tpfAt(x, s.sta); return c && (s.cl ? Math.max(Math.abs(c.N - s.cl.N), Math.abs(c.E - s.cl.E), Math.abs(c.EL - s.cl.EL)) < .05 : true); });
   const showSv = $('miniSv').checked; $('miniSvL').hidden = !mine.length; $('miniInfo').innerHTML = '';
   const ec = t.elCnt || {}, el = t.nEl ? `평면 ${t.nEl}요소 (직선 ${ec.line || 0} · 완화곡선 ${ec.spiral || 0} · 원곡선 ${ec.arc || 0}) · 종단 ${t.nV || 0}구간` : '';
-  $('miniFoot').innerHTML = `${el}${el ? ' · ' : ''}${mine.length ? '측점 클릭 = 정보 · 더블클릭 = 성과표 · 고리 색 = 여굴평균' : '측량(TMF) 없음 — 선형만 표시 (TMF를 올리면 측점별 측량 단면이 나옵니다)'} · 선 색: <span style="color:#607d8b">직선</span> <span style="color:#ef6c00">완화</span> <span style="color:#1565c0">원곡선</span>`;
+  $('miniFoot').innerHTML = `${el}${el ? ' · ' : ''}${mine.length ? '측점 클릭 = 정보 · 더블클릭 = 성과표 · 고리 색 = 여굴평균' : '측량(TMF) 없음 — 선형만 표시 (TMF를 올리면 측점별 측량 단면이 나옵니다)'} · 선 색: <span style="color:#607d8b">직선</span> <span style="color:#ef6c00">완화</span> <span class="mvarc">원곡선</span>`;
   const nSv = mine.length; if (!showSv) mine.length = 0;
   const ringPts = [new THREE.Vector3(sec.W + .05, 0, 0)]; for (let i = 0; i <= 32; i++) { const q = Math.PI * i / 32; ringPts.push(new THREE.Vector3((sec.R + .05) * Math.cos(q), sec.S + (sec.R + .05) * Math.sin(q), 0)); } ringPts.push(new THREE.Vector3(-sec.W - .05, 0, 0));
   const tok = miniTok = (miniTok || 0) + 1;
@@ -2615,7 +2682,7 @@ $('svDelAll').onclick = async () => { if (!SV.length || !confirm(`측량데이�
 $('svList').addEventListener('click', async e => {
   const d = e.target.closest('[data-svdel]'); if (d) { const x = SV.find(s => s.id === d.dataset.svdel); if (!confirm(`${x ? x.name : '이 파일'}을(를) 지울까요?`)) return;
     try { await API('/survey/' + d.dataset.svdel, { method: 'DELETE' }); } catch (err) { alert(err.message); } if (svSel === d.dataset.svdel) svSel = null; return loadSv(); }
-  const sb = e.target.closest('[data-svbase]'); if (sb) { const id = sb.dataset.svbase; await tpfDrawAs(TPFB === id ? null : id); return; }
+  const sb = e.target.closest('[data-svbase]'); if (sb) { const id = sb.dataset.svbase; if (LSEL.tpf.includes(id)) { LSEL.tpf = LSEL.tpf.filter(v => v !== id); lselSave(); await build(); } else await tpfDrawAs(id); return; }
   const mn = e.target.closest('[data-svmini]'); if (mn) { miniId = mn.dataset.svmini; localStorage.removeItem(KEY + '.mini'); return miniSync(); }
   const v = e.target.closest('[data-svv]') || e.target.closest('[data-sv]'); if (v) { const x = SV.find(s => s.id === (v.dataset.svv || v.dataset.sv)); if (x && svIsTpf(x)) { miniId = x.id; localStorage.removeItem(KEY + '.mini'); miniSync(); } else openSvv(v.dataset.svv || v.dataset.sv); } });
 loadMe();
@@ -2872,6 +2939,23 @@ $('xlFrom').onclick = async () => { const box = $('xlPick'); if (!box.hidden) { 
 
 loadSet(localStorage.getItem(KEY + '.set') || 'drw').then(build);
 
+/* ---------- 🧭 그릴 선형: 도면 선형 · TPF 선형 체크 → 고른 것만 그림 ---------- */
+function lselRender() {
+  const box = $('lselList'); if (!box) return;
+  const hasDrw = isDrwSet($('dataSet').value) ? !!(DRW && DRW.model && (DRW.model.plan || '').trim()) : !!($('pTxt').value || '').trim();
+  const T = svTpf(), it = [`<label class="ls"><input type="checkbox" data-ls="drw" ${LSEL.drw ? 'checked' : ''}><i style="background:#d32f2f"></i><span><b>📐 도면 선형</b><small>${isDrwSet($('dataSet').value) ? '📁 도면 파일에서 추출' : '✏️ 직접 입력'}${hasDrw ? '' : ' · 아직 없음'}</small></span></label>`]
+    .concat(T.map(x => { const t = x.tpf || {}, ok = TPFD[x.id]; return `<label class="ls"><input type="checkbox" data-ls="${esc(x.id)}" ${LSEL.tpf.includes(x.id) ? 'checked' : ''}><i style="background:#00acc1"></i><span><b>🛤 ${esc(x.name)}</b><small>${ok ? `${stTxt(t.s0 ?? 0)} ~ ${stTxt(t.s1 ?? t.L)} · ${f3(t.L || 0, 1)}m` : '불러오는 중…'}${(M && M.tpfBr || []).some(b => b.id === x.id && b.same) ? ' · 본선과 같은 자리' : (M && M.tpfB && M.tpfB.id === x.id) ? ' · 본선' : (M && M.tpfBr || []).some(b => b.id === x.id && b.join) ? ' · 🔗 접속선' : ''}</small></span></label>`; }));
+  box.innerHTML = it.join('') + (T.length ? '' : '<p class="hint" style="margin:4px 0 0">📏 측량데이터에 TPF를 올리면 여기서 같이 고를 수 있습니다.</p>');
+  const n = (LSEL.drw ? 1 : 0) + LSEL.tpf.filter(id => T.some(x => x.id === id)).length; $('lselCnt').innerHTML = `<b>${n}</b>개 그림${LSEL.drw ? ' · 본선 = 도면' : ''}`; }
+$('lselList').addEventListener('change', async e => { const k = e.target.dataset.ls; if (!k) return;
+  if (k === 'drw') LSEL.drw = e.target.checked; else LSEL.tpf = e.target.checked ? LSEL.tpf.concat(k) : LSEL.tpf.filter(v => v !== k);
+  if (!LSEL.drw && !LSEL.tpf.length) { e.target.checked = true; if (k === 'drw') LSEL.drw = true; else LSEL.tpf = [k]; toastMsg('선형을 하나 이상 골라야 합니다'); }
+  lselSave(); if (LSEL.tpf.length) await Promise.all(lselTpfIds().map(id => SV.find(v => v.id === id)).filter(Boolean).map(tpfLoad));
+  sel = null; drwView = false; $('vFrom').value = ''; $('vTo').value = ''; await build(); });
+const lselTpfIds = () => LSEL.tpf.slice();
+$('lselAll').onclick = async () => { LSEL = { drw: true, tpf: svTpf().map(x => x.id) }; lselSave(); await Promise.all(svTpf().map(tpfLoad)); sel = null; drwView = false; $('vFrom').value = ''; $('vTo').value = ''; await build(); };
+$('lselDrw').onclick = async () => { LSEL = { drw: true, tpf: [] }; lselSave(); await build(); };
+
 /* ---------- 왼쪽 입력 카드: 펼침 상태 기억 · 머리에 개수/상태 ---------- */
 function acardSync() {
   const set = (id, h) => { const e = $(id); if (e && e.innerHTML !== h) e.innerHTML = h; };
@@ -2882,7 +2966,7 @@ function acardSync() {
   let P = 0, O = 0; try { P = cpPts().length; O = cpObs().length; } catch (e) { }
   set('cpCnt', P || O ? `기준점 <b>${P}</b>${O ? ` · 관측 ${O}줄${CPR && !CPR.errs.length && CPR.kind !== '개방' ? (CPR.okA && CPR.okR ? ' ✅' : ' ⚠️') : ''}` : ''}` : '없음');
   const nt = SV.filter(svIsTpf).length;
-  set('svCnt', SV.length ? `단면 <b>${SV.length - nt}</b>${nt ? ` · TPF <b>${nt}</b>` : ''}${TPFB && SV.some(x => x.id === TPFB) ? ' · <span style="color:#00838f">🛤 기준</span>' : ''}` : '없음');
+  set('svCnt', SV.length ? `단면 <b>${SV.length - nt}</b>${nt ? ` · TPF <b>${nt}</b>` : ''}${LSEL.tpf.some(id => SV.some(x => x.id === id)) ? ` · <span style="color:#00838f">🛤 ${LSEL.tpf.length}개 그림</span>` : ''}` : '없음');
 }
 document.querySelectorAll('details.acard').forEach(d => { const k = KEY + '.card.' + d.dataset.k, v = localStorage.getItem(k);
   if (v === '1') d.open = true; else if (v === '0') d.open = false;

@@ -193,3 +193,16 @@ main .vbar{flex-wrap:wrap}#pbOut{margin-top:10px}#pbOut h2{display:flex;align-it
 .acard[open]>summary{border-bottom:1px solid var(--line)}
 .acard>.acb{padding:8px 10px 10px;display:grid;gap:6px}
 .acard .arow{justify-content:flex-end;gap:6px;flex-wrap:wrap}.acard .arow>.btn,.acard .arow>label.btn{flex:1 1 auto;justify-content:center}
+
+/* 🧭 그릴 선형 목록 */
+.lsl{display:grid;gap:4px}.lsl label.ls{display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--card);cursor:pointer;min-width:0}
+.lsl label.ls:hover{border-color:#00acc1}.lsl label.ls i{flex:none;width:18px;height:4px;border-radius:2px}
+.lsl label.ls span{display:flex;flex-direction:column;min-width:0}.lsl label.ls b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lsl label.ls small{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 🌙 다크모드: 3D 보기 위 글자 대비 */
+#miniView .mvl.sm{background:var(--glass);color:var(--ink)}
+.mvarc{color:#1565c0}
+html[data-theme=dark] .mvarc{color:#64b5f6}
+html[data-theme=dark] #miniView .mvl{border-color:#3d4b5e}
+html[data-theme=dark] #pbTbl .g{color:#8bc34a}html[data-theme=dark] #pbTbl .r{color:#ff8a80}html[data-theme=dark] #pbTbl .k{color:#d7a37f}
+html[data-theme=dark] .lbl.land{text-shadow:0 0 2px #0009}
