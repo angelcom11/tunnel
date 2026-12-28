@@ -1496,6 +1496,7 @@ def merge(files):
     out, rep = _merge_core(files)
     try:
         import structs
+        structs.fix_facility(files, out, rep, fmt_sta)
         structs.merge_struct(files, out, rep, fmt_sta, branch_of)
     except ImportError:
         pass
@@ -1662,8 +1663,7 @@ def _merge_one(files):
     for f in files:
         for s in f['res'].get('shaft', []):
             sh[s['name']] = (s, f['name'])
-    D = {'정거장': 20, '환기구': 12, '수직구': 14}
-    lines = ['# 이름, STA(본선 접속), 종류, 지름 m [, 횡갱 길이 m, 방향 좌/우, 횡갱 폭 m, 횡갱 높이 m, 바닥 EL, 지상 EL, 터널경계 EL]', '# 지름은 일반도가 없으면 가정(정거장 20 · 수직구 14 · 환기구 12) · 횡갱 방향(좌/우)은 도면에 없어 가정']
+    lines = ['# 이름, STA(본선 접속), 종류, 지름 m [, 횡갱 길이 m, 방향 좌/우, 횡갱 폭 m, 횡갱 높이 m, 바닥 EL, 지상 EL, 터널경계 EL]', '# ? = 도면에 없는 값 (지름은 작업구 일반도, 방향은 세계 좌표 평면도에서 읽음 — 없으면 자리만 표시)']
     out_rng = [k for k, (a, fn) in acc.items() if P_rng and not (P_rng[0] - 1 <= a['s'] <= P_rng[1] + 1)]
     if out_rng:
         rep.append(('부속', '-', '평면 선형 밖이라 뺀 시설: ' + ', '.join(f"{acc[k][0]['name']}({fmt_sta(acc[k][0]['s'], 0)})" for k in out_rng), 'ok'))
@@ -1673,16 +1673,16 @@ def _merge_one(files):
         if s:
             s = s[0]
             v = lambda x: '' if x is None else f'{x:g}'
-            lines.append(f"{a['name']}, {fmt_sta(a['s'], 2)}, {a['kind']}, {v(s['D']) or D[a['kind']]}, {v(s['Lh'])}, 좌, {v(s['aw'])}, {v(s['ah'])}, {v(s['bot'])}, {v(s['top'])}, {v(s['bnd'])}")
+            lines.append(f"{a['name']}, {fmt_sta(a['s'], 2)}, {a['kind']}, {v(s['D']) or '?'}, {v(s['Lh'])}, ?, {v(s['aw'])}, {v(s['ah'])}, {v(s['bot'])}, {v(s['top'])}, {v(s['bnd'])}")
         else:
-            lines.append(f"{a['name']}, {fmt_sta(a['s'], 2)}, {a['kind']}, {D[a['kind']]}")
+            lines.append(f"{a['name']}, {fmt_sta(a['s'], 2)}, {a['kind']}, ?, , ?")
     if acc:
         out['acc'] = '\n'.join(lines)
         rep.append(('부속', ', '.join(sorted({fn for _, fn in acc.values()})), f'{len(acc)}곳', 'ok'))
     for name, (s, fn) in sh.items():
         if name in acc:
             q = lambda v, u='': '?' if v is None else f'{v:g}{u}'
-            rep.append(('작업구 일반도', fn, f"{name}: 내경 {q(s['D'], 'm')} · 횡갱 길이 {q(s['Lh'], 'm')} · 횡갱 {q(s['aw'])}×{q(s['ah'])} · 깊이 {q(s['depth'], 'm')} (바닥 {q(s['bot'])} ~ 지상 {q(s['top'])})" + (' · 좌/우는 가정' if s['Lh'] else ' · 횡갱 길이(PH-1)를 못 찾아 수직구를 본선 위에 그림'), 'warn'))
+            rep.append(('작업구 일반도', fn, f"{name}: 내경 {q(s['D'], 'm')} · 횡갱 길이 {q(s['Lh'], 'm')} · 횡갱 {q(s['aw'])}×{q(s['ah'])} · 깊이 {q(s['depth'], 'm')} (바닥 {q(s['bot'])} ~ 지상 {q(s['top'])})" + ('' if s['Lh'] else ' · 횡갱 길이(PH-1)를 못 찾음'), 'ok' if s['Lh'] else 'warn'))
         elif name in out_rng:
             rep.append(('작업구 일반도', fn, f"{name}: 평면 선형 밖(상선 등)이라 넣지 않음", 'ok'))
         else:

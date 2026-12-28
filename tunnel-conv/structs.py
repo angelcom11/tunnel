@@ -247,6 +247,48 @@ def _walls(doc, cap=150000):
     return W
 
 
+def _junction_len(msp, T):
+    """접속부 일반도(단면도): 'C 터널'(본선 중심선 표시) 곁 세로 중심선 x → 같은 높이에서 이어지는 가로 치수 사슬.
+    사슬 마지막 치수가 도면의 원(수직구 내공) 지름과 같으면 = 수직구 안쪽 벽~벽 → 수직구 중심 = 그 치수의 가운데.
+    돌려줌: (본선 중심~수직구 중심 m, 수직구 내경 m, 근거 글) 또는 None"""
+    cl = [(x, y, h) for x, y, t, h, l in T if re.fullmatch(r'C\s*(본선)?\s*터널', t)]
+    if not cl: return None
+    V = []
+    for e in msp.query('LINE'):
+        if 'CNTL' not in e.dxf.layer.upper() and 'CENT' not in e.dxf.layer.upper(): continue
+        a, b = e.dxf.start, e.dxf.end
+        if abs(a.x - b.x) < 1 and abs(a.y - b.y) > 1000: V.append((a.x, min(a.y, b.y), max(a.y, b.y)))
+    D = []
+    for e in msp.query('DIMENSION'):
+        p2, p3 = e.dxf.get('defpoint2'), e.dxf.get('defpoint3')
+        if not (p2 and p3) or abs(p2.y - p3.y) > 1: continue
+        try: v = float(e.get_measurement())
+        except Exception: continue
+        t = (e.dxf.get('text', '') or '').strip()
+        if t not in ('', '<>') and re.sub(r'[,\s]', '', t) != f'{v:.0f}': continue   # 글자를 바꾼 치수(축척 안 맞음)는 안 씀
+        D.append((min(p2.x, p3.x), max(p2.x, p3.x), p2.y, v))
+    R = sorted({round(e.dxf.radius) for e in msp.query('CIRCLE ARC') if 1500 < e.dxf.radius < 10000})
+    for tx, ty, h in cl:
+        c = [v for v in V if abs(v[0] - tx) < 4 * max(h, 1) and v[1] - 2 * h < ty < v[2] + 2 * h] or [v for v in V if abs(v[0] - tx) < 4 * max(h, 1)]
+        if not c: continue
+        cx = min(c, key=lambda v: abs(v[0] - tx))[0]
+        for sg in (1, -1):
+            first = [d for d in D if abs((d[0] if sg > 0 else d[1]) - cx) < 2]
+            for d0 in first:
+                chain = [d0]; end = d0[1] if sg > 0 else d0[0]
+                while True:
+                    nx = [d for d in D if d not in chain and abs(d[2] - d0[2]) < 2 and abs((d[0] if sg > 0 else d[1]) - end) < 2]
+                    if not nx: break
+                    chain.append(nx[0]); end = nx[0][1] if sg > 0 else nx[0][0]
+                if len(chain) < 2: continue
+                last = chain[-1]; w = last[1] - last[0]
+                if not any(abs(r * 2 - w) < 30 for r in R): continue   # 마지막 치수 = 수직구 내경(원 지름)이 아니면 안 씀
+                L = (sum(d[3] for d in chain[:-1]) + w / 2) / 1000
+                if 3 < L < 200:
+                    return round(L, 3), round(w / 1000, 3), ' + '.join(f'{d[3] / 1000:g}' for d in chain[:-1]) + f' + {w / 2000:g}(내경 {w / 1000:g}의 반)'
+    return None
+
+
 def scan(doc, name, log, X, world=False):
     msp = doc.modelspace(); T = _texts(msp)
     try:
@@ -300,6 +342,11 @@ def scan(doc, name, log, X, world=False):
             px, py = pt[0]
             H = [d['m'] for d in _dims(msp) if d['horiz'] and py - 15000 < d['y'] < py and abs(d['x0'] - px) < 20000]
             if H: L = round(max(H) / 1000, 3) if max(H) > 100 else round(max(H), 3)
+    jn = None
+    if fk in SHAFT and re.search(r'접속부', name) and re.search(r'일반도', name):
+        try: jn = _junction_len(msp, T)
+        except Exception as e: log('접속부 일반도 읽기 실패: ' + str(e)[:120])
+        if jn: L = jn[0]; log(f'접속부 일반도: 본선 중심 → {fk} 중심 {jn[0]}m ({jn[2]}) · {fk} 내경 {jn[1]}m')
     secs = _sections(doc, T, log, X) if fk in GALLERY and re.search(r'지보패턴도|단면도|접속부', name) else {}
     walls = {}
     if world:
@@ -309,7 +356,8 @@ def scan(doc, name, log, X, world=False):
         log('구조물: ' + (', '.join(f"{i['name']}({i['kind']} {i['s']:.1f} · {i['src']})" for i in items[:6]) + (' …' if len(items) > 6 else '') if items else '-')
             + (f' · 지름 {D}m' if D else '') + (f' · 갱 길이 {L}m' if L else '') + (f" · 상세 단면 {', '.join(secs)}" if secs else '')
             + (f' · 평면 지시선 {len(marks)}곳' if marks else '') + (f" · 벽 선 꼭짓점 {sum(len(w['p']) // 2 for w in walls.values())}개" if walls else ''))
-    return dict(kind=fk, items=items, D=D, L=L, secs=secs, marks=marks, walls=walls) if (items or secs or D or L or marks or walls) else None
+    Din = jn[1] if jn else None
+    return dict(kind=fk, items=items, D=D, Din=Din, L=L, secs=secs, marks=marks, walls=walls) if (items or secs or D or L or marks or walls) else None
 
 
 # 작업장·부지·방재구난지역·갱구부 계획도와 횡단면도: 구조물 이름 옆 측점이 작업장 경계·지시선 측점(구조물 자리가 아님) → 이름표·위치표를 쓰지 않음
@@ -342,6 +390,77 @@ def _notch(prj, s0, layers):
             d = max(v[1] for v in nv) - hw
             if best is None or d > best[1]: best = (sg, round(d, 2), round(wid, 2))
     return best
+
+
+def shaft_plan(prj, s0, layers):
+    """측점 s0 둘레 벽 선 꼭짓점 → 본선 한쪽 옆에 떨어져 있는 원 모양 무리(수직구) → (방향 ±1, 중심 이격 m, 지름 m) 또는 None.
+    본선 벽(이격 3~15m의 나란한 선)보다 3m 넘게 바깥, 측점 ±25m 안. 무리의 측점 폭 ≈ 이격 폭(원)이고 측점 가운데가 s0와 4m 안일 때만."""
+    best = None
+    for lay, V in layers.items():
+        Q = prj.local_many(s0, list(V), span=60)
+        main = sorted(abs(o) for ss, o in Q if 15 < abs(ss - s0) < 40 and abs(o) < 15)
+        hw = main[len(main) // 2] if main else 6.0
+        for sg in (1, -1):
+            P = [(ss, abs(o)) for ss, o in Q if abs(ss - s0) < 25 and o * sg > hw + 3 and abs(o) < 120]
+            if len(P) < 8: continue
+            s_a, s_b = min(p[0] for p in P), max(p[0] for p in P); o_a, o_b = min(p[1] for p in P), max(p[1] for p in P)
+            ws, wo = s_b - s_a, o_b - o_a
+            if not (4 < wo < 40) or abs(ws - wo) > .35 * wo or abs((s_a + s_b) / 2 - s0) > 4: continue
+            cs, co = (s_a + s_b) / 2, (o_a + o_b) / 2
+            quad = {(ss > cs, oo > co) for ss, oo in P}
+            if len(quad) < 4 or o_a - hw < 5: continue   # 둘레가 고르게 닫힌 무리가 아니거나 본선 벽에 붙어 있음 (갱구·벽 선 등)
+            c = (sg, round(co, 2), round(wo, 2))
+            if best and best[0] != sg: return None          # 양쪽에 다 있음 → 정하지 않음
+            if best is None or len(P) > best[3]: best = c + (len(P),)
+    return best[:3] if best else None
+
+
+def fix_facility(files, out, rep, fmt_sta):
+    """부속 표(작업구·환기구 — 종단·지보패턴 도면 측점 + 작업구 일반도)에서 방향이 '?'인 수직구:
+    세계 좌표 평면도의 수직구 원 무리로 방향을 정함. 횡갱 길이가 비었으면 평면의 중심 이격을 씀(근거 표시)."""
+    acc = out.get('acc') or ''
+    if '?' not in acc: return
+    try:
+        import alignpy
+        prj = alignpy.projector_from_model(out)
+    except Exception:
+        prj = None
+    if not prj: return
+    G = collections.defaultdict(list)
+    for f in files:
+        for lay, V in walls_pts((f['res'].get('struct') or {}).get('walls')).items():
+            for n, e in V: G[(int(n // 25), int(e // 25))].append((f['name'], lay, n, e))
+    if not G: return
+    L, done = acc.split('\n'), []
+    for i, line in enumerate(L):
+        if line.startswith('#'): continue
+        q = [v.strip() for v in line.split(',')]
+        if len(q) < 6 or q[5] != '?' or kind_of(q[2]) not in SHAFT and kind_of(q[0]) not in SHAFT: continue
+        try: s0 = _sta_txt(q[1])
+        except Exception: continue
+        if not (prj.pl['s0'] <= s0 <= prj.pl['s1']): continue
+        N, E, _ = alignpy.plan_at(prj.pl, s0); ci, cj = int(N // 25), int(E // 25)
+        by = collections.defaultdict(lambda: collections.defaultdict(list))
+        for a in range(-4, 5):
+            for b in range(-4, 5):
+                for fn, lay, n, e in G.get((ci + a, cj + b), ()):
+                    if (n - N) ** 2 + (e - E) ** 2 < 100 ** 2: by[fn][lay].append((n, e))
+        ev = [(fn,) + r for fn, lays in by.items() for r in [shaft_plan(prj, s0, lays)] if r]
+        sides = {e[1] for e in ev}
+        if len(sides) != 1: continue
+        fn, sg, off, dia = ev[0]
+        q[5] = '우' if sg > 0 else '좌'
+        note = ''
+        if not q[4]:
+            q[4] = f'{off:g}'; note = f' · 횡갱 길이 = 평면의 수직구 중심 이격 {off:g}m'
+        else:
+            try:
+                if abs(float(q[4]) - off) > 2: note = f' · ⚠️ 일반도 횡갱 {q[4]}m ↔ 평면 중심 이격 {off:g}m'
+            except ValueError: pass
+        L[i] = ', '.join(q); done.append(f"{q[0]} {q[5]}{note} ({fn[-30:]})")
+    if done:
+        out['acc'] = '\n'.join(L)
+        rep.append(('부속 방향', '-', '세계 좌표 평면도의 수직구 원 모양으로 방향을 정함: ' + ' / '.join(done)[:600], 'ok'))
 
 
 def _plan_evidence(files, out, log_rep):
@@ -433,7 +552,8 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
         k = r.get('kind')
         if not k: continue
         for pn, sh in (r.get('secs') or {}).items(): secs[k].setdefault(pn, sh)
-        if r.get('D'): Dk.setdefault(k, r['D'])
+        if r.get('Din'): Dk[k] = r['Din']   # 접속부 일반도의 내경이 먼저 (표준단면도 D=는 굴착경일 수 있음)
+        elif r.get('D'): Dk.setdefault(k, r['D'])
         if r.get('L'): Lk.setdefault(k, r['L'])
     # 구조물 모으기: 같은 종류·측점(3m 안)은 하나로 (표 > 위치 칸 > 이름표)
     pri = {'표': 3, '위치 칸': 2, '이름표': 1}
@@ -535,7 +655,7 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
             c = secs.get('연결통로'); cw = ch = ''
             if c:
                 c1 = next(iter(c.values())); xs = [p[0] for p in c1['ex']]; ys = [p[1] for p in c1['ex']]; cw, ch = f'{max(xs) - min(xs):g}', f'{max(ys) - min(ys):g}'
-            Lc = Lk.get('연결통로') or Lk.get(k)
+            Lc = Lk.get(k) or Lk.get('연결통로')
             Dv = Dk.get(k) or Dk.get('연직갱') or Dk.get('수직구')
             via = bool(c) or any(re.search(r'연결\s*(터널|통로)', fn) and kind_of_name(fn) in SHAFT for fn, r in R)   # 연결터널로 본선과 떨어져 있음
             sd = {1: '우', -1: '좌'}.get(x.get('side'), '?' if (Lc or via) else '')

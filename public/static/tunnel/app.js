@@ -751,7 +751,7 @@ async function build0() {
     const z0 = gal ? g.bot + (isFinite(a.ah) ? a.ah : M.H * .6) : top;
     const info = gal ? ` · ${a.kind}${a.pat ? ' ' + a.pat : ''}${sdT ? ' · ' + sdT : ''}${!u.L && a.Lh ? ` · 길이 ${f3(a.Lh, 2)}m` : ''}${u.side || u.L ? ` · ${[u.side && '방향', u.L && '길이'].filter(Boolean).join('·')} 도면에 없음(자리만)` : ''}`
       : sk === '호이스트' || sk === '카리프트' ? ` · ${sk}${u.D ? ' · 크기 도면에 없음' : ''}` : sk === '가시설' ? ` · 흙막이${u.D ? ' · 크기 도면에 없음' : ''}`
-      : sk === '정거장' ? ' · 정거장 구간' : ` · 깊이 ${(top - g.bot).toFixed(1)}m${a.Lh ? ` · 횡갱 ${a.Lh}m` : ''}${u.D ? ' · 지름 도면에 없음' : ''}${u.L || u.side ? ' · 연결터널 길이·방향 도면에 없음(본선 측점에 자리만)' : ''}`;
+      : sk === '정거장' ? ' · 정거장 구간' : ` · 깊이 ${(top - g.bot).toFixed(1)}m${a.Lh && !u.side ? ` · 횡갱 ${a.Lh}m` : ''}${u.D ? ' · 지름 도면에 없음' : ''}${u.L || u.side ? ` · ${a.Lh > 0 ? `횡갱(연결터널) ${f3(a.Lh, 2)}m는 접속부 도면에서 읽음 · 방향` : '횡갱(연결터널) 길이·방향'}은 도면에 없음(본선 측점에 자리만)` : ''}`;
     if (dev) {   // 종단: 깃발 (도면·지표면에 가리지 않게 위로 올림)
       const near = accLast.filter(x => Math.abs(x - a.s) < RL / 18).length, z1 = zSky + fH * (2.2 + (near % 2) * 1.1); accLast.push(a.s);
       const k = a.kind.includes('정거장') ? 'sta' : a.kind.includes('환기') ? 'vent' : a.kind.includes('횡갱') ? 'cross' : '';
@@ -1146,7 +1146,7 @@ function drawWs(i) {
   const a = M.acc[i]; if (!a || a.s < M.plan.s0 || a.s > M.plan.s1) { $('wsCard').hidden = true; return; }
   if (!onAcc(i)) { $('wsCard').hidden = true; $('wsTbl').innerHTML = ''; return; }
   $('wsCard').hidden = false; $('wsTitle').textContent = `${a.name} · ${fmtS(a.s, 2)}`;
-  if (!(a.D > 0)) { $('wsPlan').innerHTML = ''; $('wsSec').innerHTML = ''; $('wsTbl').innerHTML = `<tr><td class="l">${a.unk && (a.unk.D || a.unk.L || a.unk.side) ? '지름·길이·방향 중 도면에 없는 값이 있어 일반도를 그리지 않습니다 (3D에는 자리만 표시)' : '갱·정거장 — 수직구 일반도 대상이 아닙니다'}</td></tr>`; return; }
+  if (!(a.D > 0) || (a.unk && a.unk.side && a.Lh > 0)) { $('wsPlan').innerHTML = ''; $('wsSec').innerHTML = ''; $('wsTbl').innerHTML = `<tr><td class="l">${a.unk && (a.unk.D || a.unk.L || a.unk.side) ? '지름·길이·방향 중 도면에 없는 값이 있어 일반도를 그리지 않습니다 (3D에는 자리만 표시)' : '갱·정거장 — 수직구 일반도 대상이 아닙니다'}</td></tr>`; return; }
   const g = accGeo(a), q = g.q, Rin = a.D / 2, Rex = Rin + .1, hwM = q.sec ? Math.max(...q.sec.ex.map(p => Math.abs(p[0]))) : M.W / 2;
   const k = 10, X = v => (v * k).toFixed(1), Y = v => (-v * k).toFixed(1);
   const loc = (N, E) => [E - q.E, N - q.N], pt = ([x, y]) => X(x) + ',' + Y(y), poly = P => 'M' + P.map(pt).join('L') + 'Z';
