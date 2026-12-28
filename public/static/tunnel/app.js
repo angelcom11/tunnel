@@ -717,7 +717,9 @@ async function build0() {
     const f = document.createElement('span'); f.className = 'flag ' + cls; f.innerHTML = html; d.append(document.createElement('i'), f);
     const o = new CSS2DObject(d); o.position.copy(P3(N, E, z0)); o.userData.lbl = cls.startsWith('fa') ? 'acc' : 'flag'; o.userData.sflag = cls.includes('km') ? 3 : cls.startsWith('fa') ? 2 : 1; Object.assign(o.userData, ud || {}); world.add(o); return o; };
   acc.forEach((a, ai) => { if (a.s < r0 || a.s > r1) return; if (!onAcc(ai)) return;
-    const via = BR.find(b => b.J && Math.abs(b.J.s - a.s) < 20 && (/경사갱/.test(a.name) ? b.kind === '경사갱' : /연결통로|횡갱/.test(a.name) && b.kind === '연결통로'));
+    // 본선 접속 측점에 경사갱·연결통로(갈래)가 붙은 수직구·환기구는 그 갈래 끝에 있는 것 — 본선 위에 원통을 세우지 않고 갈래 끝에 이름표 (예: 환기구 #10 = 경사갱 25+176.95)
+    const shaftK = /수직구|환기구|연직갱|작업구/.test(a.kind + a.name) && !(a.Lh > 0);
+    const via = BR.find(b => b.J && Math.abs(b.J.s - a.s) < 20 && (/경사갱/.test(a.name) || shaftK ? b.kind === '경사갱' || shaftK && b.kind === '연결통로' : /연결통로|횡갱/.test(a.name) && b.kind === '연결통로'));
     if (via) { const e = via.far; world.add(label(`${a.name} — ${via.name} ${f3(via.len, 1)}m로 연결`, 'acc', P3(e.N, e.E, (isFinite(e.GL) ? e.GL : e.B + 10) + 6))); return; }   // 수직 원통 대신 갈래 구간으로
     const g = accGeo(a), q = g.q, top = g.top, hsel = sel && sel.k === 'acc' && sel.i === ai;
     const col = STRC[structKind(a)] || (a.kind.includes('정거장') ? 0x7a8a9a : a.kind.includes('환기') ? 0x3aa0c8 : a.kind.includes('횡갱') ? 0x8a6ad0 : 0xf0a020);

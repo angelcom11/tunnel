@@ -161,6 +161,12 @@ def scan(doc, name, log, X):
     return dict(kind=fk, items=items, D=D, L=L, secs=secs) if (items or secs or D or L) else None
 
 
+# 작업장·부지·방재구난지역·갱구부 계획도와 횡단면도: 구조물 이름 옆 측점이 작업장 경계·지시선 측점(구조물 자리가 아님) → 이름표·위치표를 쓰지 않음
+SITE_RE = re.compile(r'작업장|부지|방재|구난|갱구부|폐기물|횡단면|노면|가이식|방음벽|수목|가설\s*방음')
+nkey = lambda n: re.sub(r'\s|본선|\(.*?\)', '', n or '').replace('작업구', '수직구')   # '본선 환기구 #10' = '환기구 #10 (25+269)'
+GLOBAL_NO = ('환기구', '연직갱', '기재갱', '경사갱', '수직구')   # 노선 전체에서 번호가 하나뿐인 것 (연결통로·직승/환승수직구는 정거장마다 #1부터)
+
+
 def _sta_txt(a):
     a = a.strip(); sg = -1 if a.startswith('-') else 1; a = a.lstrip('-')
     return sg * (int(a.split('+')[0]) * 1000 + float(a.split('+')[1])) if '+' in a else sg * float(a)
@@ -171,6 +177,15 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
     # 갈래(경사갱 등) 도면의 측점은 갈래 자체 측점이라 본선 구조물로 쓰지 않음
     R = [(f['name'], f['res']['struct']) for f in files if f['res'].get('struct') and not (branch_of and branch_of(f['name']))]
     if not R: return
+    site_skip = collections.Counter()
+    R2 = []
+    for fn, r in R:
+        if SITE_RE.search(fn) and r.get('items'):
+            keep = [i for i in r['items'] if i['src'] == '위치 칸']
+            site_skip[fn] += len(r['items']) - len(keep)
+            r = dict(r, items=keep)
+        R2.append((fn, r))
+    R = R2
     # 본선 측점 범위 (종단 → 지보패턴)
     rng = []
     for key in ('prof', 'pat'):
@@ -223,18 +238,27 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
     inr = [x for x in S if lo <= x['s'] <= hi]
     far = [x for x in S if not (lo <= x['s'] <= hi)]
     # 수직구(연직갱·환기구) 자리의 연결통로 = 그 수직구의 횡갱 → 따로 그리지 않음
-    sh_s = [x['s'] for x in inr if x['kind'] in SHAFT]
+    sh_s = [x['s'] for x in inr if x['kind'] in SHAFT] + [h[1] for h in have if h[1] is not None and (kind_of(h[2]) in SHAFT or kind_of(h[0]) in SHAFT)]
     inr = [x for x in inr if not (x['kind'] == '연결통로' and any(abs(v - x['s']) < 20 for v in sh_s))]
     # 같은 이름이 다른 자리에 또 있으면(도면에 터널별·판별 위치표가 여럿) 더 많은 도면이 같은 자리를 가리키는 것만 남김
     by = collections.defaultdict(list)
     for x in inr: by[(grp(x['kind']), x['name'])].append(x)
     other = []
     for key, xs in by.items():
-        if sum(1 for x in xs if '표' in x['srcs']) < 2: continue   # 위치표끼리 다를 때만 (역마다 번호를 새로 매긴 이름표는 그대로)
+        if sum(1 for x in xs if '표' in x['srcs']) < 2 or xs[0]['kind'] not in GLOBAL_NO: continue   # 위치표끼리 다를 때만 (역마다 번호를 새로 매기는 연결통로는 그대로)
         top = max(len(x['files']) for x in xs)
         if sum(1 for x in xs if len(x['files']) == top) == 1:
             for x in xs:
                 if len(x['files']) < top: other.append(x)
+    inr = [x for x in inr if x not in other]
+    # 노선 전체 번호(환기구 #10 등)가 여러 자리에 있으면 한 자리만: 더 많은 도면 → 표·위치 칸 → 먼저 찾은 것
+    by = collections.defaultdict(list)
+    for x in inr:
+        if x['kind'] in GLOBAL_NO and '#' in x['name']: by[(grp(x['kind']), nkey(x['name']))].append(x)
+    for key, xs in by.items():
+        if len(xs) < 2: continue
+        best = max(xs, key=lambda x: (len(x['files']), pri[x['src']], -xs.index(x)))
+        other += [x for x in xs if x is not best]
     inr = [x for x in inr if x not in other]
     cnt = collections.Counter(x['name'] for x in inr)
     for x in inr:
@@ -242,7 +266,8 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
     lines, added, skipped = [], [], []
     for x in sorted(inr, key=lambda v: v['s']):
         k = x['kind']
-        dup = next((h for h in have if h[1] is not None and abs(h[1] - x['s']) < 20 and (kind_of(h[0]) == k or kind_of(h[2]) == k or k in SHAFT and kind_of(h[2]) in SHAFT)), None)
+        dup = next((h for h in have if nkey(h[0]) == nkey(x['name']) and re.search(r'#|정거장', x['name'])), None) or \
+              next((h for h in have if h[1] is not None and abs(h[1] - x['s']) < (40 if k in SHAFT else 20) and (kind_of(h[0]) == k or kind_of(h[2]) == k or k in SHAFT and kind_of(h[2]) in SHAFT)), None)   # 같은 이름(번호) 또는 가까운 같은 무리
         if dup: skipped.append(f"{x['name']}(= {dup[0]})"); continue
         if k in ('경사갱', '연결통로') and k in br: skipped.append(f"{x['name']}(갈래 구간으로 그림)"); continue
         sec = secs.get(k, {})
@@ -281,7 +306,9 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
         rep.append(('구조물 상세', '-', ' · '.join(f"{k}: {', '.join(v)}" for k, v in secs.items()) + ' — 갱 단면 모양을 구조물 자리에 그림', 'ok'))
     if far:
         rep.append(('구조물', '-', f"본선 측점 범위 밖이라 뺀 것 {len(far)}곳: " + ', '.join(f"{x['name']} {fmt_sta(x['s'], 0)}" for x in far[:8]) + (' …' if len(far) > 8 else ''), 'ok'))
+    if site_skip:
+        rep.append(('구조물', '-', f"작업장·부지·방재구난지역 계획도·횡단면도 {len(site_skip)}장의 구조물 이름 {sum(site_skip.values())}개는 옆 측점이 구조물 자리가 아니라(작업장 경계 등) 쓰지 않았습니다", 'ok'))
     if other:
-        rep.append(('구조물', '-', f"같은 이름이 다른 자리에도 적힌 {len(other)}곳은 다른 터널(또는 옛 판) 위치표로 보고 뺐습니다: " + ', '.join(f"{x['name']} {fmt_sta(x['s'], 0)}" for x in other[:8]) + ' — 맞는 자리는 더 많은 도면이 같은 측점을 적은 쪽', 'warn'))
+        rep.append(('구조물', '-', f"같은 이름이 다른 자리에도 적힌 {len(other)}곳은 뺐습니다(구조물은 한 자리): " + ', '.join(f"{x['name']} {fmt_sta(x['s'], 0)}" for x in other[:8]) + ' — 맞는 자리는 더 많은 도면이 같은 측점을 적은 쪽', 'warn'))
     if skipped:
         rep.append(('구조물', '-', '이미 있는 부속·갈래와 같아 건너뜀: ' + ', '.join(skipped[:8]) + (' …' if len(skipped) > 8 else ''), 'ok'))
