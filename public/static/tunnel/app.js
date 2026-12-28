@@ -469,7 +469,9 @@ function drawGrid(fine, r0, r1, RL, px) {   // 종단 보기 그리드: 수직(�
   world.add(g); M.grid = { dx, dz, src: px && px.grid ? '도면' : '자동' };
 }
 /* ---------- 계산 + 그리기 ---------- */
-async function build() {
+var building = false;   // var: 함수 선언보다 먼저 불려도 됨
+async function build() { building = true; try { return await build0(); } finally { building = false; } }
+async function build0() {
   const fromDrw = isDrwSet($('dataSet').value) && DRW, msg = [];
   let d = fromDrw ? DRW.model : getIn();
   if (!fromDrw && isDrwSet($('dataSet').value)) d = EMPTY;
@@ -478,7 +480,9 @@ async function build() {
   if (d.lines || true) d = { ...d, lines: (d.lines || []).concat(xlGet()) };   // ⑤ 선형 추가 카드는 어느 자료에도 더해 그림
   await extraLoad(); const digAuto = $('digLink').checked ? await digRows() : [];
   if (digAuto.length) d = { ...d, dig: (d.dig || '') + '\n' + digAuto.map(r => `${r.a.toFixed(3)}, ${r.b.toFixed(3)}, ${r.name}`).join('\n') };
-  EQ = makeEq(d.eq);
+  let tpfB = null; try { tpfB = tpfBase(); } catch (e) { }
+  if (tpfB) d = tpfModel(d, tpfB, fromDrw);
+  EQ = tpfB ? null : makeEq(d.eq);
   if (EQ) d = { ...d, prof: cvtSta(d.prof, [0]), pat: cvtSta(d.pat, [0, 1]), stype: cvtSta(d.stype, [0, 1]), acc: cvtSta(d.acc, [1]), dig: cvtSta(d.dig, [0, 1]), zone: cvtSta(d.zone, [1, 2]), plan: d.mode === 'pts' ? cvtSta(d.plan, [0]) : d.plan };
   const sta0 = A.parseSta(d.sta0);
   const plan = A.buildPlan(d.mode, A.parseTable(d.plan), isFinite(sta0) ? sta0 : 0);
@@ -530,7 +534,8 @@ async function build() {
   const dig = A.parseTable(d.dig).map(r => ({ a: A.parseSta(r[0]), b: A.parseSta(r[1]), name: r[2] || '' })).filter(x => isFinite(x.a) && isFinite(x.b)).map(x => x.a > x.b ? { ...x, a: x.b, b: x.a } : x);
   const ZON = A.parseTable(d.zone || '').map(r => ({ name: r[0], a: A.parseSta(r[1]), b: A.parseSta(r[2]), kind: r[3] || '공구' })).filter(z => isFinite(z.a) && isFinite(z.b)).map(z => z.a > z.b ? { ...z, a: z.b, b: z.a } : z);
   acc.forEach(a => { if (a.s < plan.s0 || a.s > plan.s1) msg.push(`<div class="e">⚠️ ${esc(a.name)}(${fmtS(a.s, 0)})이 선형 밖에 있습니다.</div>`); });
-  M = { plan, prof, fine, at, acc, dig, W, H: HH, shape, PAT, STY, r0, r1, base, isStd, vc, profx: d.profx || null, rock: d.rock || [], digAuto };
+  M = { plan, prof, fine, at, acc, dig, W, H: HH, shape, PAT, STY, r0, r1, base, isStd, vc, profx: d.profx || null, rock: d.rock || [], digAuto, tpfB };
+  const CLC = tpfB ? TPF_COL : 0xff1744;   // 중심선 색: 도면 기준 = 빨강, TPF 기준 = 청록
   RGRADE = rockGrades(d.rock || []);
   M.accGeo = accGeo; M.extra = []; M.ZON = ZON;
   renderLegend();
@@ -602,11 +607,11 @@ async function build() {
   for (const x of dig) { const a = Math.max(x.a, r0), b = Math.min(x.b, r1); if (b <= a) continue;
     const g = tubeGeo(fine.concat([at(a), at(b)]).sort((p, q) => p.s - q.s), shapeOf, a, b, .04, null, vc);
     if (g) { const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xe8742c, side: THREE.DoubleSide, roughness: .6 })); m.userData.pick = true; world.add(m); dug += b - a; } }
-  world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(fine.map(q => P3(q.N, q.E, q.B + vc))), new THREE.LineBasicMaterial({ color: 0xd32f2f })));
+  world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(fine.map(q => P3(q.N, q.E, q.B + vc))), new THREE.LineBasicMaterial({ color: tpfB ? TPF_COL : 0xd32f2f })));
   M.thick = null; M.halo = null;
   if (!dev && fine.length > 1) {   // 🗺️ 평면 보기에서만 굵게 (WebGL 선 굵기는 1px 고정이라 Line2 사용)
     const lg = new LineGeometry(); lg.setPositions(fine.flatMap(q => { const v = P3(q.N, q.E, q.B + vc); return [v.x, v.y, v.z]; }));
-    const lm = new LineMaterial({ color: 0xff1744, linewidth: 5, depthTest: false, depthWrite: false, transparent: true }); lm.resolution.set(view.clientWidth || 1, view.clientHeight || 1);
+    const lm = new LineMaterial({ color: CLC, linewidth: 5, depthTest: false, depthWrite: false, transparent: true }); lm.resolution.set(view.clientWidth || 1, view.clientHeight || 1);
     const th = new Line2(lg, lm); th.computeLineDistances(); th.renderOrder = 20; th.raycast = () => {}; th.visible = camMode === 'top'; world.add(th); M.thick = th;
     const hm = new LineMaterial({ color: 0xffffff, linewidth: 9, depthTest: false, depthWrite: false, transparent: true, opacity: .75 }); hm.resolution.copy(lm.resolution);   // 흰 테두리 — 지도·도면 위에서 선이 묻히지 않게
     const ha = new Line2(lg, hm); ha.computeLineDistances(); ha.renderOrder = 19; ha.raycast = () => {}; ha.visible = th.visible; world.add(ha); M.halo = ha; }
@@ -718,7 +723,8 @@ async function build() {
     (isStd && LY.trough ? '<div><i style="background:#e07b00"></i>공동구</div>' : '') + (isStd && LY.slab ? '<div><i style="background:#9e8a6e"></i>보조도상·채움 콘크리트</div>' : '') +
     (M.land ? M.landLayers.map(x => `<div><i style="background:${x.color};height:3px"></i>용지도 · ${esc(x.name.replace(/^.*\$0\$/, '').replace(/_/g, ' '))}</div>`).join('') : '') +
     (M.lines || []).map(l => `<div><i style="background:${l.color};height:3px"></i>${esc(l.name)}</div>`).join('') +
-    '<div><i style="background:#e8742c"></i>굴착 완료</div><div><i style="background:#d32f2f;height:3px"></i>중심선</div><div><i style="background:#6b9e5a"></i>지표면(GL)</div><div><i style="background:#f0a020"></i>수직구 · <span style="color:#3aa0c8">■</span>환기구 · <span style="color:#7a8a9a">■</span>정거장</div>' + (M.landFill ? '<div><i style="background:#8e24aa;opacity:.55"></i>지적도 전체 필지</div>' : '');
+    '<div><i style="background:#e8742c"></i>굴착 완료</div>' + (M.tpfB ? '<div><i style="background:#00acc1;height:3px"></i>중심선 (🛤 TPF 기준)</div>' : '<div><i style="background:#d32f2f;height:3px"></i>중심선</div>') +
+    (!M.tpfB && tpfAny() && $('showTpf').checked ? '<div><i style="background:#00acc1;height:3px"></i>🛤 TPF 선형</div>' : '') + '<div><i style="background:#6b9e5a"></i>지표면(GL)</div><div><i style="background:#f0a020"></i>수직구 · <span style="color:#3aa0c8">■</span>환기구 · <span style="color:#7a8a9a">■</span>정거장</div>' + (M.landFill ? '<div><i style="background:#8e24aa;opacity:.55"></i>지적도 전체 필지</div>' : '');
 
   // 표 · 요약
   const L = plan.s1 - plan.s0, deep = fine.filter(q => isFinite(q.GL)).map(q => q.GL - q.EL);
@@ -727,6 +733,7 @@ async function build() {
   $('sum').textContent = `연장 ${f3(L, 3)}m · ${fmtS(plan.s0)} ~ ${fmtS(plan.s1)}` + (RL < L - 1 ? ` · 보기 ${fmtS(r0, 0)} ~ ${fmtS(r1, 0)} (${f3(RL, 0)}m)` : '') +
     (dug ? ` · 굴착 ${f3(dug, 1)}m` : '') + (deep.length ? ` · 깊이(GL−EL) ${Math.min(...deep).toFixed(1)} ~ ${Math.max(...deep).toFixed(1)}m` : '') + (PAT.length ? ` · 지보패턴 ${Object.keys(patLen).length}종` : '') + (() => { const G = ZON.filter(z => /공구/.test(z.kind)); return G.length ? ` · ${G.map(z => `${z.name} ${f3(z.b - z.a, 0)}m`).join(' · ')}` : ''; })() + brTxt;
   renderData(); renderAcc(); try { cpDraw(); renderCp(); } catch (e) { console.warn('cp', e); }
+  try { tpfDraw(); } catch (e) { console.warn('tpf', e); }
   // 굴착량 = 구간마다 (가운데 측점 굴착 단면적 × 길이) — 적용단면이 바뀌는 곳에서 나눠 계산
   const vol = {}; let volAll = 0, approx = 0;
   if (isStd) { const cuts = [...new Set([r0, r1, ...PAT.flatMap(x => [x.a, x.b]), ...STY.flatMap(x => [x.a, x.b])].filter(v => v >= r0 && v <= r1))].sort((a, b) => a - b);
@@ -746,7 +753,8 @@ async function build() {
   $('jump').innerHTML = '<option value="">전체</option>' + ZON.filter(z => /공구/.test(z.kind)).map(z => `<option value="z${z.a}~${z.b}">${esc(z.name)} (${fmtS(z.a, 0)}~${fmtS(z.b, 0)})</option>`).join('') +
     (() => { const G = ZON.filter(z => /공구/.test(z.kind)); return G.length > 1 ? `<option value="z${Math.min(...G.map(z => z.a))}~${Math.max(...G.map(z => z.b))}">${esc(G[0].name.replace(/-\d+/, ''))} 전체</option>` : ''; })() + acc.filter(a => a.s >= plan.s0 && a.s <= plan.s1).map(a => `<option value="${a.s}">${esc(a.name)} (${fmtS(a.s, 0)})</option>`).join('');
   $('jump').value = [...$('jump').options].some(o => o.value === jv) ? jv : '';
-  msg.push(`<div class="o">✅ 선형을 그렸습니다 — 연장 ${f3(L, 1)}m, IP ${plan.ips.length}개, VIP ${prof.V.length}개, 지보패턴 ${PAT.length}구간, 부속 ${acc.length}곳.<span id="tpfChk"></span></div>`);
+  msg.push(tpfB ? `<div class="o">✅ <b style="color:#00838f">🛤 TPF 기준 선형</b>을 그렸습니다 — '${esc(tpfB.tpf.name || tpfB.name)}' 연장 ${f3(L, 1)}m · 평면 ${tpfB.tpf.nEl || 1}요소 · VIP ${prof.V.length}개${tpfB.same ? ` · 도면의 지보패턴 ${PAT.length}구간·부속 ${acc.length}곳을 같이 표시` : ' · 단면 = TPF 설계 단면'} <span class="hint">(📐 도면기준 선형 그리기를 누르면 도면 기준으로 돌아갑니다)</span></div>`
+    : `<div class="o">✅ 선형을 그렸습니다 — 연장 ${f3(L, 1)}m, IP ${plan.ips.length}개, VIP ${prof.V.length}개, 지보패턴 ${PAT.length}구간, 부속 ${acc.length}곳.<span id="tpfChk"></span></div>`);
   $('msg').innerHTML = msg.join(''); try { tpfCheckShow(); } catch (e) { }   // 측량 코드가 아직 안 읽혔으면(첫 그리기) TPF 받은 뒤 다시 씀
 }
 
@@ -1084,7 +1092,7 @@ $('secSta').addEventListener('keydown', e => { if (e.key === 'Enter') $('secGo')
 function applyEx() { world.scale.y = ex; document.querySelectorAll('[data-ex]').forEach(b => b.classList.toggle('on', +b.dataset.ex === ex)); }
 function applyShow() { const sl = $('showLbl').checked, sa = $('showAcc').checked, sg = $('showGnd').checked;
   const sb = $('showBound').checked;
-  world.traverse(o => { if (o.userData.lbl !== undefined) { const v = o.userData.lbl === 'bound' ? sb : o.userData.lbl === 'cp' ? $('showCp').checked : String(o.userData.lbl).startsWith('acc') ? sa : sl; o.visible = v; o.element.style.display = v ? '' : 'none'; } if (o.userData.gnd) o.visible = sg; if (o.userData.bound) o.visible = sb; });
+  world.traverse(o => { if (o.userData.lbl !== undefined) { const v = o.userData.lbl === 'bound' ? sb : o.userData.lbl === 'cp' ? $('showCp').checked : o.userData.lbl === 'tpf' ? $('showTpf').checked : String(o.userData.lbl).startsWith('acc') ? sa : sl; o.visible = v; o.element.style.display = v ? '' : 'none'; } if (o.userData.gnd) o.visible = sg; if (o.userData.bound) o.visible = sb; });
   lblKey = ''; flagKey = ''; }
 function camLock(mode) {   // 📈 종단·🗺️ 평면 보기는 돌리지 않음 — 왼쪽 끌기·한 손가락 = 옮기기, 휠·두 손가락 = 확대 (평면은 늘 위에서 내려다봄)
   const side = mode === 'side' || mode === 'top'; controls.enableRotate = !side;
@@ -1155,7 +1163,7 @@ new ResizeObserver(() => wsFont()).observe(document.querySelector('.wswrap'));
    라벨을 중심선 좌우(선에 수직 방향)로 비켜 놓고 지시선으로 잇는다. 선 위·다른 라벨과 겹치면 더 멀리 → 반대쪽 → 그래도 없으면 숨김.
    중요도 순(파정·부속 > 구간 > km > 주요점 > 지보패턴 > 500m > 100m)으로 자리를 잡으므로 축소하면 덜 중요한 라벨부터 사라지고 선이 드러남. */
 let lblKey = '', lblOn = false;
-const LPRI = c => c.startsWith('hl') ? 9 : c.startsWith('acc') || c === 'cp' ? 8 : c === 'zone' || c === 'zb' || c === 'ln' ? 7 : c === 'km' ? 6 : c === 'key' ? 5 : c === 'pat' ? 4 : c === '' ? 3 : c === 'sm' ? 1 : -1;
+const LPRI = c => c.startsWith('hl') ? 9 : c.startsWith('acc') || c === 'cp' || c === 'tpf' ? 8 : c === 'zone' || c === 'zb' || c === 'ln' ? 7 : c === 'km' ? 6 : c === 'key' ? 5 : c === 'pat' ? 4 : c === '' ? 3 : c === 'sm' ? 1 : -1;
 function lblLayout() {
   const svg = $('lead'); if (!svg) return;
   const on = !!M && (camMode === 'top' || camMode === '3d') && !!M.clPts;
@@ -1534,7 +1542,7 @@ function glineBuild(fine, zMap) {   // 🔴 지도 위 선형: 중심선을 지�
   const geo = new LineGeometry(), res = new THREE.Vector2(view.clientWidth || 1, view.clientHeight || 1);
   const mk = (color, w, op, ro) => { const m = new LineMaterial({ color, linewidth: w, depthTest: false, depthWrite: false, transparent: true, opacity: op }); m.resolution.copy(res);
     const l = new Line2(geo, m); l.renderOrder = ro; l.raycast = () => {}; l.frustumCulled = false; return l; };
-  const g = new THREE.Group(); g.add(mk(0xffffff, 7, .8, -7.5), mk(0xff1744, 4, 1, -7));   // 흰 테두리 + 붉은 선 (지도 뒤 -10·-9, 깊이 지우기 -8 다음 → 지도 위, 터널은 그 위)
+  const g = new THREE.Group(); g.add(mk(0xffffff, 7, .8, -7.5), mk(M && M.tpfB ? TPF_COL : 0xff1744, 4, 1, -7));   // 흰 테두리 + 붉은 선 (지도 뒤 -10·-9, 깊이 지우기 -8 다음 → 지도 위, 터널은 그 위)
   g.userData = { geo, F, zf, xz, ll, hz: null, y: null }; g.visible = false; return g; }
 function glineSet(useHz) { const g = M && M.gline; if (!g) return; const u = g.userData, Y = useHz && u.hz ? u.hz : u.zf; if (u.y === Y) return; u.y = Y;
   u.geo.setPositions(u.xz.flatMap((v, i) => [v.x, Y[i], v.z])); for (const l of g.children) l.computeLineDistances(); }
@@ -2026,6 +2034,7 @@ function showReport(j) {
 }
 $('apply').addEventListener('click', () => { if (isDrwSet($('dataSet').value)) { $('dataSet').value = 'mine'; localStorage.setItem(KEY + '.set', 'mine'); } }, true);
 $('drwApply').onclick = async () => {
+  tpfBaseSet(null);
   const nR = FL.filter(f => f.status === 'ready').length, nD = FL.filter(f => f.status === 'done').length;
   if (!DRW) { if (nR && !nD) { alert(`도면 ${nR}개가 변환 대기 중입니다. 먼저 ⚙️ 변환 및 추출을 눌러 주세요.`); return; }   // 추출 결과가 있으면 그것으로 그리기만 함
     if (!confirm(`아직 추출 결과가 없습니다. 변환이 끝난 도면 ${nD}개에서 자료를 추출해 그릴까요?`)) return; }
@@ -2036,6 +2045,7 @@ $('drwApply').onclick = async () => {
   b.textContent = t; b.disabled = !FL.some(f => f.status === 'done');
 };
 async function useDrw() {
+  if (M && M.tpfB) return build();   // 🛤 TPF 기준으로 보는 중이면 그대로 (도면이 새로 추출돼도 TPF 기준 유지 — 📐 버튼을 눌러야 도면 기준)
   $('dataSet').value = drwVal(); localStorage.setItem(KEY + '.set', drwVal()); pjHintTxt();
   sel = null; $('vFrom').value = ''; $('vTo').value = ''; camMode = '3d'; drwView = false; await build(); $('repBtn').disabled = false;
 }
@@ -2230,7 +2240,74 @@ const svIsTpf = x => x.kind === 'tpf';
 const svTmf = () => SV.filter(x => !svIsTpf(x)), svTpf = () => SV.filter(svIsTpf);
 // TPF 상세(중심선 점 [STA, X, Y, EL, 방위각])는 따로 받아 둠 — 곡선·종단이 있는 본선 TPF도 같은 방식
 const TPFD = {};
-const tpfLoad = x => TPFD[x.id] ? Promise.resolve(TPFD[x.id]) : API('/survey/' + x.id).then(r => { TPFD[x.id] = r; setTimeout(tpfCheckShow, 0); return r; }).catch(() => null);   // 받으면 '선형을 그렸습니다' 뒤 대조 결과를 다시 씀
+const tpfLoad = x => TPFD[x.id] ? Promise.resolve(TPFD[x.id]) : API('/survey/' + x.id).then(r => { TPFD[x.id] = r; setTimeout(tpfCheckShow, 0); tpfLate(); return r; }).catch(() => null);   // 받으면 '선형을 그렸습니다' 뒤 대조 결과를 다시 씀
+// 🛤 TPF 기준 선형: TPF의 평면(중심선 점)·종단(구간 → VIP)·설계 단면으로 보기 화면을 그림. 도면 선형과 같은 터널(측점이 겹치고 50m 안)이면
+// 도면의 지보패턴·적용단면·부속·표준단면을 같이 씀, 아니면(작업구 연결터널 등) TPF 설계 단면만. 색: 청록(도면 기준 빨강과 구별)
+const TPF_COL = 0x00acc1;
+let TPFB = localStorage.getItem(KEY + '.tpfb') || null;
+function tpfAny() { try { return svTpf().some(x => TPFD[x.id]); } catch (e) { return false; } }   // 모듈 앞쪽(그리기)에서 불려도 안전
+function tpfBaseSet(id) { TPFB = id || null; if (TPFB) localStorage.setItem(KEY + '.tpfb', TPFB); else localStorage.removeItem(KEY + '.tpfb'); try { renderSv(); } catch (e) { } }
+function tpfBase() { if (!TPFB) return null; const x = SV.find(v => v.id === TPFB); if (!x || !svIsTpf(x)) { return null; } return TPFD[x.id] ? x : null; }
+async function tpfDrawAs(id) {
+  if (id) { const x = SV.find(v => v.id === id); if (!x) return; $('svMsg').textContent = '⏳ TPF 선형 불러오는 중…'; const D = await tpfLoad(x); if (!D || !D.pts || D.pts.length < 2) { $('svMsg').textContent = '⚠️ TPF 선형을 읽지 못했습니다.'; return; } $('svMsg').textContent = ''; }
+  tpfBaseSet(id); sel = null; $('vFrom').value = ''; $('vTo').value = ''; drwView = false; await build();
+  if (id) $('view').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+function tpfVips(t, P) {   // TPF 종단 구간 [s0, EL0, s1, EL1, g0%, g1%] → VIP 줄 "STA, EL, L" (구배가 바뀌는 구간 = 종단곡선, 두 접선이 만나는 점)
+  const V = t.prof || [], out = [];
+  if (!V.length) { const k = Math.max(1, Math.ceil(P.length / 400)); return P.filter((p, i) => p[3] != null && (i % k === 0 || i === P.length - 1)).map(p => `${p[0].toFixed(4)}, ${p[3].toFixed(4)}, 0`); }
+  out.push([V[0].s0, V[0].EL0, 0]);
+  for (let i = 0; i < V.length; i++) { const v = V[i], L = v.s1 - v.s0, g0 = v.g0 / 100, g1 = v.g1 / 100;
+    if (Math.abs(g0 - g1) > 1e-7 && L > .01) {   // 종단곡선: 시작 접선(g0)과 끝 접선(g1)이 만나는 곳
+      const x = (v.EL1 - v.EL0 - g1 * L) / (g0 - g1); if (x > 0 && x < L) { out.push([v.s0 + x, v.EL0 + g0 * x, Math.min(2 * x, 2 * (L - x))]); continue; } }
+    if (i < V.length - 1) out.push([v.s1, v.EL1, 0]); }
+  out.push([V[V.length - 1].s1, V[V.length - 1].EL1, 0]);
+  const U = []; for (const r of out) { const q = U[U.length - 1]; if (q && Math.abs(q[0] - r[0]) < .001) continue; if (q && U.length > 1 && !q[2] && !r[2]) { const a = U[U.length - 2], g1 = (q[1] - a[1]) / (q[0] - a[0]), g2 = (r[1] - q[1]) / (r[0] - q[0]); if (Math.abs(g1 - g2) < 1e-7) U.pop(); } U.push(r); }
+  return U.map(r => `${r[0].toFixed(4)}, ${r[1].toFixed(4)}, ${r[2].toFixed(3)}`); }
+function tpfModel(d, x, fromDrw) {
+  const D = TPFD[x.id], t = D.tpf, P = D.pts, k = Math.max(1, Math.ceil(P.length / 3000));
+  const plan = P.filter((p, i) => i % k === 0 || i === P.length - 1).map(p => `${p[0].toFixed(4)}, ${p[1].toFixed(4)}, ${p[2].toFixed(4)}`).join('\n');
+  const prof = tpfVips(t, P).join('\n');
+  // 같은 터널? 도면 평면을 따로 계산해 TPF 가운데 측점에서 50m 안이면 같음
+  let same = false;
+  if (fromDrw && (d.plan || '').trim()) { try { const dp = A.buildPlan(d.mode, A.parseTable(d.plan), isFinite(A.parseSta(d.sta0)) ? A.parseSta(d.sta0) : 0), sm = (t.s0 + t.s1) / 2;
+    if (dp.els && sm >= dp.s0 && sm <= dp.s1) { const q = A.planAt(dp, sm), m = tpfPt(D, sm); same = !!m && Math.hypot(q.N - m[1], q.E - m[2]) < 50; } } catch (e) { } }
+  x.same = same;
+  const sec = t.sec ? { kind: 'horse', W: +(t.sec.W * 2).toFixed(3), H: +t.sec.H.toFixed(3), base: 0 } : { kind: 'horse', W: 10, H: 8, base: 0 };
+  const inR = r => { const v = A.parseSta(String(r).split(',')[1] ?? ''); return isFinite(v) && v >= t.s0 && v <= t.s1; };
+  let gl = ''; if (same) { try { const G = A.buildProfile(A.parseTable(d.prof || '')).G || []; gl = G.map(g => `\n${g.s.toFixed(3)}, , , ${g.GL}`).join(''); } catch (e) { } }   // 도면 지반고(GL)는 같이
+  return same ? { ...d, mode: 'pts', sta0: '', plan, prof: prof + gl, eq: '', branches: [], lines: [], acc: (d.acc || '').split('\n').filter(inR).join('\n') }
+    : { ...EMPTY, mode: 'pts', plan, prof, sec, lines: [], branches: [] }; }
+// 겹쳐 그리기: 올린 TPF 중심선을 청록색 선으로 (기준으로 쓰는 TPF는 이미 터널로 그렸으므로 뺌) — 🗂 단면층 '🛤 TPF 선형'
+function tpfDraw() {
+  if (!M) return; if (M.tpfG) { world.remove(M.tpfG); M.tpfG.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); M.tpfG = null; }
+  if (!$('showTpf').checked) return;
+  const T = svTpf().filter(x => TPFD[x.id] && x.id !== (M.tpfB && M.tpfB.id)); if (!T.length) return;
+  const g = new THREE.Group(), dev = camMode === 'side', res = new THREE.Vector2(view.clientWidth || 1, view.clientHeight || 1);
+  let near = null;
+  if (dev) {   // 보는 구간 중심선 점(평면 좌표)을 50m 칸에 넣어 가까운 점을 빨리 찾음 (projMain을 점마다 부르면 긴 선형에서 멈춤)
+    const C = 50, H = new Map(), key = (i, j) => i * 100003 + j, F = [];
+    for (let s0 = M.r0; s0 <= M.r1 + 1e-6; s0 += Math.max(1, (M.r1 - M.r0) / 4000)) { const q = A.planAt(M.plan, s0); F.push([s0, q.N, q.E]); }
+    F.forEach(f => { const k = key(Math.floor(f[1] / C), Math.floor(f[2] / C)); (H.get(k) || H.set(k, []).get(k)).push(f); });
+    near = (N, E) => { const i0 = Math.floor(N / C), j0 = Math.floor(E / C); let best = null;
+      for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) for (const f of H.get(key(i, j)) || []) { const d = Math.hypot(f[1] - N, f[2] - E); if (!best || d < best.d) best = { s: f[0], d }; }
+      return best; }; }
+  for (const x of T) { const P = TPFD[x.id].pts, k = Math.max(1, Math.ceil(P.length / 2500)), V = [];
+    for (let i = 0; i < P.length; i += k) { const p = P[i];
+      if (!dev) { V.push(P3(p[1], p[2], (p[3] != null ? p[3] - M.base : 0) + M.vc)); continue; }   // 3D·평면: 좌표 그대로
+      const b = near(p[1], p[2]);   // 종단(펼친) 보기: 본선 30m 안을 따라가는 부분만 본선 측점에 펴서
+      if (!b || b.d > 30) { if (V.length && V[V.length - 1]) V.push(null); continue; }
+      const c = M.at(b.s), z = (p[3] != null ? p[3] - M.base : c.B) + M.vc; V.push(P3(c.N, c.E, z)); }
+    const runs = []; let r = []; for (const v of V) { if (!v) { if (r.length > 1) runs.push(r); r = []; } else r.push(v); } if (r.length > 1) runs.push(r);
+    for (const R of runs) { const lg = new LineGeometry(); lg.setPositions(R.flatMap(v => [v.x, v.y, v.z]));
+      const lm = new LineMaterial({ color: TPF_COL, linewidth: camMode === 'top' ? 4 : 3, depthTest: false, depthWrite: false, transparent: true, dashed: false }); lm.resolution.copy(res);
+      const l = new Line2(lg, lm); l.computeLineDistances(); l.renderOrder = 21; l.raycast = () => {}; g.add(l); }
+    if (runs.length) { const R = runs.reduce((a, b) => b.length > a.length ? b : a), o = label(`🛤 ${x.tpf.name || x.name}`, 'tpf', R[R.length >> 1].clone()); g.add(o); } }   // 이름표 = 가장 긴 토막 가운데
+  M.tpfG = g; world.add(g); try { applyShow(); } catch (e) { } }
+// TPF 상세가 그리기보다 늦게 오면: 기준 TPF면 다시 그리고, 아니면 겹친 선만 다시 (그리는 중이면 끝난 뒤)
+function tpfLate() { clearTimeout(tpfLate.t); tpfLate.t = setTimeout(() => { if (building) return tpfLate();
+  if (TPFB && (!M || !M.tpfB) && tpfBase()) build(); else if (M) { try { tpfDraw(); } catch (e) { console.warn('tpf', e); } } }, 120); }
+$('showTpf').onchange = () => { localStorage.setItem(KEY + '.tpfo', $('showTpf').checked ? '1' : '0'); tpfDraw(); };
+if (localStorage.getItem(KEY + '.tpfo') === '0') $('showTpf').checked = false;
 function tpfPt(D, s) { const P = D && D.pts; if (!P || !P.length || s < P[0][0] - 1 || s > P[P.length - 1][0] + 1) return null;
   let lo = 0, hi = P.length - 1; while (hi - lo > 1) { const mi = (lo + hi) >> 1; if (P[mi][0] <= s) lo = mi; else hi = mi; }
   const a = P[lo], b = P[hi], u = b[0] === a[0] ? 0 : (s - a[0]) / (b[0] - a[0]), da = ((b[4] - a[4] + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
@@ -2272,7 +2349,7 @@ function renderSv() {
     const st = svIsTpf(x) ? `🛤 ${t.name ? '터널 ' + esc(t.name) + ' · ' : ''}${stTxt(t.s0 ?? 0)} ~ ${stTxt(t.s1 ?? t.L)} (${rnd(t.L, 3)}m)${t.nEl > 1 ? ` · 평면 ${t.nEl}요소 (직선 ${t.elCnt.line} · 완화 ${t.elCnt.spiral} · 원곡선 ${t.elCnt.arc})` : ` · 방향 ${rnd(t.azDeg, 2)}°`} · 종단 ${t.nV || 0}구간${t.sec ? ` · 단면 폭 ${rnd(t.sec.W * 2, 2)} · 천단 ${rnd(t.sec.H, 2)}${(t.secs || []).length > 1 ? ` 외 ${t.secs.length - 1}종` : ''}` : ''}${t.closure !== undefined ? ` · 검산 ${t.closure * 1000 < 1 && (t.kink || 0) < 5 ? '✅' : '⚠️'} 끝점 ${rnd(t.closure * 1000, 1)}mm · 꺾임 ${rnd(t.kink || 0, 1)}″` : ''}`
       : `STA <b>${svSta(x)}</b> · ${x.n}점 · 여굴평균 ${x.devAvg !== undefined ? rnd(x.devAvg, 4) : '-'} (${rnd(x.devMin, 3)} ~ ${rnd(x.devMax, 3)})`;
     return `<div class="fi done ${svSel === x.id ? 'on' : ''}" data-sv="${esc(x.id)}"><div class="nm">${svIsTpf(x) ? '🛤' : '📏'} ${esc(x.name)} <span class="hint" style="font-weight:400">${x.uname ? esc(x.uname) : ''}</span>
-      <span class="acts">${svIsTpf(x) ? `<button class="btn" data-svmini="${esc(x.id)}" title="3D 화면 오른쪽 위 작은 화면에 이 터널 선형을 띄움">🧊 3D</button>` : `<button class="btn" data-svv="${esc(x.id)}" title="측량 성과표 보기">👁 보기</button>`}${x.canDel !== false ? `<button class="btn" data-svdel="${esc(x.id)}" title="지우기">🗑</button>` : ''}</span></div>
+      <span class="acts">${svIsTpf(x) ? `<button class="btn${TPFB === x.id ? ' pri' : ''}" data-svbase="${esc(x.id)}" title="${TPFB === x.id ? '지금 이 TPF 선형으로 보는 중 — 누르면 도면 기준으로 돌아감' : '이 TPF의 평면·종단 선형으로 보기 화면을 그림 (청록색)'}">${TPFB === x.id ? '✅ TPF 기준' : '🛤 TPF로 그리기'}</button><button class="btn" data-svmini="${esc(x.id)}" title="3D 화면 오른쪽 위 작은 화면에 이 터널 선형을 띄움">🧊 3D</button>` : `<button class="btn" data-svv="${esc(x.id)}" title="측량 성과표 보기">👁 보기</button>`}${x.canDel !== false ? `<button class="btn" data-svdel="${esc(x.id)}" title="지우기">🗑</button>` : ''}</span></div>
       <div class="st">${st}</div></div>`; }).join('')
     : '<p class="hint" style="margin:0">불러온 측량데이터가 없습니다.</p>';
 }
@@ -2281,7 +2358,7 @@ async function loadSv() {
   if (!ME || !ME.site) { SV = []; $('svList').innerHTML = ME ? '<p class="hint" style="margin:0">현장을 고르면 그 현장의 측량데이터가 나옵니다.</p>' : ''; $('svHint').textContent = ''; $('svDelAll').hidden = true; miniSync(); return; }
   try { const j = await API('/survey'); SV = j.files || []; SVCAP = j; } catch (e) { SV = []; SVCAP = null; $('svList').innerHTML = `<p class="hint" style="margin:0;color:#c0392b">⚠️ ${esc(e.message)}</p>`; miniSync(); return; }
   renderSv(); if ($('svvDlg').open) svPickFill(); if ($('svFolderDlg').open) renderSvFolder(); miniSync();
-  await Promise.all(svTpf().map(tpfLoad)); miniSync(); tpfCheckShow(); setTimeout(tpfCheckShow, 1500); if ($('svvDlg').open && svCur) svDraw();   // TPF 상세가 오면 3D·성과표 단면을 다시
+  await Promise.all(svTpf().map(tpfLoad)); miniSync(); tpfCheckShow(); tpfLate(); setTimeout(tpfCheckShow, 1500); if ($('svvDlg').open && svCur) svDraw();   // TPF 상세가 오면 3D·성과표 단면을 다시
 }
 function svPickFill() { $('svPick').innerHTML = svTmf().map(x => `<option value="${esc(x.id)}">${svSta(x)} · ${esc(x.name)}</option>`).join(''); if (svSel) $('svPick').value = svSel; }
 async function openSvv(id) {   // 👁 측량데이터 보기 창
@@ -2538,6 +2615,7 @@ $('svDelAll').onclick = async () => { if (!SV.length || !confirm(`측량데이�
 $('svList').addEventListener('click', async e => {
   const d = e.target.closest('[data-svdel]'); if (d) { const x = SV.find(s => s.id === d.dataset.svdel); if (!confirm(`${x ? x.name : '이 파일'}을(를) 지울까요?`)) return;
     try { await API('/survey/' + d.dataset.svdel, { method: 'DELETE' }); } catch (err) { alert(err.message); } if (svSel === d.dataset.svdel) svSel = null; return loadSv(); }
+  const sb = e.target.closest('[data-svbase]'); if (sb) { const id = sb.dataset.svbase; await tpfDrawAs(TPFB === id ? null : id); return; }
   const mn = e.target.closest('[data-svmini]'); if (mn) { miniId = mn.dataset.svmini; localStorage.removeItem(KEY + '.mini'); return miniSync(); }
   const v = e.target.closest('[data-svv]') || e.target.closest('[data-sv]'); if (v) { const x = SV.find(s => s.id === (v.dataset.svv || v.dataset.sv)); if (x && svIsTpf(x)) { miniId = x.id; localStorage.removeItem(KEY + '.mini'); miniSync(); } else openSvv(v.dataset.svv || v.dataset.sv); } });
 loadMe();
@@ -2793,3 +2871,21 @@ $('xlFrom').onclick = async () => { const box = $('xlPick'); if (!box.hidden) { 
   $('xlF').onchange = load; load(); };
 
 loadSet(localStorage.getItem(KEY + '.set') || 'drw').then(build);
+
+/* ---------- 왼쪽 입력 카드: 펼침 상태 기억 · 머리에 개수/상태 ---------- */
+function acardSync() {
+  const set = (id, h) => { const e = $(id); if (e && e.innerHTML !== h) e.innerHTML = h; };
+  const o = $('dataSet').selectedOptions[0];
+  set('pjCnt', ME && ME.site ? esc(`${ME.site.name || '#' + ME.site.id}${o ? ' · ' + o.textContent.replace(/\s*\(.*\)$/, '') : ''}`) : ME ? '현장을 고르세요' : '로그인 필요');
+  const nd = FL.filter(f => f.status === 'done').length, nr = FL.filter(f => f.status === 'ready').length, nb = FL.filter(f => /conv|queue|up/.test(f.status || '')).length;
+  set('drwCnt', FL.length ? `<b>${FL.length}</b>개 · 완료 ${nd}${nr ? ` · 대기 ${nr}` : ''}${nb ? ` · ⏳ ${nb}` : ''}` : '없음');
+  let P = 0, O = 0; try { P = cpPts().length; O = cpObs().length; } catch (e) { }
+  set('cpCnt', P || O ? `기준점 <b>${P}</b>${O ? ` · 관측 ${O}줄${CPR && !CPR.errs.length && CPR.kind !== '개방' ? (CPR.okA && CPR.okR ? ' ✅' : ' ⚠️') : ''}` : ''}` : '없음');
+  const nt = SV.filter(svIsTpf).length;
+  set('svCnt', SV.length ? `단면 <b>${SV.length - nt}</b>${nt ? ` · TPF <b>${nt}</b>` : ''}${TPFB && SV.some(x => x.id === TPFB) ? ' · <span style="color:#00838f">🛤 기준</span>' : ''}` : '없음');
+}
+document.querySelectorAll('details.acard').forEach(d => { const k = KEY + '.card.' + d.dataset.k, v = localStorage.getItem(k);
+  if (v === '1') d.open = true; else if (v === '0') d.open = false;
+  d.addEventListener('toggle', () => localStorage.setItem(k, d.open ? '1' : '0')); });
+new MutationObserver(() => { clearTimeout(acardSync.t); acardSync.t = setTimeout(acardSync, 60); }).observe(document.querySelector('aside'), { childList: true, subtree: true, characterData: true });
+$('dataSet').addEventListener('change', () => setTimeout(acardSync, 0)); acardSync();

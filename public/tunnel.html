@@ -22,34 +22,36 @@
 
 <div class="wrap" data-tp="main">
   <aside>
+    <details class="acard" id="pjCard" data-k="pj" open><summary><span class="act">🗂️ 현장 · 프로젝트</span><span class="acnt" id="pjCnt"></span><span class="chev">▾</span></summary><div class="acb">
     <div class="row"><div class="who" id="drwWho" style="flex:1;min-width:0"></div></div>
     <div class="row datarow"><label class="f" style="flex:1;min-width:0"><span>입력방법</span><select id="dataSet"><option value="drw">현장 도면 (프로젝트 없음)</option><option value="mine">직접 입력 (이 브라우저)</option></select></label></div>
     <div class="abar" style="margin-top:0"><button class="btn pri wide" id="pjBtn" title="프로젝트 명을 정하고 그 프로젝트의 도면을 올려 자료를 추출합니다">🗂️ 프로젝트 등록</button></div><div class="ahint" style="margin-top:0"><span class="hint" id="pjHint"></span></div>
-    <div class="files">
-      <div class="row"><b style="font-size:13.5px">📁 도면 파일</b><span class="sp" style="flex:1"></span>
+    </div></details>
+    <details class="files acard" id="drwBox" data-k="drw" open><summary><span class="act">📁 도면 파일</span><span class="acnt" id="drwCnt"></span><span class="chev">▾</span></summary><div class="acb">
+      <div class="row arow">
         <label class="btn pri" id="drwAdd" title="DWG·DXF 도면 또는 제원 문서(엑셀·CSV·PDF·한글 HWP/HWPX)를 서버로 올립니다. 올리기만 하고, 변환·자료 추출은 ⚙️ 변환 및 추출을 눌러야 시작합니다." hidden>📂 도면 불러오기<input type="file" id="drwFile" accept=".dwg,.dxf,.xlsx,.xlsm,.xls,.csv,.txt,.pdf,.hwp,.hwpx" multiple hidden></label><button class="btn" id="drwDelAll" hidden title="이 현장의 도면을 모두 지웁니다">🗑 전체 삭제</button></div>
       <div id="drwList"></div>
       <div class="abar"><button class="btn pri" id="convBtn" disabled title="올림 완료된 도면을 DXF로 바꾸고(DWG) 평면선형·종단·지보패턴·부속·표준단면 자료를 추출합니다 — 시작 전에 확인을 묻습니다">⚙️ 변환 및 추출</button><button class="btn" id="repBtn" disabled title="도면에서 뽑은 내용과 대조 결과를 창으로 봅니다">📑 추출결과 보기</button><button class="btn pri" id="drwApply" title="불러온 도면에서 평면선형·종단·지보패턴·부속·공구·표준단면을 뽑아 바로 그립니다 (입력칸은 그대로)">📐 도면기준 선형 그리기</button><button class="btn" id="manBtn" title="평면선형·종단선형·부속·단면·선형 추가를 직접 입력하는 창">✏️ 수동입력</button><button class="btn wide" id="folderBtn" title="서버에 업로드된 도면 폴더를 열어 읽기/쓰기/삭제">📁 도면 폴더열기</button></div>
       <div class="ahint"><span class="hint" id="convHint"></span><span class="hint" id="repHint"></span><span class="hint" id="capInfo">도면 폴더 —</span><span class="hint" id="capNote"></span><span class="hint" id="manHint"></span></div>
       <div id="pickBox" class="pickbox" hidden></div>
       <p class="hint" id="drwHint" style="margin:2px 0 0">선형개요도 · 종단면도 · 지보패턴개요도 · 평면도 · 작업구 일반도를 올린 뒤(올리기만 함) <b>⚙️ 변환 및 추출</b> → <b>📐 도면기준 선형 그리기</b>. 인식 못 한 도면은 <b>🧭 레이어 고르기</b>로 중심선을 직접 고릅니다.</p>
-    </div>
-    <div class="files" id="cpBox">
-      <div class="row"><b style="font-size:13.5px">📍 현장측량좌표</b><span class="sp" style="flex:1"></span>
+    </div></details>
+    <details class="files acard" id="cpBox" data-k="cp"><summary><span class="act">📍 현장측량좌표</span><span class="acnt" id="cpCnt"></span><span class="chev">▾</span></summary><div class="acb">
+      <div class="row arow">
         <label class="btn pri" id="cpAdd" title="기준점 좌표 파일을 불러옵니다 — CSV·TXT(점명, X, Y, Z) 또는 DXF·DWG(좌표 표 글자 · 이름 붙은 블록·점). 트래버스 관측 CSV(점명, 관측각, 거리)도 됩니다.">📂 좌표 불러오기<input type="file" id="cpFile" accept=".csv,.txt,.dat,.dxf,.dwg,.CSV,.TXT,.DXF,.DWG" multiple hidden></label><button class="btn" id="cpDelAll" hidden title="이 현장(프로젝트)의 현장측량좌표와 트래버스 관측을 모두 지웁니다">🗑 전체 삭제</button></div>
       <div id="cpList" class="fl"></div>
       <div class="abar"><button class="btn" id="cpEdit" title="기준점 좌표와 트래버스 관측(관측각·거리)을 직접 입력하고 저장합니다 — 저장하면 바로 검산">✏️ 좌표 입력 · 트래버스</button><button class="btn" id="cpGo" title="아래 📍 좌표확인 표로 갑니다 (트래버스 검산 결과 · 좌표 · 방위각)">📍 좌표확인 보기</button></div>
       <div class="ahint"><span class="hint" id="cpMsg"></span></div>
       <p class="hint" style="margin:2px 0 0">기준점(BM·TBM·도근점 등)은 보기 화면에 <b style="color:#c2185b">▼ 점명</b>으로 표시되고, 트래버스 관측을 넣으면 <b>각 폐합차 · 위치 폐합오차 · 정밀도</b>를 계산해 선형 자료 아래 <b>📍 좌표확인</b> 표에 좌표·방위각과 함께 보여 줍니다.</p>
-    </div>
-    <div class="files" id="svBox">
-      <div class="row"><b style="font-size:13.5px">📏 측량데이터</b><span class="sp" style="flex:1"></span>
+    </div></details>
+    <details class="files acard" id="svBox" data-k="sv"><summary><span class="act">📏 측량데이터</span><span class="acnt" id="svCnt"></span><span class="chev">▾</span></summary><div class="acb">
+      <div class="row arow">
         <label class="btn pri" id="svAdd" title="TMF(터널 단면 측량)·TPF(터널 선형·설계 단면) 파일을 서버로 올립니다. 여러 개를 한꺼번에 올릴 수 있습니다.">📂 측량데이터 불러오기<input type="file" id="svFile" accept=".tmf,.tpf,.TMF,.TPF" multiple hidden></label><button class="btn" id="svDelAll" hidden title="이 현장(프로젝트)의 측량데이터를 모두 지웁니다">🗑 전체 삭제</button></div>
       <div id="svList" class="fl"></div>
       <div class="abar"><button class="btn" id="svFolderBtn" title="서버에 올린 측량데이터(TMF·TPF) 폴더를 열어 내려받기/올리기/삭제">📁 측량폴더 열기</button><button class="btn" id="svvBtn" title="불러온 단면 측량을 원래 측량 프로그램과 같은 성과표로 봅니다 (A4 가로 인쇄)">👁 측량데이터 보기</button></div>
       <div class="ahint"><span class="hint" id="svCap">측량 폴더 —</span><span class="hint" id="svHint"></span><span class="hint" id="svMsg"></span></div>
-      <p class="hint" style="margin:2px 0 0"><b>TMF</b> = 측점별 단면 측량(여굴·미굴) · <b>TPF</b> = 터널 선형(시점·종점·방향·구배)과 설계 단면 — TPF를 올리면 3D 화면 오른쪽 위 작은 화면에 그 터널을 띄우고, 성과표 단면도 TPF 값으로 그립니다.</p>
-    </div>
+      <p class="hint" style="margin:2px 0 0"><b>TMF</b> = 측점별 단면 측량(여굴·미굴) · <b>TPF</b> = 터널 선형(시점·종점·방향·구배)과 설계 단면 — TPF를 올리면 3D 화면 오른쪽 위 작은 화면에 그 터널을 띄우고, 성과표 단면도 TPF 값으로 그립니다. 목록의 <b style="color:#00838f">🛤 TPF로 그리기</b>를 누르면 그 TPF 선형(청록색)으로 보기 화면을 그립니다.</p>
+    </div></details>
     <div id="msg"></div>
   </aside>
 
@@ -77,6 +79,7 @@
         <label class="f" title="공구 경계 측점을 3D·평면·종단에 세로 선과 이름표로 보여 줍니다"><input type="checkbox" id="showBound" checked> 🚧 공구 경계</label> <button type="button" class="btn" id="boundBtn" style="height:24px;padding:0 8px;font-size:11.5px">✏️ 경계</button>
         <label class="f" title="굴착관리도의 방향별 누계 굴진을 이 터널의 굴착 완료 구간(주황)으로 매일 자동 반영"><input type="checkbox" id="digLink"> 🔗 굴착관리도 연동</label> <button type="button" class="btn" id="digBtn" style="height:24px;padding:0 8px;font-size:11.5px">⚙️ 연동</button>
         <label class="f" title="📍 현장측량좌표 기준점을 보기 화면에 표시"><input type="checkbox" id="showCp" checked> 📍 기준점</label>
+        <label class="f" title="올린 TPF(터널 선형) 중심선을 청록색 선으로 겹쳐 그림 — 도면 선형(빨강)과 비교"><input type="checkbox" id="showTpf" checked> <span style="color:#00acc1;font-weight:700">━</span> 🛤 TPF 선형</label>
         <label class="f" title="보기 창 오른쪽 위 범례 (📈 종단 보기에서는 숨김 — 지보패턴·암반등급 색은 밑 종단 자료 표에)"><input type="checkbox" id="showLeg" checked> 범례</label>
       </div></details><details class="pmenu" id="lyMenu"><summary class="btn" title="터널 단면 층을 켜고 끔 (표준단면 자료일 때)">🧱 단면층(표준) ▾</summary><div class="pm-list" id="lyList"></div></details><details class="pmenu" id="lnMenu"><summary class="btn" title="본선 말고 도면·입력에 있는 다른 선형(상선·하선·경사갱 등)을 켜고 끔">🛤️ 선형 ▾</summary><div class="pm-list" id="lnList"><span class="hint" style="font-size:11px;padding:2px 6px">다른 선형이 없습니다</span></div></details>
       <span class="sep"></span><button class="btn" id="qtyBtn" title="구간(공구·보기 구간·갈래)별 지보패턴 종류·구간 수·연장과 굴진 횟수·강지보·록볼트 개수, 숏크리트·라이닝·굴착량">📊 지보 수량</button><button class="btn" id="gdBtn" title="시점·종점·분할 간격으로 나눈 터널 일반도(평면·종단·종단 자료·주요 구조물·터널 표준단면)">📄 일반도</button><span class="sep"></span><select id="jump" title="바로 가기" style="max-width:118px"><option value="">전체</option></select>

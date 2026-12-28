@@ -179,3 +179,17 @@ main .vbar{flex-wrap:wrap}#pbOut{margin-top:10px}#pbOut h2{display:flex;align-it
 #gdList label{display:flex;align-items:center;gap:6px;font-size:12px;padding:2px 4px;border-radius:5px;cursor:pointer;white-space:nowrap}
 #gdList label:hover{background:var(--th)}#gdList label.on{background:#1e88e522;font-weight:700}
 #gdList label span{flex:1;overflow:hidden;text-overflow:ellipsis}
+.lbl.tpf{background:#e0f7fa;border-color:#00acc1;color:#006064;font-weight:700}
+
+/* 왼쪽 입력 카드: 머리를 누르면 펼침/접힘 */
+.acard{border:1px solid var(--line);border-radius:10px;background:var(--card2);padding:0;display:block;overflow:hidden}
+.acard>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:9px 12px;font-weight:700;font-size:13.5px;user-select:none}
+.acard>summary::-webkit-details-marker{display:none}
+.acard>summary:hover{background:var(--th)}
+.acard .act{flex:none}.acard .acnt{flex:1;min-width:0;font-weight:400;font-size:11.5px;color:var(--mut);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acard .acnt b{color:var(--fg,inherit)}
+.acard .chev{flex:none;transition:transform .15s;color:var(--mut);font-size:12px}
+.acard:not([open]) .chev{transform:rotate(-90deg)}
+.acard[open]>summary{border-bottom:1px solid var(--line)}
+.acard>.acb{padding:8px 10px 10px;display:grid;gap:6px}
+.acard .arow{justify-content:flex-end;gap:6px;flex-wrap:wrap}.acard .arow>.btn,.acard .arow>label.btn{flex:1 1 auto;justify-content:center}
