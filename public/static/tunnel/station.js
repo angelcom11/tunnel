@@ -1,3 +1,4 @@
+import { secOf, famRows } from './auxstd.js';   // 🧱 부속 표준도(부대터널·정거장 환기구) — 연결통로·수직구 단면은 표준단면도가 먼저
 /* 🚉 정거장 — 도면(tunnel-conv dx_station)에서 읽은 터널 정거장·층·수직구(외부 구조물)·상부·연결통로를 3D와 구조물 일반도로
    model.stations[] = { name, s(중심), s0·s1(내측 시점·종점), sec{ex[[u,v]] (v=0 굴착 바닥, u + = 오른쪽), W, H, slabs, railTop},
      floors[{name, v(바닥 높이), t(슬래브 두께), v1}], long{els[{s, el, v}] (종단면도 EL 글자 = 그 v 높이 선), floors, Lchk},
@@ -5,6 +6,12 @@
           passages[{a[s, o], b[s, o], w, lab}], labels}, psecs{SPHx: {name, ex, W, H}}, pEL{v, lo, hi, n}, src{…} }
    높이: 종단면도 EL 글자가 있으면 그것(도면) · 없으면 본선 계획고 = 단면 궤도 위(railTop) (표에 근거 표시) */
 
+/* 연결통로 단면: 🧱 부대터널 표준단면도(계열 이름 = SPHx) > 정거장 일반도 안 단면 */
+export function passSec(st, lab, AX) {
+  const a = secOf(AX, lab), g = st.psecs && st.psecs[lab];
+  if (a && !a.circle) return { ex: a.ex, W: a.W, H: a.H, name: (g ? g.name + ' · ' : '') + a.name + ' 표준단면도', std: true };
+  return g || null;
+}
 export function stOf(ST, s, pad = 30) { return (ST || []).find(t => isFinite(t.s0) && s >= t.s0 - pad && s <= t.s1 + pad) || null; }
 /* 정거장 도면이 그리는 수직구와 같은 부속(이름 앞부분이 같고 측점 10 m 안) → 그 정거장 */
 export function ownShaft(ST, a) {
@@ -80,7 +87,7 @@ export function draw3D(st, H) {
   });
   // 🚶 연결통로: 평면 가운데 선 조각마다 그 이름(SPHx) 단면 모양 — 높이는 연결통로 EL
   if (pz) { const seen = new Set();
-    (st.plan.passages || []).forEach(p => { const A = so2ne(at, p.a[0], p.a[1]), B = so2ne(at, p.b[0], p.b[1]), ps = p.lab && st.psecs && st.psecs[p.lab];
+    (st.plan.passages || []).forEach(p => { const A = so2ne(at, p.a[0], p.a[1]), B = so2ne(at, p.b[0], p.b[1]), ps = p.lab && passSec(st, p.lab, H.AX);
       const prof = ps ? ps.ex : [[-p.w / 2, 0], [p.w / 2, 0], [p.w / 2, .3], [-p.w / 2, .3]];
       tag(new THREE.Mesh(extrude(prof, { ...A, Z: pz.z }, { ...B, Z: pz.z }), mat(0x8a6ad0, ps ? .45 : .7, !ps)));
       if (p.lab && !seen.has(p.lab)) { seen.add(p.lab); tag(label(`${p.lab}${ps ? ' ' + ps.name : ''}${ps ? '' : ' (단면 없음·자리만)'}`, 'acc', P3((A.N + B.N) / 2, (A.E + B.E) / 2, pz.z + (ps ? ps.H : 1) + 1.5))); } });
@@ -121,6 +128,11 @@ export function wsHTML(st, U) {
     t += `<line x1="0" y1="${Y(-.6)}" x2="0" y2="${Y(sec.H + .8)}" stroke="#d32f2f" stroke-dasharray="14 4 3 4"/><text x="${X(-sec.W / 2)}" y="${Y(-1.6)}" class="t">폭 ${f3(sec.W, 2)} m · 높이 ${f3(sec.H, 2)} m · 바닥 EL ${b.toFixed(2)} (${esc(sec.name || '')}, ${fmtS(sm, 1)})</text>`;
     sv = `<svg viewBox="${X(-sec.W / 2 - 7)} ${Y(sec.H + 2)} ${((sec.W + 16) * K).toFixed(0)} ${((sec.H + 5) * K).toFixed(0)}" xmlns="http://www.w3.org/2000/svg">${ST}<g>${t}</g></svg>`;
   }
+  const shStd = s => {   // 🧱 정거장 환기구 표준도(같은 계열 SPVx): 패턴별 굴착경·내경 — 평면 지름과 맞춰 봄
+    const f = s.lab && famRows(U.AX, s.lab); if (!f) return '';
+    const r = f.rows.filter(x => x.sec && x.sec.circle); if (!r.length) return '';
+    const din = [...new Set(r.map(x => x.sec.Din))], ok = din.some(v => Math.abs(v - s.D) < .05);
+    return `<br>🧱 표준도 ${esc(s.lab)}: ` + r.map(x => `${esc(x.p)} 굴착경 ${x.sec.D}${x.d && x.d.ts ? ` · ts ${x.d.ts}` : ''}`).join(' / ') + ` · 내경 ${din.join('/')} m ${ok ? '(평면 내경과 같음 ✅)' : '(⚠️ 평면 내경 ' + s.D + ' m와 다름)'}`; };
   const R = (k2, v) => `<tr><th style="text-align:left;position:static;width:220px">${k2}</th><td class="l">${v}</td></tr>`;
   const b0 = baseEL(st, (st.s0 + st.s1) / 2, at), q = at((st.s0 + st.s1) / 2);
   const els = (st.long && st.long.els) || [];
@@ -134,10 +146,10 @@ export function wsHTML(st, U) {
     `내경 ${s.D} m${s.Dex ? ` · 굴착경 ${s.Dex} m` : ''} · 정거장 ${s.o > 0 ? '왼쪽' : '오른쪽'} ${f3(Math.abs(s.o), 2)} m · ${fmtS(s.s, 2)}` +
     (isFinite(s.top) ? `<br>EL ${s.bot.toFixed(2)} ~ ${s.top.toFixed(2)} (지상 = 부지정지고)${isFinite(s.cut) ? ` · 개착 구간 ${s.cut.toFixed(2)} ~ ${s.top.toFixed(2)} · 터널 구간 ${s.bot.toFixed(2)} ~ ${s.cut.toFixed(2)}` : ''}` +
       ((s.bands || []).length ? '<br>지보패턴(위→아래): ' + s.bands.map(b => `${esc(b.pat)}${b.how ? '(' + esc(b.how) + ')' : ''} ${(b.z1 - b.z0).toFixed(1)}m`).join(' → ') : '') +
-      (s.up ? `<br>상부(지표 위 ~ EL ${s.up.z.toFixed(2)}): ${(s.up.items || []).map(esc).join(', ') || '이름 없음'}` : '<br>상부: 지표 위 구조물 도면 없음')
+      (s.up ? `<br>상부(지표 위 ~ EL ${s.up.z.toFixed(2)}): ${(s.up.items || []).map(esc).join(', ') || '이름 없음'}` : '<br>상부: 지표 위 구조물 도면 없음') + shStd(s)
       : '<br>높이 <b>?</b> — 이 수직구 단면도(○○수직구(D=…) 제목)가 없음')); });
   if (pl && (pl.passages || []).length) { const by = {}; pl.passages.forEach(p => { const k2 = p.lab || '?'; (by[k2] = by[k2] || []).push(p); });
-    rows += R('🚶 연결통로', Object.entries(by).map(([k2, L]) => { const ps = st.psecs && st.psecs[k2]; return `<b>${esc(k2)}</b>${ps ? ' ' + esc(ps.name) + ` 폭 ${f3(ps.W, 2)} × 높이 ${f3(ps.H, 2)} m` : ' (단면 도면 없음 — 평면 자리만)'} · ${L.length}조각 ${f3(L.reduce((a, p) => a + Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]), 0), 1)} m`; }).join('<br>') + (pz ? `<br><span class="hint">바닥 높이 EL ${pz.z.toFixed(2)} — ${esc(pz.how)}</span>` : '')); }
+    rows += R('🚶 연결통로', Object.entries(by).map(([k2, L]) => { const ps = passSec(st, k2, U.AX); return `<b>${esc(k2)}</b>${ps ? ' ' + esc(ps.name) + ` 폭 ${f3(ps.W, 2)} × 높이 ${f3(ps.H, 2)} m` : ' (단면 도면 없음 — 평면 자리만)'} · ${L.length}조각 ${f3(L.reduce((a, p) => a + Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]), 0), 1)} m`; }).join('<br>') + (pz ? `<br><span class="hint">바닥 높이 EL ${pz.z.toFixed(2)} — ${esc(pz.how)}</span>` : '')); }
   rows += R('출처', Object.entries(st.src || {}).map(([k2, v]) => `${esc(k2)}: ${esc(v)}`).join('<br>'));
   return { plan, sec: sv, rows };
 }

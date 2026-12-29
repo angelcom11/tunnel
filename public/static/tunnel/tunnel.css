@@ -270,3 +270,6 @@ html[data-theme=dark] .pgSt.on{background:#173a5e;color:#cfe6ff}
 .progDlg .pgFt{display:flex;gap:6px;align-items:center;font-size:12px}
 .progPill{position:fixed;right:16px;bottom:16px;z-index:300;padding:8px 14px;border-radius:20px;border:0;background:#1e88e5;color:#fff;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer}.progPill.end{background:#2e7d32}
 @media (max-width:600px){.progDlg{inset:auto 8px 8px 8px;width:auto;max-height:60vh}}
+/* 🧱 부속 구조물 표준도 */
+#axCard .secwrap{grid-template-columns:minmax(0,.75fr) minmax(0,1.5fr)}#axSvg svg{width:100%;height:auto;max-height:420px;display:block;background:#fbfcfe;border:1px solid var(--line);border-radius:8px}
+#axTbl td,#axTbl th{white-space:nowrap;font-size:12px}#axTbl td.l{white-space:normal}@media (max-width:1000px){#axCard .secwrap{grid-template-columns:minmax(0,1fr)}}

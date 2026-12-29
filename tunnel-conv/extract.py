@@ -97,8 +97,14 @@ def analyze(doc, log=print, name=''):
         if sc: res['section'] = sc
         sp = extract_spec(doc, T, log, name)
         if sp: res['spec'] = sp
-        if not sc and not sp and not ps:
-            log('표준단면도·지보패턴표로 보이지만 단면·표를 읽지 못했습니다')
+    try:   # 🧱 부속 구조물 표준도 (횡갱·수직구·부대터널·정거장 환기구·방향전환소 — dx_auxstd)
+        import dx_auxstd
+        ax = dx_auxstd.read(doc, T, log, name)
+        if ax: res['auxstd'] = ax; kinds.append('auxstd')
+    except Exception as e:
+        log('부속 표준도 읽기 실패: ' + str(e)[:200])
+    if 'std' in kinds and not res.get('section') and not res.get('spec') and not ps and 'auxstd' not in res:
+        log('표준단면도·지보패턴표로 보이지만 단면·표를 읽지 못했습니다')
     if GN and ('profile' not in res or 'pattern' not in res):   # 다른 설계사 지질·지보패턴 계획도: 종단 그림 + 밑 띠 표
         try:
             ax = GN.g_axes(doc, T, log)
@@ -139,6 +145,7 @@ def analyze(doc, log=print, name=''):
         log('정거장 읽기 실패: ' + str(e)[:200])
     if 'lines' in res and 'lines' not in kinds: kinds.append('lines')
     if 'rock' in res and 'rock' not in kinds: kinds.append('rock')
+    if 'auxstd' in res and 'auxstd' not in kinds: kinds.append('auxstd')
     res['kinds'] = [k for k in kinds if k in res] + (['section'] if 'section' in res else []) + (['spec'] if 'spec' in res else []) + (['patsec'] if 'patsec' in res else [])
     res['kinds'] = [k for k in res['kinds'] if k != 'std']
     res.pop('_cl', None)

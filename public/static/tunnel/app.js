@@ -12,7 +12,8 @@ import * as SVY from './survey.js';
 import { RAD, tmFwd, tmInv, tileXY, tileLL } from './geo.js';
 import { createProgress } from './progress.js';
 import * as JNC from './junction.js';
-import * as STN from './station.js';   // 🚉 정거장(터널 정거장 층·외부 수직구·상부·연결통로) 도면   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
+import * as STN from './station.js';
+import * as AXS from './auxstd.js';   // 🧱 부속 구조물 표준도(횡갱·수직구·부대터널·정거장 환기구·방향전환소)   // 🚉 정거장(터널 정거장 층·외부 수직구·상부·연결통로) 도면   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
 
 const $ = id => document.getElementById(id);
 const KEY = 'tunnel.v1';
@@ -617,7 +618,7 @@ async function build0() {
   M = { plan, prof, fine, at, acc, dig, W, H: HH, shape, PAT, STY, r0, r1, base, isStd, vc, profx: d.profx || null, accSrc: d.accSrc || null, stdAux: d.stdAux || null, rock: d.rock || [], digAuto, tpfB, lsel: lselDrawn(), tpfBr: TB };
   const CLC = tpfB ? TPF_COL : 0xff1744;   // 중심선 색: 도면 기준 = 빨강, TPF 기준 = 청록
   RGRADE = rockGrades(d.rock || []);
-  M.accGeo = accGeo; M.extra = []; M.ZON = ZON; M.SSEC = d.structSec || {}; M.JN = d.junc || {}; M.ST = d.stations || []; M.BLAST = BLAST; M.XR = XR;
+  M.accGeo = accGeo; M.extra = []; M.ZON = ZON; M.SSEC = d.structSec || {}; M.JN = d.junc || {}; M.ST = d.stations || []; M.AX = d.auxStd || {}; M.BLAST = BLAST; M.XR = XR;
   renderLegend();
 
   clearWorld();
@@ -854,6 +855,7 @@ async function build0() {
   $('sum').textContent = `연장 ${f3(L, 3)}m · ${fmtS(plan.s0)} ~ ${fmtS(plan.s1)}` + (RL < L - 1 ? ` · 보기 ${fmtS(r0, 0)} ~ ${fmtS(r1, 0)} (${f3(RL, 0)}m)` : '') +
     (dug ? ` · 굴착 ${f3(dug, 1)}m` : '') + (deep.length ? ` · 깊이(GL−EL) ${Math.min(...deep).toFixed(1)} ~ ${Math.max(...deep).toFixed(1)}m` : '') + (PAT.length ? ` · 지보패턴 ${Object.keys(patLen).length}종` : '') + (() => { const G = ZON.filter(z => /공구/.test(z.kind)); return G.length ? ` · ${G.map(z => `${z.name} ${f3(z.b - z.a, 0)}m`).join(' · ')}` : ''; })() + brTxt;
   renderData(); renderAcc(); try { cpDraw(); renderCp(); } catch (e) { console.warn('cp', e); }
+  try { AXS.mountCard($('axCard'), M.AX, { esc }); } catch (e) { console.warn('auxstd', e); }
   try { tpfDraw(); } catch (e) { console.warn('tpf', e); }
   try { lselRender(); } catch (e) { }
   // 굴착량 = 구간마다 (가운데 측점 굴착 단면적 × 길이) — 적용단면이 바뀌는 곳에서 나눠 계산
@@ -1024,7 +1026,7 @@ function drawStruct(a, ai, g, mat, col, hsel, fine, dev) {
   if (k === '정거장') {   // 🚉 정거장 도면(dx_station)이 있으면 대공동·층·수직구·상부·연결통로, 없으면 적용단면 '정거장' 구간 띠 (폭·높이는 지어내지 않음)
     const so = STN.stOf(M.ST, a.s);
     if (so) { const mine = (M.acc || []).map((b, j) => [b, j]).filter(([b]) => structKind(b) === '정거장' && STN.stOf(M.ST, b.s) === so).sort((x, y) => Math.abs(x[0].s - (so.s ?? x[0].s)) - Math.abs(y[0].s - (so.s ?? y[0].s)))[0];
-      if (mine && mine[1] === ai) STN.draw3D(so, { THREE, world, P3, at: M.at, label, extrude, SMat, r0: M.r0, r1: M.r1, ai, hsel });
+      if (mine && mine[1] === ai) STN.draw3D(so, { THREE, world, P3, at: M.at, label, extrude, SMat, r0: M.r0, r1: M.r1, ai, hsel, AX: M.AX });
       return true; }
     const st = (M.STY || []).find(x => /정거장/.test(x.p) && a.s >= x.a - 50 && a.s <= x.b + 50);
     return structBand(a, ai, st ? st.a : a.s - 3, st ? st.b : a.s + 3, col, hsel); }
@@ -1297,7 +1299,7 @@ function drawWs(i) {
     auxRows(row) + (g.jn && (g.jn.ev || []).length ? row('🔗 접속부 도면 근거', g.jn.ev.map(esc).join('<br>') + ((g.jn.warn || []).length ? '<br>⚠️ ' + g.jn.warn.map(esc).join('<br>⚠️ ') : '') + (g.jn.file ? `<br><span class="hint">${esc(g.jn.file)}</span>` : '')) : '') + row('출처', accSrcTxt(a));
 }
 function drawStation(a, st) {   // 🚉 정거장 도면: 평면(측점 →, 위 = 진행 방향 왼쪽) · 단면(층) · 요약 표
-  const r = STN.wsHTML(st, { at: M.at, esc, f3, fmtS });
+  const r = STN.wsHTML(st, { at: M.at, esc, f3, fmtS, AX: M.AX });
   $('wsNote').textContent = '평면은 측점 방향(→)으로 편 그림 · 위 = 진행 방향 왼쪽, 단면은 정거장 단면도(층)';
   $('wsPlan').innerHTML = r.plan || '<p class="hint">정거장 평면(일반도)이 없음</p>'; $('wsSec').innerHTML = r.sec || '<p class="hint">정거장 단면도가 없음</p>';
   $('wsTbl').innerHTML = r.rows; wsFitAll();

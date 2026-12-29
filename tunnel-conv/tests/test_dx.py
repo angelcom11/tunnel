@@ -66,3 +66,16 @@ STA.merge([dict(name='일반도', res={'station': dict(meta=dict(name='가정거
 _f = _o['stations'][0]['floors']
 assert [f['name'] for f in _f] == ['승강장층', '대합실층'] and _f[0]['v'] == 3.0 and _f[1]['v'] == 6.0 and _rep[0][3] == 'warn', (_f, _rep)   # 두께 없는 선(5.0)은 층 아님 · 평면 없음 = warn
 print('dx_station 점검 통과')
+
+# 🧱 부속 구조물 표준도 (dx_auxstd) — 이름 고르기 · 원 판정 · 치수 두께 합치기
+import dx_auxstd as AXS
+assert AXS.aux_key('128. 경사갱 방향전환소 표준지보패턴표') == '방향전환소' and AXS.aux_key('001~015_터널정거장 부대터널 표준단면도') == '부대터널'
+assert AXS.aux_key('006~010_터널정거장 환기구 표준지보패턴표') == '정거장환기구' and AXS.aux_key('199_ 본선 횡갱 표준단면도(1)') == '횡갱' and AXS.aux_key('105_ 본선 수직구 표준지보패턴도') == '작업구'
+assert AXS.wanted('200. 본선 횡갱 표준단면도(2).dwg') and not AXS.wanted('본선 횡갱 강지보 상세도.dwg') and not AXS.wanted('복선터널 표준단면도.dwg')
+_C = [((_m.cos(k * _m.pi / 16) * 7000, _m.sin(k * _m.pi / 16) * 7000), (_m.cos((k + 1) * _m.pi / 16) * 7000, _m.sin((k + 1) * _m.pi / 16) * 7000), 'CS-EXCV') for k in range(32)]
+assert AXS._is_circle(_C) and not AXS._is_circle([((-5000, 0), (5000, 0), 'E'), ((5000, 0), (5000, 9000), 'E'), ((5000, 9000), (-5000, 9000), 'E'), ((-5000, 9000), (-5000, 0), 'E')] * 6)
+assert AXS.NAME_RE.match('SPHA S=30') and AXS.NAME_RE.match('Type-1') and AXS.NAME_RE.match('SPVB - 2') and AXS.NAME_RE.match('표 준 단 면 도') and not AXS.NAME_RE.match('설계굴착선')
+_o, _r = {}, []
+AXS.merge([dict(name='a', res={'auxstd': dict(key='부대터널', secs=[dict(name='SPHC S=30', fam='SPHC', ex=[[0, 0]], W=10.04, H=9.42, circle=False, how='x', dimOk=True)], spec={'SPHC-1': ['61', '', '', '80 (고강도)', '', '', '', '400 (철근)', '', '', '']})})], _o, _r)
+assert 'SPHC' in _o['auxStd']['부대터널']['secs'] and _o['auxStd']['부대터널']['dims']['SPHC-1'] == {'ts': 80.0, 'T': 400.0} and _o['auxStd']['부대터널']['fams'] == {'SPHC': ['SPHC-1']}, _o
+print('dx_auxstd 점검 통과')

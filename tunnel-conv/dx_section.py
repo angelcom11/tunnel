@@ -304,7 +304,7 @@ def extract_sections(doc, T, log, name=''):
     return out or None
 
 
-SPEC_ROWS = [('RMR', 0), ('Q-System', 9), ('굴착공법', 1), ('굴진장', 2), ('숏크리트', 3), ('길이', 4), ('종방향/횡방향', 5), ('종/횡간격', 5), ('규격/간격', 6), ('콘크리트라이닝', 7), ('내부라이닝', 7), ('보조공법', 8), ('인버트', 10)]
+SPEC_ROWS = [('RMR', 0), ('Q-System', 9), ('Q-값', 9), ('Q값', 9), ('굴착공법', 1), ('굴진장', 2), ('숏크리트', 3), ('길이', 4), ('종방향/횡방향', 5), ('종/횡간격', 5), ('규격/간격', 6), ('규격', 6), ('간격(m)', 6), ('콘크리트라이닝', 7), ('내부라이닝', 7), ('보조공법', 8), ('인버트', 10)]
 
 
 def extract_spec(doc, T, log, name=''):
@@ -338,9 +338,10 @@ def extract_spec(doc, T, log, name=''):
                 tn = re.sub(r'\s+', '', t)
                 for name, k in SPEC_ROWS:
                     if tn.startswith(re.sub(r'\s+', '', name)) or (name == '규격/간격' and tn.startswith('강지보재')):
-                        labs.append((y, k))
+                        labs.append((y, k, tn.startswith('간격(')))
         nxt = min([y for x, y in heads if y < hy - 100 and abs(x - hx) < 3000], default=hy - deep)
-        labs = sorted({(round(y), k) for y, k in labs if y > nxt}, reverse=True)
+        sub = {round(y) for y, k, g in labs if g}   # 강지보 '규격' 줄 밑 '간격(m)' 줄 → 같은 칸에 ' / '로 이어 붙임
+        labs = sorted({(round(y), k) for y, k, g in labs if y > nxt}, reverse=True)
         if not labs:
             continue
         # 같은 항목 이름이 두 줄(강지보재 + 규격/간격)이면 아래쪽 하나만
@@ -355,7 +356,8 @@ def extract_spec(doc, T, log, name=''):
                 up = (L2[j - 1][0] + ly) / 2 if j else ly + 750
                 dn = (L2[j + 1][0] + ly) / 2 if j + 1 < len(L2) else ly - 1100
                 cell = sorted(((y, x, t.strip()) for lay, x, y, t, r in T if bnd[ci] <= x < bnd[ci + 1] and dn < y <= up and t.strip()), key=lambda c: (-c[0], c[1]))
-                row[k] = ' '.join(c[2] for c in cell)
+                v = ' '.join(c[2] for c in cell)
+                row[k] = (row[k] + ' / ' + v if v else row[k]) if ly in sub and row[k] else v
             out[key][pn] = row
     if gen_names:   # 다른 설계사 단면형식 이름 PDA-3-1 · PDB-3-1 → 지보패턴 띠의 PD-3-1 로도 찾게
         for v in out.values():

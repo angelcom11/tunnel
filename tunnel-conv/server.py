@@ -76,7 +76,7 @@ def limits_view():
 
 load_limits()
 LOCK = threading.Lock()
-EXTRACT_VER = 25   # extract.py 규칙이 바뀌면 올림 → 켜질 때 다시 처리
+EXTRACT_VER = 26   # extract.py 규칙이 바뀌면 올림 → 켜질 때 다시 처리
 Q = queue.Queue()
 STARTED = time.time()
 ERRS = []   # 최근 오류 (상태판)

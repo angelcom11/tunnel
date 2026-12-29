@@ -53,6 +53,7 @@ tunnel-conv/    도면 서비스 (Python, HTTP :8790)
   dx_profile.py    종단 선형 (계획고·지반고·종단 표·범례표·수직 그리드)
   dx_pattern.py    지보패턴개요도 (지보패턴·적용단면·발파 띠, 부속, 공구·도엽, 암반분류표)
   dx_section.py    표준단면도·표준지보패턴표·패턴별 단면·작업구 일반도 (수직구 SHT·횡갱 PHT 포함)
+  dx_auxstd.py     🧱 부속 구조물 표준도: 횡갱·수직구·부대터널·정거장 환기구·방향전환소 단면(축척 확인)·지보패턴표·치수표
   dx_station.py    🚉 정거장: 터널 정거장 단면·층·종단 EL · 외부 수직구(부지정지고·지보패턴 띠·상부) · 연결통로 평면/단면
   dx_junction.py   🔗 접속부 일반도: 평면 수직구 원→횡갱 벽 가운데 선→본선 중심선 경로(꺾임 포함)·패턴 치수 구간·EL·근거
   dx_land.py       용지도·지적 편입 필지
@@ -69,6 +70,7 @@ public/
   tunnel-help.html   사용법 (/tunnel/help)
   login.html · admin.html
   static/tunnel/
+    auxstd.js        🧱 부속 구조물 표준도 카드(종류·계열 → 단면 그림·패턴 표)
     station.js       🚉 정거장 3D(대공동·층 슬래브·수직구·상부·연결통로)·구조물 일반도
     junction.js      🔗 접속부(수직구↔횡갱↔본선) 도면 경로 → 세계 좌표·지보패턴 구간
     edit/            ✏️ 편집 모듈 — index.js(들머리) · capture.js(보기 화면 → 레이어 문서) · core.js(편집 창·되돌리기·등록) · plugins.js(기능 목록: 넣고 빼거나 같은 id로 바꿔 끼움) · tools/(그리기·거리 재기·지우기) · export/(DXF·PDF·PNG·인쇄)

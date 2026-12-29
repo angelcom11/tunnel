@@ -178,7 +178,7 @@ def decimate(P, n):
 SEC_TITLE = re.compile(r'^(일반|도심)\s*(직선|곡선)\s*(4\.[0-9])\s*m?$')
 
 
-SHAFT_PAT_RE = re.compile(r'[A-Z]{1,3}-\d+(-\d+)?$')   # 수직구·횡갱·기재갱 표의 패턴 칸 (SHT-1 · SH-2 · PA-1 · PHT-2 · RM-3) — '구 분' 머리 줄에서만 씀
+SHAFT_PAT_RE = re.compile(r'[A-Z]{1,4}-\d+(-\d+)?$')   # 수직구·횡갱·기재갱 표의 패턴 칸 (SHT-1 · SH-2 · PA-1 · PHT-2 · RM-3) — '구 분' 머리 줄에서만 씀
 
 
 def pat_norm(t, shaft=False):
@@ -294,12 +294,15 @@ def _resample(P, n=28):
     return out
 
 
-AUX_KEYS = ('작업구', '횡갱', '기재갱')   # 본선 단면이 아닌 장 — 수직구(작업구·연직갱), 그 횡갱(연결터널), 기재갱: model.stdAux 로 따로
+AUX_KEYS = ('작업구', '횡갱', '기재갱', '부대터널', '정거장환기구', '방향전환소')   # 본선 단면이 아닌 장 — 수직구(작업구·연직갱), 그 횡갱(연결터널), 기재갱: model.stdAux 로 따로
 
 
 def one_key(name):
     """장 제목(일반 직선 4.4 …)이 없는 한 장짜리 표준단면도·지보패턴표의 이름 — 파일 이름에서"""
     n = name or ''
+    if re.search(r'방향\s*전환소', n): return '방향전환소'   # 🧱 부속 구조물 (dx_auxstd) — 경사갱·본선 장과 섞지 않음
+    if re.search(r'부대\s*터널', n): return '부대터널'
+    if re.search(r'정거장\s*환기구|터널\s*정거장.*환기구', n): return '정거장환기구'
     if re.search(r'경사', n): return '경사갱'
     if re.search(r'횡갱|연결\s*터널', n) or re.search(r'연결\s*통로', n) and re.search(r'작업구|수직구|연직갱|환기구', n): return '횡갱'
     if re.search(r'기재갱', n): return '기재갱'
