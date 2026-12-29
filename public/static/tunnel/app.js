@@ -1143,11 +1143,11 @@ function renderData() {
 }
 /* ---------- 작업구 일반도 (평면 + 단면 A-A) ---------- */
 function auxRows(row) {   // 작업구 표준지보패턴표(SHT-…) · 횡갱 표준단면도 치수표(PHT-… ts) — 도면에 있을 때만
-  const X = (M.stdAux || {}).sheets || {}, H = (M.stdAux || {}).specHead || [];
+  const X = (M.stdAux || {}).sheets || {}, H = ['RMR', '굴착공법', '굴진장(m)', '숏크리트', '록볼트 길이(m)/개수', '록볼트 종/횡(m)', '강지보', '라이닝'];   // 수직구·횡갱 표는 굴진장이 좌/우·상/하반 등 도면마다 달라 이름만
   let o = '';
   for (const [k, sh] of Object.entries(X)) {
     if (sh.spec) o += row(`${k} 지보패턴표 (도면)`, Object.entries(sh.spec).map(([pn, r]) => `<b>${esc(pn)}</b> ` + [0, 1, 2, 3, 4, 5, 6, 7].filter(c => r[c] && r[c] !== '-').map(c => `${esc(H[c] || '')} ${esc(r[c])}`).join(' · ')).join('<br>'));
-    if (sh.TS) o += row(`${k} 숏크리트 두께 (도면 치수표)`, Object.entries(sh.TS).map(([pn, v]) => `${esc(pn)} ${f3(v, 0)}mm`).join(' · '));
+    if (sh.TS) o += row(`${k} 숏크리트 두께 (도면 치수표)`, Object.entries(sh.TS).sort((p1, p2) => p1[0].localeCompare(p2[0], 'ko', { numeric: true })).map(([pn, v]) => `${esc(pn)} ${f3(v, 0)}mm`).join(' · '));
   }
   return o;
 }
@@ -2270,7 +2270,7 @@ $('drwDelAll').onclick = async () => {
 function showReport(j) {
   $('repDlg').showModal(); $('repAt').textContent = j.at ? `${new Date(j.at * 1000).toLocaleString('ko-KR')} · ${j.files || ''}개 도면 · ${j.by === '자동' ? '도면이 바뀔 때 자동 추출' : esc(j.by || '')}` : '';
   const m = j.model, cnt = t => (t || '').split('\n').filter(l => l.trim() && !l.startsWith('#')).length, SHS = Object.assign({}, m.std ? m.std.sheets : {}, ...Object.entries((m.stdAux || {}).sheets || {}).map(([k, v]) => ({ [`[${k}]`]: v }))), sh = Object.keys(SHS);
-  $('repSum').innerHTML = [['평면선형', cnt(m.plan) + '줄'], ['종단', cnt(m.prof) + '줄'], ['부속', cnt(m.acc) + '곳'], ['지보패턴', cnt(m.pat) + '구간'], ['적용단면', cnt(m.stype) + '구간'], ['공구·도엽', cnt(m.zone) + '줄'], ['표준단면 장', sh.length ? sh.length + '장' : '없음']]
+  $('repSum').innerHTML = [['평면선형', cnt(m.plan) + '줄'], ['종단', cnt(m.prof) + '줄'], ['부속', cnt(m.acc) + '곳'], ['지보패턴', cnt(m.pat) + '구간'], ['적용단면', cnt(m.stype) + '구간'], ['공구·도엽', cnt(m.zone) + '줄'], ['표준단면 장', m.std ? Object.keys(m.std.sheets).length + '장' : '없음'], ...(m.stdAux ? [['작업구·횡갱 장', Object.keys(m.stdAux.sheets).length + '장']] : [])]
     .map(([k, v]) => `<span class="kb" style="font-size:12px!important;padding:2px 8px">${k} ${v}</span>`).join(' ');
   $('repStd').innerHTML = sh.length ? '<tr><th>표준단면 장</th><th>일반단면</th><th>인버트</th><th>일반단면 패턴</th><th>치수표</th><th>지보패턴표</th></tr>' + sh.map(n => { const v = SHS[n];
     return `<tr><td class="l">${esc(n)}</td><td>${v.gen ? '✅' : '—'}</td><td>${v.inv ? '✅' : '—'}</td><td class="l">${esc((v.genPats || []).join(', '))}${v.byPat ? `${(v.genPats || []).length ? ' · ' : ''}패턴별 단면 ${Object.keys(v.byPat).length}개 (${esc(Object.keys(v.byPat).join(', '))})` : ''}</td><td>${v.T ? Object.keys(v.T).length : 0}</td><td>${v.spec ? Object.keys(v.spec).length + '패턴' : '—'}</td></tr>`; }).join('') : '';
