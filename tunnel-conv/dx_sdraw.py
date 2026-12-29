@@ -86,6 +86,37 @@ def _is_table(b, S, TX, h):
     return sum(1 for x, y, t, hh in TX if b[0] <= x <= b[2] and b[1] <= y <= b[3]) > 8
 
 
+def _role(t):
+    t = re.sub(r'\s+', '', t)
+    if '평면' in t: return 'plan'
+    if re.search(r'입면|정면|측면|배면', t): return 'elev'
+    if '종단' in t: return 'long'
+    if '횡단' in t: return 'trans'
+    if '단면' in t or 'SECTION' in t.upper(): return 'sec'
+    return 'det'
+
+
+def _shape(S, b, fac):
+    """그림 선 → 바깥 윤곽 링 + 빈 칸 링들 (그림 왼쪽 아래 = 0, 단위 = 도면 치수 값). 면 두께(2·넓이/둘레)가 그림 짧은 변의 15% 넘고
+    넓이가 윤곽의 4% 넘는 면 = 빈 칸(방·통로), 나머지 = 콘크리트(벽·슬래브)"""
+    from shapely.geometry import LineString
+    from shapely.ops import unary_union, polygonize
+    if len(S) > 6000: return None
+    L = [LineString([a, c]) for a, c in S if math.dist(a, c) > 1e-6]
+    if len(L) < 3: return None
+    F = [f for f in polygonize(unary_union(L)) if f.area > 0]
+    if not F: return None
+    sil = unary_union([f.buffer(0) for f in F])
+    big = max(getattr(sil, 'geoms', [sil]), key=lambda g: g.area)
+    w, h = b[2] - b[0], b[3] - b[1]; tol = max(w, h) * 0.002
+    short = min(big.bounds[2] - big.bounds[0], big.bounds[3] - big.bounds[1])
+    voids = [f for f in F if big.contains(f.representative_point()) and 2 * f.area / max(f.length, 1e-9) > 0.15 * short and f.area > 0.04 * big.area and f.area < 0.9 * big.area]
+    tr = lambda g: [[round(float(x - b[0]) * fac, 1), round(float(y - b[1]) * fac, 1)] for x, y in g.simplify(tol).exterior.coords]
+    out = dict(out=tr(big), voids=[tr(f) for f in voids][:30], ext=[round(float(w) * fac, 1), round(float(h) * fac, 1)],
+               sil=[round(float(big.bounds[k] - b[k % 2]) * fac, 1) for k in range(4)])
+    return out
+
+
 def _segs(e):
     t = e.dxftype()
     try:
@@ -220,7 +251,9 @@ def read(doc, T, log, name):
             ang = (e.dxf.get('angle', 0) or 0) % 180
             if e.dimtype in (0, 32) and abs(ang - 90) < 5: a = 90
             elif e.dimtype in (0, 32) and (ang < 5 or ang > 175): a = 0
-            dims.append((sum(q.x for q in pts) / len(pts), sum(q.y for q in pts) / len(pts), round(val, 3), a))
+            try: meas = float(e.get_measurement())
+            except Exception: meas = 0
+            dims.append((sum(q.x for q in pts) / len(pts), sum(q.y for q in pts) / len(pts), round(val, 3), a, meas))
         except Exception:
             pass
     unit = None
@@ -240,6 +273,8 @@ def read(doc, T, log, name):
                      els=sorted({float(m[1]) for x, y, s, h in TX if inb(b, x, y, k) for m in [EL_RE.search(s)] if m})[:20],
                      box=[round(float(b[2] - b[0]), 1), round(float(b[3] - b[1]), 1)])
             o['_bb'] = b
+            R = sorted(d[2] / d[4] for d in D if d[4] > 1e-9)   # 화면 치수 값 ÷ 그린 길이 = 이 그림의 배율 (상세도는 크게 그림)
+            o['fac'] = round(R[len(R) // 2], 4) if R and (R[-1] - R[0]) < 0.02 * R[len(R) // 2] + 1e-9 else (1.0 if not R else None)
         out_v.append(o)
     # 그림 선 (미리 보기): 무리 선 중 그림 층(없으면 무리 전부), 그림 하나 1,500토막 · 파일 하나 12,000토막
     total = 0
@@ -251,6 +286,16 @@ def read(doc, T, log, name):
         b = o['_bb']; q = max(b[2] - b[0], b[3] - b[1]) / 4000 or 1
         o['seg'] = [[round((a[0] - b[0]) / q), round((a[1] - b[1]) / q), round((c[0] - b[0]) / q), round((c[1] - b[1]) / q)] for a, c in S]
         o['q'] = float(q); total += len(S)
+    for o, v in zip(out_v, V):   # 🧊 입체용 모양: 바깥 윤곽(실루엣) + 빈 칸(방·통로 — 두께가 두꺼운 면)
+        if 'cls' not in v or not o.get('fac'): continue
+        I = [i for r in v['cls'] for i in CB[r][4]]
+        S = [s for i in I if DRAW_L.search(G[i][0].dxf.layer) for s in G[i][1]] or [s for i in I for s in G[i][1]]
+        try:
+            sh = _shape(S, o['_bb'], o['fac'])
+            if sh: o.update(sh)
+        except Exception as e:
+            log('구조물 도면 윤곽 실패: ' + str(e)[:120])
+        o['role'] = _role(o['title'])
     for o in out_v: o.pop('_bb', None)
     tabs = []   # 표 글자 (줄 = y, 칸 = x 차례) — 규격표·수량표 값은 여기서 그대로 봄
     for b in sorted(TB, key=lambda b: (-b[3], b[0]))[:4]:

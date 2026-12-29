@@ -3,6 +3,8 @@
    보기 그림 선·표 글자는 GET /files/<fid>/sdraw 로 고를 때만 받음 (model 을 가볍게)
    값은 도면 글자 그대로 — 치수는 도면 단위(단위 글자가 없으면 '?'), EL 은 m */
 
+import * as S3 from './sdraw3d.js';   // 🧊 평면·단면·입면을 겹친 입체
+
 const CACHE = new Map();
 
 function viewSVG(v, esc) {
@@ -10,7 +12,7 @@ function viewSVG(v, esc) {
   let x1 = 0, y1 = 0; for (const s of S) { x1 = Math.max(x1, s[0], s[2]); y1 = Math.max(y1, s[1], s[3]); }
   const pad = 40, W = x1 + pad * 2, H = y1 + pad * 2;
   const d = S.map(s => `M${s[0] + pad} ${y1 - s[1] + pad}L${s[2] + pad} ${y1 - s[3] + pad}`).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(v.title)}"><path d="${d}" fill="none" stroke="#2f4f7f" stroke-width="${Math.max(2, Math.max(W, H) / 900).toFixed(1)}" stroke-linecap="round"/></svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(v.title)}"><path d="${d}" fill="none" stroke="var(--sd-ink)" stroke-width="1.3" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg>`;
 }
 
 const n0 = v => v == null ? '?' : (+v).toLocaleString('ko-KR', { maximumFractionDigits: 3 });
@@ -54,11 +56,27 @@ export function mountCard(root, SD, U) {
       <figcaption><b>${esc(v.title)}</b>${v.scale ? ` <span class="hint">S=1:${v.scale}</span>` : ''}${v.sheet ? ` <span class="hint">· ${v.sheet}장</span>` : ''}
       <div class="hint">${v.W != null || v.H != null ? `가로 ${n0(v.W)} × 세로 ${n0(v.H)}${unit === '?' ? '' : ' ' + esc(unit)}` : '큰 치수 없음'}${v.nDim ? ` · 치수 ${v.nDim}개` : ''}${v.els && v.els.length ? ` · EL ${v.els.slice(0, 4).map(n0).join(', ')}${v.els.length > 4 ? '…' : ''}` : ''}</div></figcaption></figure>`).join('') || '<p class="hint">보기 제목을 찾지 못했습니다.</p>';
     q('#sdTabs').innerHTML = '';
+    q('#sd3dWrap').hidden = true;
     if (!it.fid) return;
     let full = CACHE.get(it.fid);
     if (!full) { try { full = await API(`/files/${it.fid}/sdraw`); CACHE.set(it.fid, full); } catch (e) { box.querySelectorAll('.sd-pic').forEach(p => p.innerHTML = `<div class="sd-empty">⚠️ ${esc(e.message)}</div>`); return; } }
     if ((G[+pick.value] || G[0]).items[+doc.value] !== it) return;   // 그사이 다른 도면을 고름
     (full.views || []).forEach((v, i) => { const p = box.querySelector(`.sd-v[data-i="${i}"] .sd-pic`); if (p) p.innerHTML = viewSVG(v, esc); });
+    // 🧊 입체: 장마다(도곽) 평면 + 짝 맞는 단면·입면 → 만들 수 있는 장만 고르기
+    const bySheet = {}; (full.views || []).forEach(v => (bySheet[v.sheet || 0] = bySheet[v.sheet || 0] || []).push(v));
+    const opts = Object.entries(bySheet).map(([k, L]) => ({ k, pl: S3.plan3D(L) })).filter(o => o.pl.plans);
+    const sel = q('#sd3dSheet'), wrap = q('#sd3dWrap'), why = q('#sd3dWhy');
+    if (opts.length) {
+      wrap.hidden = false;
+      sel.innerHTML = opts.map((o, i) => `<option value="${i}">${o.k === '0' ? '도면 전체' : o.k + '장'} — ${esc(o.pl.plans[0].title)} + 단면 ${o.pl.X.length + o.pl.Y.length}개</option>`).join('');
+      const go = () => { const o = opts[+sel.value] || opts[0]; let B = null; try { B = S3.show(q('#sd3d'), o.pl); } catch (e) { q('#sd3d').innerHTML = `<div class="sd-empty">⚠️ ${esc(e.message)}</div>`; }
+        why.innerHTML = o.pl.why.map(esc).join('<br>') + (B ? `<br><span class="hint">칸 ${n0(B.c)} (도면 단위) · 칸 ${B.n.toLocaleString()}개 — 가장 긴 변을 120칸으로 나눠 겹침 · 단면을 어느 쪽에서 본 그림인지(좌우)는 도면에 없어 그대로</span>` : ''); };
+      sel.onchange = go; go();
+    } else {
+      const reasons = [...new Set(Object.values(bySheet).map(L => S3.plan3D(L).why.slice(-1)[0]))];
+      wrap.hidden = false; sel.innerHTML = ''; S3.show(q('#sd3d'), null);
+      q('#sd3d').innerHTML = '<div class="sd-empty">입체를 만들 수 없는 도면입니다</div>'; why.textContent = reasons.join(' · ');
+    }
     const T = full.tables || [];
     q('#sdTabs').innerHTML = T.map((rows, k) => `<details${k ? '' : ' open'}><summary>📋 표 ${k + 1} (${rows.length}줄 · 도면 글자 그대로)</summary><div class="tw"><table class="sd-t">${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div></details>`).join('');
   };
