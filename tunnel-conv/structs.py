@@ -84,7 +84,11 @@ def _sections(doc, T, log, X):
     arcs = [(e.dxf.center.x, e.dxf.center.y, e.dxf.radius) for e in msp.query('ARC CIRCLE') if 'CONC' in e.dxf.layer.upper() and 1000 < e.dxf.radius < 7000]
     if not arcs: return {}
     EXL = {e.dxf.layer for e in msp if 'EXCV' in e.dxf.layer.upper()}; CNL = {e.dxf.layer for e in msp if 'CONC-MAJR' in e.dxf.layer.upper()} or {e.dxf.layer for e in msp if 'CONC' in e.dxf.layer.upper()}
-    if not EXL: return {}
+    # 굴착선 레이어가 없는 도면(예: 통합기재갱 표준 단면도 및 패턴표 — 라이닝만 그림): 내공 바로 바깥의 콘크리트 선(라이닝 바깥선)을 바깥 모양으로
+    lin_out = not EXL
+    if lin_out:
+        EXL = {e.dxf.layer for e in msp if 'CONC' in e.dxf.layer.upper()}
+        if not CNL: return {}
     tit = [(x, y, re.sub(r'\s+', '', t)) for x, y, t, h, l in T if PAT_T.fullmatch(t) and h >= 150 and not re.match(r'P[DS][A-Z]?\s*-', t)]   # 본선 패턴(PD·PDA·PS) 단면은 뺌
     out, seen = {}, set()
     for tx, ty, pn in sorted(tit, key=lambda v: -v[1]):
@@ -94,13 +98,18 @@ def _sections(doc, T, log, X):
         k = (round(cx), round(cy))
         if k in seen or pn in out: continue
         seen.add(k)
-        ex = X.fill_rays(X._ray_shape(msp, cx, cy, False, EXL)); inn = X.fill_rays(X._ray_shape(msp, cx, cy, False, CNL))
+        if lin_out:   # 내공 = 중심에서 가장 가까운 CONC-MAJR, 바깥 = 내공보다 바깥에서 가장 가까운 콘크리트 선 (옆 단면까지 가지 않음)
+            inn = X.fill_rays(X._ray_shape(msp, cx, cy, False, CNL))
+            if not inn: continue
+            ex = X.fill_rays(X._ray_shape(msp, cx, cy, False, EXL, min_r=[math.hypot(*p) + 20 for p in inn]))
+        else:
+            ex = X.fill_rays(X._ray_shape(msp, cx, cy, False, EXL)); inn = X.fill_rays(X._ray_shape(msp, cx, cy, False, CNL))
         if not ex: continue
         fl = min(p[1] for p in (inn or ex))      # 내공 바닥 = 0 (내공 선을 못 읽으면 굴착선 바닥)
         w = max(p[0] for p in ex) - min(p[0] for p in ex)
         if not (1500 < w < 15000): continue
         sh = lambda P: [[round(P[i][0] / 1000, 3), round((P[i][1] - fl) / 1000, 3)] for i in range(0, 360, 5)]   # 72점
-        out[pn] = {'ex': sh(ex), **({'in': sh(inn)} if inn else {})}
+        out[pn] = {'ex': sh(ex), **({'in': sh(inn)} if inn else {}), **({'exk': '라이닝 바깥선 (도면에 굴착선 레이어 없음)'} if lin_out else {})}
         if len(out) >= 8: break
     return out
 

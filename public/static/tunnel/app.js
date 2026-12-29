@@ -1302,6 +1302,7 @@ function drawGal(a) {   // 갱(기재갱·연결통로·경사갱): 평면(본�
     tt += `<path d="M${XX(xa)},${YY(ya - .7)}H${XX(xb)}M${XX(xa)},${YY(ya - .5)}V${YY(ya - .9)}M${XX(xb)},${YY(ya - .5)}V${YY(ya - .9)}" stroke="#33404f"/><text x="0" y="${YY(ya - 1.15)}" class="t c">굴착 폭 ${f3(xb - xa, 2)} m</text>`;
     tt += `<path d="M${XX(xa - .9)},${YY(ya)}V${YY(yb)}M${XX(xa - 1.1)},${YY(ya)}H${XX(xa - .7)}M${XX(xa - 1.1)},${YY(yb)}H${XX(xa - .7)}" stroke="#33404f"/><text transform="translate(${XX(xa - 1.25)},${YY((ya + yb) / 2)}) rotate(-90)" class="t c">높이 ${f3(yb - ya, 2)} m</text>`;
     tt += `<text x="0" y="${YY(yb + 1.1)}" class="t c b">${esc(a.kind)} 표준단면${sh.key ? ' · ' + esc(sh.key) : ''}</text>`;
+    if (sh.exk) tt += `<text x="0" y="${YY(ya - 1.75)}" class="t c">바깥 모양 = ${esc(sh.exk)}</text>`;
     $('wsSec').innerHTML = `<svg viewBox="${XX(xa - 2)} ${YY(yb + 1.7)} ${((xb - xa + 3.6) * K).toFixed(0)} ${((yb - ya + 3.3) * K).toFixed(0)}" xmlns="http://www.w3.org/2000/svg">${ST}${tt}</svg>`;
   } else $('wsSec').innerHTML = `<p class="hint wsNo">${esc(a.kind)} 표준단면도(단면 모양)가 올라온 도면에 없어 단면은 그리지 않습니다.</p>`;
   wsFitAll(); wsFont(); wsFitAll();
@@ -1313,8 +1314,8 @@ function drawGal(a) {   // 갱(기재갱·연결통로·경사갱): 평면(본�
     WSROW('방향', `<b>${accSide(a)}</b> (시점→종점 진행 방향)${S0['방향'] ? ' · ' + esc(S0['방향']) : S0['방향·길이'] ? ' · 평면도에서 읽음' : ''}`) +
     WSROW('갱 길이', u.L || !(a.Lh > 0) ? '<b>?</b> — 도면에 없음 (자리만 표시)' : `${f3(a.Lh, 3)} m (본선 굴착면 ~ 갱 끝)${S0['길이'] ? ' · ' + esc(S0['길이']) : ''}`) +
     (X2 ? WSROW('갱 끝 X (북) · Y (동)', `${f3(X2.N)} · ${f3(X2.E)}`) : '') +
-    WSROW('갱 크기', isFinite(aw) || isFinite(ah) ? `폭 ${isFinite(aw) ? f3(aw, 2) : '?'} × 높이 ${isFinite(ah) ? f3(ah, 2) : '?'} m${sh ? ' (표준단면도 굴착선)' : ''}` : '<b>?</b> — 도면에 없음') +
-    (sh ? WSROW('단면적', `굴착 ${f3(eA, 2)} m²${isFinite(iA) ? ` · 내공 ${f3(iA, 2)} m²` : ''}`) + (known ? WSROW('굴착량', `${f3(eA * a.Lh, 1)} m³ (굴착 단면적 × 갱 길이)`) : '') : '') +
+    WSROW('갱 크기', isFinite(aw) || isFinite(ah) ? `폭 ${isFinite(aw) ? f3(aw, 2) : '?'} × 높이 ${isFinite(ah) ? f3(ah, 2) : '?'} m${sh ? ` (표준단면도 ${sh.exk ? esc(sh.exk) : '굴착선'})` : ''}` : '<b>?</b> — 도면에 없음') +
+    (sh ? WSROW('단면적', `${sh.exk ? '라이닝 바깥' : '굴착'} ${f3(eA, 2)} m²${isFinite(iA) ? ` · 내공 ${f3(iA, 2)} m²` : ''}`) + (known ? WSROW(sh.exk ? '라이닝 바깥 부피' : '굴착량', `${f3(eA * a.Lh, 1)} m³ (${sh.exk ? '라이닝 바깥 단면적 × 갱 길이 — 숏크리트·여굴은 도면에 선이 없어 뺌' : '굴착 단면적 × 갱 길이'})`) : '') : '') +
     (spr ? WSROW(`${esc(a.kind)} 지보패턴표 ${esc(a.pat)}`, H.map((h2, c2) => spr[c2] && spr[c2] !== '-' ? `${h2} ${esc(spr[c2])}` : '').filter(Boolean).join(' · ')) : aux && aux.spec ? WSROW(`${esc(a.kind)} 지보패턴표`, Object.keys(aux.spec).map(esc).join(', ') + (a.pat ? ` — ${esc(a.pat)}는 표에 없음` : ' — 이 갱의 지보패턴이 도면에 없음')) : '') +
     WSROW('출처', accSrcTxt(a));
 }
