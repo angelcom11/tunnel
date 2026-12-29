@@ -72,6 +72,22 @@ def dtype_of(name):
     return None
 
 
+def file_reason(name, kinds):
+    """🚫 인식불가도면 창: 이 도면이 왜 3D·표에 쓰이지 않는지 → (분류, 이유, 등급) — 읽은 값이 있으면 None.
+    file_report 와 같은 판단(도면 종류표 DTYPES 차례)을 도면 하나에 씀."""
+    if kinds: return None
+    dt = dtype_of(name)
+    if dt and dt['role'] == 'ref':
+        return ('참고 도면', f"{dt['label']} — 상세·구조·발파 도면이라 3D 선형·지보패턴·구조물에 쓰는 값(중심선·측점·단면 표)이 없습니다", 'info')
+    if not dt:
+        return ('인식 못 함', '파일 이름으로 도면 종류를 알 수 없고, 선형·종단·지보패턴·표준단면·지보패턴표·접속부 도면의 레이어·글자 규칙에도 맞지 않습니다 (도면 이름에 종류를 넣으면 이유를 더 자세히 알려 드립니다)', 'warn')
+    if dt['key'] == 'patsec' and one_key(name) in AUX_KEYS:
+        return ('읽을 값 없음', f"{one_key(name)} 표준지보패턴도 — 수직구·횡갱 지보패턴 단면 그림은 아직 모양을 읽지 않고, 같은 내용의 표준지보패턴표(값)를 씁니다", 'info')
+    if dt['role'] == 'opt':
+        return ('읽을 값 없음', f"{dt['label']} — {dt['hint']}", 'info')
+    return ('인식 못 함', f"{dt['label']}로 보이지만 값을 읽지 못했습니다 — {dt['hint']}", 'warn')
+
+
 def file_report(files, rep):
     """도면마다 종류표와 읽은 결과를 맞춰 봄: 참고 도면은 한 줄(ℹ️), 읽어야 할 값을 못 읽은 도면은 이유와 함께(⚠️)"""
     refs = collections.defaultdict(list)

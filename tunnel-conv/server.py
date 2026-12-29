@@ -30,6 +30,7 @@ import docs
 import tmf
 import alignpy
 import cad_convert   # 🔁 DWG → DXF: LibreDWG 먼저, 못 하면 ODA File Converter
+import dx_kinds   # 🚫 인식불가도면 이유 (도면 종류표)
 import dx_cache   # ⚡ 읽은 도면 보관(pickle) — 다시 처리 때 DXF 읽기를 건너뜀
 import jobs as JOBSM   # ⚙️ 처리 차례·일꾼(우선순위·여러 프로세스·메모리 예산)
 import tpf
@@ -739,6 +740,11 @@ class H(BaseHTTPRequestHandler):
         for x in L:
             x['kindsKo'] = [KIND_KO.get(k, k) for k in x.get('kinds', [])]
             x['canDel'] = can_del(me, x)
+            if x.get('status') == 'done' and not x.get('kinds'):   # 🚫 인식불가도면: 왜 안 쓰이는지 (도면 종류표 기준)
+                w = dx_kinds.file_reason(x.get('name', ''), [])
+                if w: x['why'] = dict(cat=w[0], text=w[1], level=w[2])
+            elif x.get('status') == 'error':
+                x['why'] = dict(cat='변환·읽기 오류', text=x.get('error') or '처리하다 오류가 났습니다', level='err')
             if x.get('status') == 'queued':   # 차례 몇 번째인지 (지금 처리 중 제외)
                 n = JOBS.position(sid, x['id'])
                 if n is not None: x['qpos'] = n

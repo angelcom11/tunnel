@@ -15,6 +15,7 @@ import * as JNC from './junction.js';
 import * as STN from './station.js';
 import * as AXS from './auxstd.js';
 import * as XP from './export3d.js';
+import * as UR from './unrec.js';   // 🚫 인식불가도면 (못 읽은 도면만 골라 재인식·삭제)
 import * as RG from './rgpu.js';   // 🖥️ 그리기 장치: 이 기기 그래픽 카드(고성능·절전) · 서버 그래픽 카드(tunnel-render)   // ⬇️ 3D·지도 파일 내보내기 (도면 서비스 Trimesh·pyproj)   // 🧱 부속 구조물 표준도(횡갱·수직구·부대터널·정거장 환기구·방향전환소)   // 🚉 정거장(터널 정거장 층·외부 수직구·상부·연결통로) 도면   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
 
 const $ = id => document.getElementById(id);
@@ -2221,6 +2222,7 @@ function mouseInfoAt(e) { if (!M) { $('mouseInfo').hidden = true; return; } cons
 
 /* ---------- 도면 파일 (서버: DWG → DXF 변환 · 선형 추출) ---------- */
 const API = (u, o = {}, base = '/api/tunnel') => fetch(base + u, { ...o, headers: { 'X-Requested-With': 'fetch', ...(base === '/api/tunnel' && PROJ ? { 'X-Project': PROJ } : {}), ...(o.headers || {}) } }).then(async r => { const j = r.headers.get('content-type')?.includes('json') ? await r.json() : {}; if (!r.ok) throw Object.assign(new Error(j.error || r.status), { status: r.status, needSite: j.needSite }); return j; });
+let URC = null;   // 🚫 인식불가도면 창 (FL = 지금 도면 목록을 그대로 씀) — loadFiles 가 먼저 불릴 수 있어 위에 둠
 let ME = null, DRW = null, drwAt = null, drwInit = false, autoUse = false, autoWait = 0;   // DRW = 이 현장의 도면 추출 결과 {model, report, at}   // 로그인한 사용자·현장 (없으면 도면 올리기 못 함)
 async function loadMe() {
   try { ME = await API('/me', {}, '/api'); } catch (e) { ME = null; } try { cadUi(); demUi(); } catch (e) { }
@@ -2291,7 +2293,7 @@ async function convRun() {
 }
 async function loadFiles() {
   if (!ME || !ME.site) { FL = []; $('drwList').innerHTML = ME ? '<p class="hint" style="margin:0">현장을 고르면 그 현장의 도면 목록이 나옵니다.</p>' : ''; $('drwApply').disabled = true; return; }
-  try { const j = await API('/files'); FL = j.files; if (j && j.max) $('capInfo').innerHTML = capFull(j); renderFiles(); $('drwHint').dataset.err = '';
+  try { const j = await API('/files'); FL = j.files; if (j && j.max) $('capInfo').innerHTML = capFull(j); renderFiles(); if (URC) URC.render(); $('drwHint').dataset.err = '';
     $('drwDelAll').hidden = !FL.length;
     if (!drwInit && j.modelAt === drwAt) drwInit = true;
     // ⏳ 진행률 창의 변환이 아직 안 끝났으면 중간 추출 결과는 건너뜀 — 다 끝난 뒤(서버 doneAt) 만든 추출 결과를 기다림 (최대 90초)
@@ -2375,6 +2377,8 @@ async function loadFolder() {
   }
 }
 $('folderBtn').onclick = () => { $('folderDlg').showModal(); loadFolder(); };
+try { URC = UR.mount($('unrecBtn'), { esc, MB, API: (...a) => API(...a), files: () => FL, reload: () => Promise.all([loadFiles(), $('folderDlg').open ? loadFolder() : 0]), canEdit: () => !!(ME && ME.site),
+  retried: ids => { autoUse = true; autoWait = 0; PG.convStart(ids, `↻ 재인식 및 추출 — 도면 ${ids.length}개`); } }); } catch (e) { console.warn('unrec', e); }
 $('fldX').onclick = () => $('folderDlg').close();
 $('folderDlg').addEventListener('click', e => { if (e.target === $('folderDlg')) $('folderDlg').close(); });
 $('fldUp').onclick = () => $('fldFile').click();

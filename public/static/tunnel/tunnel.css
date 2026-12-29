@@ -288,3 +288,11 @@ html.rmode body{overflow:hidden}
 #rsImg:active{cursor:grabbing}#rsBadge{position:absolute;left:8px;bottom:8px;z-index:31;font-size:11px;padding:2px 8px;border-radius:10px;background:rgba(20,30,45,.72);color:#fff;pointer-events:none}
 .gpuDlg{max-width:560px;width:calc(100vw - 32px);border:1px solid var(--line);border-radius:12px;padding:16px}.gpuDlg h3{margin:0 0 8px}.gpuDlg label.o{display:flex;gap:8px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:8px;margin:6px 0;cursor:pointer}
 .gpuDlg label.o small{display:block;color:var(--muted,#667)}.gpuDlg .acts{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}#gpuNow{font-size:12.5px;line-height:1.6}
+
+/* 🚫 인식불가도면 */
+.ur-dlg{width:min(1100px,96vw)}#unrecBtn .ur-n{display:inline-block;min-width:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:#c0392b;color:#fff;font-size:11px;line-height:18px}
+.ur-sum{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.ur-wrap{max-height:60vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.ur-tbl{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}.ur-tbl col.c1{width:34px}.ur-tbl col.c2{width:36%}.ur-tbl col.c3{width:118px}.ur-tbl th{position:sticky;top:0;background:var(--th);text-align:left;padding:6px 8px;z-index:1}.ur-tbl td,.ur-tbl th{text-align:left!important;white-space:normal!important;overflow-wrap:anywhere}.ur-tbl td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}
+.ur-tbl .ck{width:28px;text-align:center}.ur-tbl .nm .hint{margin:2px 0 0}.ur-tbl .cat{font-weight:600}.ur-tbl .why{line-height:1.5}.ur-tbl tbody tr{cursor:pointer}.ur-tbl tbody tr:hover{background:var(--card2)}
+.ur-tbl tr.lv-err .cat{color:#c0392b}.ur-tbl tr.lv-warn .cat{color:#b26a00}.ur-tbl tr.lv-info .cat{color:#5a6b80}
+@media (max-width:600px){.ur-tbl col.c2{width:40%}.ur-tbl col.c3{width:72px}.ur-tbl .nm{min-width:0}.ur-tbl{font-size:12px}}
