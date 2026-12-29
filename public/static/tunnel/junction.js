@@ -40,6 +40,8 @@ export function slice(P, d0, d1) {
 export function galRanges(j, L) {
   const S = (j && j.segs) || [], tot = S.reduce((a, s) => a + s.len, 0);
   if (!S.length || !(tot > 0)) return [{ pat: '', d0: 0, d1: L }];
+  if (j.part) { let d = j.R || 0; const out = d > 0 ? [{ pat: '', d0: 0, d1: d }] : [];   // 치수가 벽~벽 일부만 → 수직구 벽에서부터 치수 길이 그대로
+    S.forEach(s => { out.push({ pat: s.pat, len: s.len, d0: d, d1: d + s.len }); d += s.len; }); if (d < L) out.push({ pat: '', d0: d, d1: L }); return out; }
   const k = Math.abs(tot - L) < 0.5 ? 1 : L / tot; let d = 0;
   return S.map(s => { const r = { pat: s.pat, len: s.len, d0: d, d1: d + s.len * k }; d += s.len * k; return r; });
 }

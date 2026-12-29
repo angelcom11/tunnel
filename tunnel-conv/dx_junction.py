@@ -223,14 +223,14 @@ def read_junctions(doc, T, log, num, fname=''):
                 val, how = _dimval(d); segs.append(dict(pat=PATDIM_RE.match(d['t'])[1], len=val, how=how))
             Ld = round(sum(s['len'] for s in segs), 3)
             ev.append('횡갱 지보패턴 치수: ' + ' + '.join(f"{s['pat']} {s['len']:g}m" for s in segs) + f" = {Ld:g}m" + (f" (평면 그림 {Lp:g}m 와 맞음)" if Lp is not None and abs(Ld - Lp) <= max(0.05, 0.002 * Ld) else ''))
-            Lh = Ld
+            Lh = Ld; part = False
             if Lp is not None and abs(Ld - Lp) > max(0.05, 0.002 * Ld):
                 cut = any(_cross_path(pts, P) for lay, pts in breaks)
                 if cut: ev.append(f"평면 그림 {Lp:g}m 는 생략선으로 줄여 그린 길이라 치수 합 {Ld:g}m 를 씀")
-                elif Ld < Lp: Lh = Lp; ev.append(f"패턴 치수 {Ld:g}m 는 횡갱 일부 구간(벽~벽) — 길이는 평면 그림 {Lp:g}m (원 중심 ~ 본선 중심)")
+                elif Ld < Lp: Lh = Lp; part = True; ev.append(f"패턴 치수 {Ld:g}m 는 횡갱 일부 구간(벽~벽) — 길이는 평면 그림 {Lp:g}m (원 중심 ~ 본선 중심)")
                 else: warn.append(f"평면 그림 {Lp:g}m 와 치수 합 {Ld:g}m 가 다름 — 치수 값을 씀 (도면 확인 필요)")
         else:
-            Lh = Lp
+            Lh = Lp; part = False
         # 수직구 깊이: 세로 패턴 치수 같은 x 줄 (여러 단면에 같은 줄이면 하나)
         dsegs, depth = [], None
         if sh:
@@ -254,7 +254,8 @@ def read_junctions(doc, T, log, num, fname=''):
         # ④ 지름·횡갱 단면
         cc = [c for c in circ if inr(c[0], c[1])]
         inner = [c for c in cc if 'CONC' in c[3].upper()]
-        D = round(collections.Counter(round(c[2]) for c in inner).most_common(1)[0][0] * 2 / 1000, 2) if inner else None
+        con = [c for c in inner if plan and math.hypot(c[0] - plan[0][0], c[1] - plan[0][1]) < 50]   # 평면 원과 같은 중심의 내공 원 = 안쪽(가장 작은) 것
+        D = round(min(c[2] for c in con) * 2 / 1000, 2) if con else round(collections.Counter(round(c[2]) for c in inner).most_common(1)[0][0] * 2 / 1000, 2) if inner else None
         Dex = round(plan[1] * 2 / 1000, 2) if plan and 'EXCV' in plan[2].upper() else None
         if D: ev.append(f"내경 {D:g}m (내공 원)" + (f" · 굴착경 {Dex:g}m (평면 원)" if Dex else ''))
         ah = None
@@ -269,7 +270,7 @@ def read_junctions(doc, T, log, num, fname=''):
         if plan:
             # 평면 좌표(m): J 기준, t = 본선 선 방향 v, l = v 왼쪽
             loc = lambda p: [round(((p[0] - J[0]) * v[0] + (p[1] - J[1]) * v[1]) / 1000, 3), round((-(p[0] - J[0]) * v[1] + (p[1] - J[1]) * v[0]) / 1000, 3)]
-            jn = dict(path=[loc(p) for p in P], shaftLeft=bool(cross > 0), along=along, Lp=Lp, R=round(plan[1] / 1000, 3))
+            jn = dict(path=[loc(p) for p in P], shaftLeft=bool(cross > 0), along=along, Lp=Lp, R=round(plan[1] / 1000, 3), part=part)
         out.append(dict(name=name, D=D, Dex=Dex, Lh=Lh, aw=aw, ah=ah, top=top, bnd=bnd, bot=bot, depth=depth,
                         segs=segs, dsegs=dsegs, jn=jn, ev=ev, warn=warn))
     if out:

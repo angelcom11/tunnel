@@ -301,7 +301,7 @@ def _merge_one(files):
         else:
             lines.append(f"{a['name']}, {fmt_sta(a['s'], 2)}, {a['kind']}, ?, , ?")
     # 🔗 접속부 자세히 (dx_junction): 평면 경로·횡갱/수직구 지보패턴 구간·근거 — 앱 3D·구조물 일반도가 씀
-    JK = ('path', 'shaftLeft', 'along', 'Lp', 'R')
+    JK = ('path', 'shaftLeft', 'along', 'Lp', 'R', 'part')
     junc = {}
     for name, (s, fn) in sh.items():
         if name in acc and (s.get('jn') or s.get('segs') or s.get('dsegs')):
