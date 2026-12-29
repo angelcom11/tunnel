@@ -643,6 +643,16 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
         if ev: x['ev_files'] = sorted({e['file'] for e in ev})
         moved = [e for e in ev if abs(e['s_geo'] - x['s']) > 1.0]
         if moved: x['geo_warn'] = moved[0]['s_geo']
+    # 철도터널 기재갱 배치 기준: 시점→종점 진행 방향 왼쪽 (평면도 근거가 있으면 그것이 먼저 — 다르면 ⚠️로 알림)
+    RULE_SIDE = {'기재갱': -1}
+    rule_conf = [x['name'] for x in inr if x.get('side') and RULE_SIDE.get(x['kind']) and x['side'] != RULE_SIDE[x['kind']]]
+    for x in inr:
+        if not x.get('side') and x['kind'] in RULE_SIDE: x['side'] = RULE_SIDE[x['kind']]; x['side_rule'] = True
+    # 갱 길이를 못 잰 기재갱: 같은 도면 묶음에서 평면도로 잰 기재갱 길이(3곳 넘게)의 가운데 값 — 근거 표시
+    dl = sorted(x['dep'] for x in inr if x['kind'] == '기재갱' and x.get('dep'))
+    dep_med = dl[len(dl) // 2] if len(dl) >= 3 else None
+    if dep_med and sum(1 for v in dl if abs(v - dep_med) <= .3) < max(3, .7 * len(dl)): dep_med = None   # 잰 값이 고르지 않으면 쓰지 않음
+    dl_out = [x for x in inr if x['kind'] == '기재갱' and x.get('dep') and dep_med and abs(x['dep'] - dep_med) > max(1.0, .2 * dep_med)]
     lines, added, skipped = [], [], []
     for x in sorted(inr, key=lambda v: v['s']):
         k = x['kind']
@@ -658,6 +668,7 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
             aw, ah = f'{max(xs) - min(xs):g}', f'{max(ys) - min(ys):g}'
         if k in GALLERY:   # 갱 길이: 평면도 벽에서 깊이 → 접속부 일반도 치수 → 모름(?) · 방향: 평면도 → 모름(?)
             Lh = x.get('dep') or Lk.get(k)
+            if not Lh and k == '기재갱' and dep_med: Lh = dep_med; x['dep_med'] = True
             sd = {1: '우', -1: '좌'}.get(x.get('side'), '?')
             if not aw and x.get('wid'): aw = f"{x['wid']:g}"
             lines.append(f"{x['name']}, {fmt_sta(x['s'], 2)}, {k}, 0, {f'{Lh:g}' if Lh else '?'}, {sd}, {aw or '?'}, {ah or '?'}, , , , {x.get('pat', '')}")
@@ -677,6 +688,8 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
         sv = out.setdefault('accSrc', {}).setdefault(x['name'], {})
         sv['측점'] = ', '.join(sorted(x['files']))
         if x.get('ev_files'): sv['방향·길이'] = ', '.join(x['ev_files'])
+        if x.get('side_rule'): sv['방향'] = '철도터널 기재갱 배치 기준 — 시점→종점 진행 방향 왼쪽 (평면도에 이 갱이 없음)'
+        if x.get('dep_med'): sv['길이'] = f'같은 도면 묶음 평면도에서 잰 기재갱 {len(dl)}곳 길이의 가운데 값 {dep_med:g}m'
     if lines:
         hdr = '# 구조물 도면에서 찾은 것 — 이름, STA, 종류, 지름(갱은 0), 갱 길이 m, 방향(진행 방향 좌/우), 갱 폭, 갱 높이, 바닥 EL, 지상 EL, 터널경계 EL, 지보패턴 · ? = 도면에 없는 값(그리지 않고 자리만 표시)'
         out['acc'] = ((out.get('acc') or '').rstrip('\n') + '\n' if out.get('acc') else '') + hdr + '\n' + '\n'.join(lines)
@@ -687,13 +700,19 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
         rep.append(('구조물', ', '.join(sorted({x['file'] for x in added}))[:300], f"{len(added)}곳 — " + ', '.join(f'{k} {n}' for k, n in by.items()) + ' · ' + ', '.join(f"{x['name']} {fmt_sta(x['s'], 1)}" for x in added[:8]) + (' …' if len(added) > 8 else ''), 'ok'))
     gal = [x for x in added if x['kind'] in GALLERY]
     if gal:
-        ok = [x for x in gal if x.get('side')]
+        ok = [x for x in gal if x.get('side') and not x.get('side_rule')]
+        rl = [x for x in gal if x.get('side_rule')]
         rep.append(('구조물 방향', ', '.join(sorted({f for x in ok for f in x.get('ev_files', [])}))[:300] or '-',
                     f"갱 {len(gal)}곳 중 {len(ok)}곳은 평면도(세계 좌표)의 지시선·본선 벽 모양으로 방향을 정했습니다 (좌 {sum(1 for x in ok if x['side'] < 0)} · 우 {sum(1 for x in ok if x['side'] > 0)})"
-                    + (f" · {len(gal) - len(ok)}곳은 방향을 보여 주는 평면도가 없어 본선에 자리만 표시: " + ', '.join(x['name'] for x in gal if not x.get('side'))[:400] if len(gal) > len(ok) else '')
+                    + (f" · 기재갱 {len(rl)}곳은 평면도가 없어 철도터널 배치 기준(시점→종점 진행 방향 왼쪽)으로 둠" if rl else '')
+                    + (f" · ⚠️ 평면도에서 오른쪽으로 읽힌 기재갱 {len(rule_conf)}곳(평면도 값을 씀 — 도면 확인 필요): " + ', '.join(rule_conf)[:200] if rule_conf else '')
+                    + (f" · {len(gal) - len(ok) - len(rl)}곳은 방향을 보여 주는 평면도가 없어 본선에 자리만 표시: " + ', '.join(x['name'] for x in gal if not x.get('side'))[:400] if len(gal) > len(ok) + len(rl) else '')
                     + (' — 구조물이 그려진 세계 좌표 평면도(방재구난지역·작업장 계획도, 구조물 평면도 등)를 올리면 방향·길이를 채웁니다' if not ok else ''),
-                    'ok' if len(ok) == len(gal) else 'need' if not ok else 'warn'))
-        nol = [x['name'] for x in gal if not (x.get('dep') or Lk.get(x['kind']))]
+                    'warn' if rule_conf else 'ok' if len(ok) + len(rl) == len(gal) else 'need' if not ok else 'warn'))
+        med = [x['name'] for x in gal if x.get('dep_med')]
+        if med: rep.append(('구조물 길이', '-', f"평면도가 없는 기재갱 {len(med)}곳은 같은 도면 묶음 평면도에서 잰 기재갱 {len(dl)}곳 길이의 가운데 값 {dep_med:g}m로 그림", 'ok'))
+        if dl_out: rep.append(('구조물 길이', ', '.join(sorted({f for x in dl_out for f in x.get('ev_files', [])}))[:300], '평면도에서 잰 길이가 다른 기재갱과 크게 달라 확인이 필요한 것: ' + ', '.join(f"{x['name']} {x['dep']:g}m" for x in dl_out[:6]) + f' (가운데 값 {dep_med:g}m)', 'warn'))
+        nol = [x['name'] for x in gal if not (x.get('dep') or Lk.get(x['kind']) or x.get('dep_med'))]
         if nol: rep.append(('구조물 길이', '-', f"갱 길이를 도면(평면도 벽 모양·접속부 일반도 치수)에서 찾지 못한 {len(nol)}곳은 길이 없이 자리만 표시: " + ', '.join(nol)[:400], 'need' if not ok else 'warn'))
     if conflict: rep.append(('구조물 방향', '-', '평면도마다 방향이 달라 정하지 않은 것: ' + ', '.join(conflict[:10]), 'warn'))
     gw = [x for x in added if x.get('geo_warn') is not None]

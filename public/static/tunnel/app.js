@@ -709,7 +709,7 @@ async function build0() {
       gl.push(P3(q.N, q.E, q.GL)); if (i) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
     const gnd = new THREE.Group(); gnd.userData.gnd = true;
-    const gm = new THREE.Mesh(g, SMat({ color: 0x8fbf7a, transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false })); gm.renderOrder = 0; gnd.add(gm);
+    const gm = new THREE.Mesh(g, SMat({ color: 0x8fbf7a, transparent: true, opacity: .3 * gndK(), side: THREE.DoubleSide, depthWrite: false })); gm.userData.gndFace = true; gm.renderOrder = 0; gnd.add(gm);
     gnd.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(gl), new THREE.LineBasicMaterial({ color: 0x4c7d3c })));
     world.add(gnd);
   }
@@ -955,6 +955,17 @@ function structBand(a, ai, a0, b0, col, hsel) {
     l.userData.acc = ai; world.add(l); });
   return true;
 }
+function structSideMark(a, ai, q, w, col, hsel) {   // 갱 입구 표시: 본선 벽(굴착선 바깥)에 입구 테두리 + 바깥으로 향한 화살 (길이를 모르니 갱은 그리지 않음)
+  const hw = mainHalf(q), lx = Math.cos(q.az + Math.PI / 2) * a.side, ly = Math.sin(q.az + Math.PI / 2) * a.side, tx = Math.cos(q.az), ty = Math.sin(q.az);
+  const h = isFinite(a.ah) ? a.ah : Math.min(5, M.H * .55), z0 = q.B, c = hsel ? 0xd04a9a : col;
+  const at = (u, t, z) => P3(q.N + lx * u + tx * t, q.E + ly * u + ty * t, z);
+  const fr = new THREE.Line(new THREE.BufferGeometry().setFromPoints([at(hw, -w / 2, z0), at(hw, -w / 2, z0 + h), at(hw, w / 2, z0 + h), at(hw, w / 2, z0), at(hw, -w / 2, z0)]), new THREE.LineBasicMaterial({ color: c }));
+  fr.userData.acc = ai; world.add(fr);
+  const L = Math.max(2, w * .6), cone = new THREE.Mesh(new THREE.ConeGeometry(.6, 1.4, 10), SMat({ color: c }));
+  const p0 = at(hw, 0, z0 + h / 2), p1 = at(hw + L, 0, z0 + h / 2), dir = p1.clone().sub(p0).normalize();
+  cone.position.copy(p1); cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); cone.userData.acc = ai; world.add(cone);
+  const sh = new THREE.Line(new THREE.BufferGeometry().setFromPoints([p0, p1]), new THREE.LineBasicMaterial({ color: c })); sh.userData.acc = ai; world.add(sh);
+}
 function structPole(a, ai, C, bot, top, col, hsel) {   // 크기를 모르는 수직 구조물: 기둥 선 + 위 공
   const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([P3(C.N, C.E, bot), P3(C.N, C.E, top + 3)]), new THREE.LineBasicMaterial({ color: hsel ? 0xd04a9a : col }));
   l.userData.acc = ai; world.add(l);
@@ -966,7 +977,9 @@ function drawStruct(a, ai, g, mat, col, hsel, fine, dev) {
   const q = g.q, cA = Math.cos(g.ang), sA = Math.sin(g.ang), u = a.unk || {};
   if (GALK.test(a.kind) && !(a.D > 0)) {   // 갱: 본선 굴착선 벽 → 갱 길이만큼 (바닥 = 계획고 F.L = E.L, 접속부 일반도 기준)
     const w = isFinite(a.aw) ? a.aw : 5;
-    if (!a.side || u.L || !(a.Lh > 0)) return structBand(a, ai, a.s - w / 2, a.s + w / 2, col, hsel);   // 방향·길이를 모름 → 본선에 자리 띠만
+    if (!a.side || u.L || !(a.Lh > 0)) { const r = structBand(a, ai, a.s - w / 2, a.s + w / 2, col, hsel);   // 방향·길이를 모름 → 본선에 자리 띠만
+      if (a.side && !dev) structSideMark(a, ai, q, w, col, hsel);   // 방향만 알면(평면도·철도터널 기재갱 기준) 그쪽 벽에 입구 표시 — 길이는 그리지 않음
+      return r; }
     const sh = structShape(k, a.pat), hw0 = mainHalf(q) * .97, z0 = isFinite(q.EL) ? q.EL : g.bot;
     if (!sh && (u.ah || !isFinite(a.ah))) {   // 단면 도면이 없음 → 평면 자리(바닥 판)만
       const prof = [[-w / 2, 0], [w / 2, 0], [w / 2, .4], [-w / 2, .4]];
@@ -1275,10 +1288,20 @@ function applyEx() { world.scale.y = ex; document.querySelectorAll('[data-ex]').
 let LBL_ALL = localStorage.getItem(KEY + '.lblAll') !== '0';
 const FLOFF = new Set(JSON.parse(localStorage.getItem(KEY + '.flagOff') || '[]'));
 const lblOff = o => o.userData.lbl !== undefined && (!LBL_ALL || (o.userData.acc !== undefined && M && M.acc && M.acc[o.userData.acc] && FLOFF.has(M.acc[o.userData.acc].name)));
+/* 🟩 지표면 진하기 (0~100%) — 지표면 면·지도·지적도·확대 조각 불투명도. 100% = 예전 그대로 */
+const gndK = () => Math.max(0, Math.min(1, (+($('gndOp') || {}).value || 0) / 100));
+function gndAlpha() { if (!M || !world) return; const k = gndK();
+  world.traverse(o => { if (!o.isMesh || !o.material) return; const u = o.userData;
+    if (u.gndFace) { o.material.opacity = .3 * k; return; }
+    if (u.gBase !== undefined || u.gCad || u.gDet) { const m = o.material; if (m.userData.op0 === undefined) m.userData.op0 = m.opacity; const tr = k < .999 || u.gBase === false || u.gDet && !u.gBase;
+      if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; } m.opacity = m.userData.op0 * k; if (k < .999 && m.depthWrite) { m.depthWrite = false; m.needsUpdate = true; } } });
+  try { inval(); } catch (e) { } }
+{ const g = $('gndOp'), v = localStorage.getItem(KEY + '.gndOp'); if (v !== null && isFinite(+v)) g.value = v; $('gndOpV').textContent = g.value + '%';
+  g.addEventListener('input', () => { $('gndOpV').textContent = g.value + '%'; localStorage.setItem(KEY + '.gndOp', g.value); gndAlpha(); }); }
 function applyShow() { const sl = $('showLbl').checked, sa = $('showAcc').checked, sg = $('showGnd').checked;
   const sb = $('showBound').checked;
   world.traverse(o => { if (o.userData.lbl !== undefined) { const v = (o.userData.lbl === 'bound' ? sb : o.userData.lbl === 'cp' ? $('showCp').checked : o.userData.lbl === 'tpf' ? $('showTpf').checked : String(o.userData.lbl).startsWith('acc') ? sa : sl) && !lblOff(o) && (o.userData.acc === undefined || onAcc(o.userData.acc)); o.visible = v; o.element.style.display = v ? '' : 'none'; } if (o.userData.gnd) o.visible = sg; if (o.userData.bound) o.visible = sb; });
-  lblKey = ''; flagKey = ''; }
+  lblKey = ''; flagKey = ''; gndAlpha(); }
 function lyFlRender() {   // 🧱 단면층(표준) 메뉴 아래: 이름·깃발
   const el = $('lyFl'); if (!el) return;
   const A0 = M && M.acc ? M.acc.map((a, i) => [a, i]).filter(([a]) => a.s >= M.r0 - 1 && a.s <= M.r1 + 1) : [];
@@ -1752,7 +1775,8 @@ function terrApply() { if (!M) return; const on = $('gmTerr').checked && camMode
     for (let i = 0; i < P.count; i++) { P.setY(i, use ? g.userData.hz[i] : g.userData.zf[i]); const s = use ? g.userData.sh[3 * i] : 1; C.setXYZ(i, s, s, s); }
     P.needsUpdate = true; C.needsUpdate = true; g.computeBoundingSphere(); if (use) M.terrOn = true; }
   for (const grp of [M.gmap, M.gcad]) if (grp) grp.traverse(o => { if (!o.isMesh) return; const base = o.userData.gBase || o.userData.gCad;
-    o.material.depthTest = M.terrOn && base; o.material.depthWrite = M.terrOn && !!o.userData.gBase; o.material.needsUpdate = true; });
+    o.material.depthTest = M.terrOn && base; o.material.depthWrite = M.terrOn && !!o.userData.gBase && gndK() > .999; o.material.needsUpdate = true; });
+  gndAlpha();
   if (!M.gclr) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3));   // 지형을 그린 뒤 깊이를 지워 터널·선형이 산에 가리지 않게
     M.gclr = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false })); M.gclr.frustumCulled = false; M.gclr.renderOrder = -8; M.gclr.raycast = () => {};
     M.gclr.onBeforeRender = r => { if (M && M.terrOn) r.clearDepth(); }; world.add(M.gclr); } }
@@ -1841,7 +1865,7 @@ function gdetUpdate() {
     const geo = terrGeo(pos, uv, idx, ll, zMap); g.userData.geos.push(geo);
     P.url(typ, x, y, pick.z).forEach((u, li) => {
       const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, depthWrite: false, depthTest: false, transparent: true, vertexColors: true }));
-      mesh.visible = false; mesh.material.map = gTex(u, () => { mesh.visible = true; mesh.material.needsUpdate = true; });   // 받기 전엔 숨김 (흰 네모 깜박임 없게)
+      mesh.visible = false; mesh.material.map = gTex(u, () => { mesh.visible = true; mesh.material.needsUpdate = true; gndAlpha(); });   // 받기 전엔 숨김 (흰 네모 깜박임 없게)
       mesh.userData.gDet = true; mesh.renderOrder = li ? -9.85 : -9.9; mesh.raycast = () => {}; g.add(mesh); }); }
   M.gdet = g; world.add(g); M.gdetInfo = `확대 조각 ${pick.T.length}개 (${P.tm ? '레벨' : '줌'} ${pick.z})`;
   if ($('gmTerr').checked && camMode === '3d') terrUpdate(); else terrApply();
