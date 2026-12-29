@@ -42,6 +42,39 @@ MAX_FILE = int(os.environ.get('MAX_FILE_MB', '600')) * 2**20
 MAX_TOTAL = int(os.environ.get('MAX_TOTAL_MB', '6000')) * 2**20
 SV_MAX = int(os.environ.get('MAX_SURVEY_MB', '1000')) * 2**20   # 측량데이터(TMF·TPF) 전체 용량
 os.makedirs(SITES, exist_ok=True)
+# 💾 저장공간 — 관리자 화면(💾 도면 저장공간)에서 바꾼 값은 DATA/limits.json (없으면 환경 변수 값)
+LIMITS = os.path.join(DATA, 'limits.json')
+DISK_RESERVE = 5 * 2**30   # 디스크에 늘 남겨 둘 여유 (변환 중 임시 파일·DB·백업)
+
+
+def load_limits():
+    global MAX_TOTAL, MAX_FILE, SV_MAX
+    try:
+        L = json.load(open(LIMITS))
+        MAX_TOTAL = int(L.get('totalMb', MAX_TOTAL >> 20)) * 2**20
+        MAX_FILE = int(L.get('fileMb', MAX_FILE >> 20)) * 2**20
+        SV_MAX = int(L.get('surveyMb', SV_MAX >> 20)) * 2**20
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        print('limits.json 읽기 실패:', e, flush=True)
+
+
+def disk_info():
+    d = shutil.disk_usage(DATA)
+    return {'total': d.total, 'free': d.free, 'reserve': DISK_RESERVE}
+
+
+def limits_view():
+    used, sv = used_bytes(), sv_used_bytes(); d = disk_info()
+    # 늘릴 수 있는 끝 = 지금 잡힌 용량 + (디스크 남은 공간 − 여유) — 도면·측량 둘 다 이 안에서
+    room = max(0, d['free'] - DISK_RESERVE)
+    return {'totalMb': MAX_TOTAL >> 20, 'fileMb': MAX_FILE >> 20, 'surveyMb': SV_MAX >> 20, 'used': used, 'svUsed': sv, 'disk': d,
+            'maxTotalMb': (max(MAX_TOTAL, used) + room) >> 20, 'maxSurveyMb': (max(SV_MAX, sv) + room) >> 20,
+            'saved': os.path.exists(LIMITS), 'envTotalMb': int(os.environ.get('MAX_TOTAL_MB', '6000'))}
+
+
+load_limits()
 LOCK = threading.Lock()
 EXTRACT_VER = 25   # extract.py 규칙이 바뀌면 올림 → 켜질 때 다시 처리
 Q = queue.Queue()
@@ -448,6 +481,28 @@ class H(BaseHTTPRequestHandler):
                 tot = used_bytes(); svt = sv_used_bytes()
                 return self.send(200, {'ok': True, 'uptime': round(time.time() - STARTED), 'queue': Q.qsize(), 'busy': dict(BUSY),
                                        'used': tot, 'max': MAX_TOTAL, 'svUsed': svt, 'svMax': SV_MAX, 'sites': len(all_sites()), 'errors': ERRS[-10:], 'extractVer': EXTRACT_VER})
+            if P == ['limits']:   # 💾 저장공간 보기·바꾸기 (전체 관리자)
+                if urllib.parse.unquote(self.headers.get('X-User-Role', '')) != 'admin':
+                    raise Bad(403, '전체 관리자만 저장공간을 바꿀 수 있습니다.')
+                if method == 'GET': return self.send(200, limits_view())
+                if method != 'PUT': raise Bad(405, '없는 주소입니다.')
+                b = self.body_json(); v = limits_view(); new = {}
+                for k, lo, hi, nm, j1, j2 in (('totalMb', max(100, -(-v['used'] // 2**20)), v['maxTotalMb'], '도면 저장공간', '은', '을'),
+                                      ('fileMb', 10, 4000, '파일 하나 크기', '는', '를'),
+                                      ('surveyMb', max(10, -(-v['svUsed'] // 2**20)), v['maxSurveyMb'], '측량데이터 저장공간', '은', '을')):
+                    x = b.get(k, v[k])
+                    try: x = int(x)
+                    except Exception: raise Bad(400, f'{nm} 값이 숫자가 아닙니다.')
+                    if x < lo: raise Bad(400, f'{nm}{j1} 지금 쓰는 양보다 작게 할 수 없습니다 — {lo:,} MB 이상으로 넣어 주세요.')
+                    if x > hi: raise Bad(400, f'{nm}{j2} {x:,} MB로 늘리면 서버 디스크가 모자랍니다 — 최대 {hi:,} MB (디스크 남은 공간 {v["disk"]["free"] / 2**30:,.1f} GB 중 {DISK_RESERVE >> 30} GB는 여유로 남김).')
+                    new[k] = x
+                if (new['totalMb'] - v['totalMb']) + (new['surveyMb'] - v['surveyMb']) > (v['disk']['free'] - DISK_RESERVE) >> 20:
+                    raise Bad(400, '도면과 측량데이터를 함께 늘리면 서버 디스크가 모자랍니다. 한쪽을 줄여 주세요.')
+                tmp = LIMITS + '.tmp'
+                with open(tmp, 'w') as f: json.dump(dict(new, at=time.time()), f)
+                os.replace(tmp, LIMITS); load_limits()
+                print(f"저장공간 바꿈: 도면 {v['totalMb']}→{new['totalMb']} MB · 파일 {v['fileMb']}→{new['fileMb']} MB · 측량 {v['surveyMb']}→{new['surveyMb']} MB", flush=True)
+                return self.send(200, dict(limits_view(), before={k: v[k] for k in ('totalMb', 'fileMb', 'surveyMb')}))
             if P == ['restart'] and method == 'POST':
                 if urllib.parse.unquote(self.headers.get('X-User-Role', '')) != 'admin':
                     raise Bad(403, '전체 관리자만 다시 켤 수 있습니다.')
@@ -656,7 +711,7 @@ class H(BaseHTTPRequestHandler):
         if size > MAX_FILE:
             raise Bad(400, f'파일 크기는 {MAX_FILE >> 20}MB까지입니다.')
         if used_bytes() + size * (7 if ext == 'dwg' else 1) > MAX_TOTAL:
-            raise Bad(400, '서버 저장 공간이 모자랍니다. 안 쓰는 도면을 지워 주세요.')
+            raise Bad(400, f'도면 저장공간({MAX_TOTAL >> 20:,} MB)이 모자랍니다. 안 쓰는 도면을 지우거나, 전체 관리자에게 관리 화면 💾 도면 저장공간에서 늘려 달라고 하세요.')
         i = uuid.uuid4().hex[:12]
         os.makedirs(fdir(sid, i))
         m = dict(id=i, site=sid, name=name, ext=ext, size=size, got=0, status='upload', stage='올리는 중', progress=0, created=time.time(), kinds=[], **me)

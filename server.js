@@ -472,10 +472,11 @@ app.get('/api/admin/pending-count', staff, wrap(async (req, res) => {
   res.json({ pending: r.n });
 }));
 // 🩺 서비스 상태판 (전체 관리자): 앱·DB·도면 서비스·자동 백업
-const convCall = (p, method = 'GET') => new Promise(resolve => {
-  const r = require('http').request(new URL(p, TUNNEL_CONV), { method, timeout: 5000, headers: { 'x-user-role': 'admin', 'content-length': 0 } }, x => {
+const convCall = (p, method = 'GET', body = null) => new Promise(resolve => {
+  const data = body ? Buffer.from(JSON.stringify(body)) : null;
+  const r = require('http').request(new URL(p, TUNNEL_CONV), { method, timeout: 15000, headers: { 'x-user-role': 'admin', 'content-length': data ? data.length : 0, ...(data ? { 'content-type': 'application/json' } : {}) } }, x => {
     let b = ''; x.on('data', c => b += c); x.on('end', () => { try { resolve({ code: x.statusCode, ...JSON.parse(b) }); } catch (e) { resolve({ code: x.statusCode, error: b.slice(0, 200) }); } }); });
-  r.on('timeout', () => r.destroy(new Error('응답 없음'))); r.on('error', e => resolve({ code: 0, error: e.message })); r.end(); });
+  r.on('timeout', () => r.destroy(new Error('응답 없음'))); r.on('error', e => resolve({ code: 0, error: e.message })); r.end(data || undefined); });
 app.get('/api/admin/health', admin, wrap(async (req, res) => {
   const t0 = Date.now(); let db = { ok: false };
   try { const [[c]] = await pool.query("SELECT (SELECT COUNT(*) FROM users) users, (SELECT COUNT(*) FROM sites) sites, (SELECT COUNT(*) FROM exc_link WHERE exec_code <> '') linked, (SELECT COUNT(*) FROM sessions) sessions");
@@ -484,6 +485,18 @@ app.get('/api/admin/health', admin, wrap(async (req, res) => {
   let backup = null; try { const [[r]] = await pool.query("SELECT v FROM app_settings WHERE k = 'backup_last'"); backup = r ? JSON.parse(r.v) : null; } catch (e) { }
   const conv = await convCall('/status'), m = process.memoryUsage();
   res.json({ exc: await EXC.status(), app: { version: APP_VERSION, uptime: Math.round((Date.now() - APP_T0) / 1000), rss: m.rss, heap: m.heapUsed, node: process.version, errors: APP_ERRS.slice(-10) }, db, conv, backup, now: Date.now() / 1000 });
+}));
+// 💾 도면 저장공간 (전체 관리자): 도면·측량 저장 한도 보기·늘리기 — 도면 서비스 DATA/limits.json에 저장, 디스크 남은 공간 안에서만
+app.get('/api/admin/storage', admin, wrap(async (req, res) => {
+  const r = await convCall('/limits'); if (r.code !== 200) throw new HttpError(r.code === 403 ? 403 : 502, r.error || '도면 서비스에서 저장공간을 읽지 못했습니다.'); delete r.code; res.json(r);
+}));
+app.put('/api/admin/storage', admin, wrap(async (req, res) => {
+  const b = req.body || {}, n = k => (b[k] === undefined || b[k] === null || b[k] === '') ? undefined : Math.round(+b[k]);
+  const body = { totalMb: n('totalMb'), fileMb: n('fileMb'), surveyMb: n('surveyMb') };
+  if (Object.values(body).some(v => v !== undefined && !Number.isFinite(v))) throw new HttpError(400, '저장공간 값은 숫자(MB)로 넣어 주세요.');
+  const r = await convCall('/limits', 'PUT', body); if (r.code !== 200) throw new HttpError(r.code === 400 || r.code === 403 ? r.code : 502, r.error || '저장공간을 바꾸지 못했습니다.');
+  const f = r.before || {}; await audit(req, 'tunnel_storage', `💾 도면 저장공간 ${f.totalMb}→${r.totalMb} MB · 파일 하나 ${f.fileMb}→${r.fileMb} MB · 측량 ${f.surveyMb}→${r.surveyMb} MB`, null);
+  delete r.code; res.json(r);
 }));
 app.post('/api/admin/conv-restart', admin, wrap(async (req, res) => {
   const r = await convCall('/restart', 'POST'); if (r.code !== 200) throw new HttpError(502, '도면 서비스를 다시 켜지 못했습니다: ' + (r.error || r.code));

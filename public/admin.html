@@ -376,6 +376,21 @@ body>main{width:100%;max-width:none;margin:0;box-sizing:border-box;padding:18px 
     <details class="tg-help" id="hcErrBox" hidden><summary>최근 오류</summary><div id="hcErr" class="tbl-wrap"></div></details>
   </div>
 
+  <div class="card admOnly" id="stCard">
+    <h2>💾 도면 저장공간 <span class="hint">— 도면·측량데이터를 올릴 수 있는 전체 용량 · 서버 디스크 남은 공간 안에서 늘림</span></h2>
+    <div class="hc-grid" id="stNow"><div class="hint">불러오는 중…</div></div>
+    <div class="tg-grid" style="grid-template-columns:repeat(3,minmax(180px,1fr));margin-top:10px">
+      <label>도면 저장공간 (GB)<input id="stTotal" type="number" min="0.1" step="0.5" inputmode="decimal"></label>
+      <label>파일 하나 최대 (MB)<input id="stFile" type="number" min="10" step="10" inputmode="numeric"></label>
+      <label>측량데이터 저장공간 (GB)<input id="stSv" type="number" min="0.01" step="0.5" inputmode="decimal"></label>
+    </div>
+    <div class="acts" style="margin-top:8px;justify-content:flex-start;align-items:center;gap:6px;flex-wrap:wrap">
+      <span class="hint">도면 저장공간 추가:</span><button class="btn" type="button" data-st-add="1">+1 GB</button><button class="btn" type="button" data-st-add="5">+5 GB</button><button class="btn" type="button" data-st-add="10">+10 GB</button><button class="btn" type="button" data-st-add="50">+50 GB</button>
+      <button class="btn p" id="stSave" type="button">💾 저장</button><button class="btn" id="stReload" type="button">↻</button><span class="hint" id="stMsg"></span>
+    </div>
+    <p class="hint">DWG는 변환한 DXF가 원본보다 훨씬 커서 원본 크기 × 7로 셉니다. 지금 쓰는 양보다 작게 줄일 수 없고, 서버 디스크에는 늘 5 GB를 여유로 남깁니다. 바꾼 값은 바로 적용되고 작업 이력에 남습니다.</p>
+  </div>
+
   <div class="card admOnly" id="excCard">
     <h2>🔗 굴착관리 연동 <span class="hint">— 굴착관리도(따로 도는 프로그램)에서 방향·누계 굴진만 읽어 옵니다 · 30분마다 자동</span></h2>
     <div class="tg-grid" style="grid-template-columns:minmax(220px,1fr) minmax(220px,1fr) auto">
@@ -402,7 +417,7 @@ const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('o
 const fail = e => alert(e.message);
 let sites = [], users = [], me = null, curSite = null;
 
-const ACTIONS = { exc_settings: '굴착관리 연동 설정', exc_link: '굴착관리도 현장 연결', tunnel_upload: '도면 올림', tunnel_delete: '도면 지움', tunnel_delete_all: '도면 모두 지움', tunnel_extract: '자료 추출', tunnel_convert: '도면 변환', tunnel_pick: '중심선 고름', tunnel_project_add: '프로젝트 추가', tunnel_project_delete: '프로젝트 지움', tunnel_survey_add: '측량 올림', tunnel_survey_delete: '측량 지움', tunnel_restart: '도면 서비스 다시 켜기', tunnel_dem_add: '정밀 지형 올림', tunnel_dem_delete: '정밀 지형 지움', tunnel_extra: '터널 굴착 연동·공구 경계 저장', tunnel_mapkey: '지적도 인증키', tunnel_icon: '터널관리 아이콘', telegram_settings: '텔레그램 알림 설정', login: '로그인', login_fail: '로그인 실패', login_pending: '로그인(승인 대기)', register: '직원 등록', user_approve: '직원 승인', staff: '현장 직원 저장', cycle_settings: '사이클 타임 항목 저장', cycle_sheet: '사이클 타임 저장', password_change: '비밀번호 변경', save_settings: '설정 저장', setup_done: '초기 설정 완료', save_units: '단위수량 저장',
+const ACTIONS = { exc_settings: '굴착관리 연동 설정', exc_link: '굴착관리도 현장 연결', tunnel_upload: '도면 올림', tunnel_storage: '도면 저장공간 변경', tunnel_delete: '도면 지움', tunnel_delete_all: '도면 모두 지움', tunnel_extract: '자료 추출', tunnel_convert: '도면 변환', tunnel_pick: '중심선 고름', tunnel_project_add: '프로젝트 추가', tunnel_project_delete: '프로젝트 지움', tunnel_survey_add: '측량 올림', tunnel_survey_delete: '측량 지움', tunnel_restart: '도면 서비스 다시 켜기', tunnel_dem_add: '정밀 지형 올림', tunnel_dem_delete: '정밀 지형 지움', tunnel_extra: '터널 굴착 연동·공구 경계 저장', tunnel_mapkey: '지적도 인증키', tunnel_icon: '터널관리 아이콘', telegram_settings: '텔레그램 알림 설정', login: '로그인', login_fail: '로그인 실패', login_pending: '로그인(승인 대기)', register: '직원 등록', user_approve: '직원 승인', staff: '현장 직원 저장', cycle_settings: '사이클 타임 항목 저장', cycle_sheet: '사이클 타임 저장', password_change: '비밀번호 변경', save_settings: '설정 저장', setup_done: '초기 설정 완료', save_units: '단위수량 저장',
   save_days: '작업내용 입력 저장', project_create: '공사명 추가', project_update: '공사명 수정', project_delete: '공사명 삭제', site_create: '현장 추가', site_update: '현장 수정', site_delete: '현장 삭제', user_create: '사용자 추가',
   user_update: '사용자 수정', user_reset_pw: '임시 비밀번호 발급', user_set_pw: '비밀번호 지정', user_delete: '사용자 삭제' };
 
@@ -633,12 +648,39 @@ $('excOff').onclick = async () => { if (!confirm('굴착관리 연동을 끌까�
 $('hcRestart').onclick = async () => { if (!confirm('도면 서비스를 다시 켤까요?\n처리 중이던 도면은 다시 켜진 뒤 차례로 다시 처리됩니다 (약 10초).')) return;
   try { $('hcMsg').textContent = '다시 켜는 중…'; await api('POST', '/api/admin/conv-restart', {}); setTimeout(loadHealth, 8000); } catch (err) { fail(err); } };
 let hcTimer = null;
+// 💾 도면 저장공간
+let ST = null;
+const GB = mb => +(mb / 1024).toFixed(2);
+function stShow(r) {
+  ST = r; const d = r.disk || {}, pc = (u, m) => m ? Math.min(100, u / m * 100) : 0;
+  const bar = (u, m) => { const p = pc(u, m); return `<i class="hc-bar"><i style="width:${p.toFixed(1)}%;background:${p >= 90 ? '#d32f2f' : p >= 70 ? '#ef6c00' : '#2e7d32'}"></i></i>${fmtB(u)} / ${fmtB(m)} (${p.toFixed(0)}%)`; };
+  const full = pc(r.used, r.totalMb * 1048576) >= 99;
+  $('stNow').innerHTML = `<div class="hc ${full ? 'bad' : pc(r.used, r.totalMb * 1048576) >= 90 ? 'warn' : 'ok'}"><b>${full ? '❌ 도면 저장공간이 꽉 찼습니다 — 새 도면을 올릴 수 없음' : '📁 도면'}</b><span><em>사용</em>${bar(r.used, r.totalMb * 1048576)}</span><span><em>파일 하나</em>${r.fileMb.toLocaleString()} MB까지</span><span><em>늘릴 수 있는 끝</em>${fmtB(r.maxTotalMb * 1048576)}</span></div>` +
+    `<div class="hc ${pc(r.svUsed, r.surveyMb * 1048576) >= 90 ? 'warn' : 'ok'}"><b>📏 측량데이터</b><span><em>사용</em>${bar(r.svUsed, r.surveyMb * 1048576)}</span><span><em>늘릴 수 있는 끝</em>${fmtB(r.maxSurveyMb * 1048576)}</span></div>` +
+    `<div class="hc ${d.free - d.reserve < 10 * 1073741824 ? 'warn' : 'ok'}"><b>🖴 서버 디스크</b><span><em>전체</em>${fmtB(d.total)}</span><span><em>남은 공간</em>${fmtB(d.free)}</span><span><em>설정</em>${r.saved ? '관리 화면에서 바꾼 값' : '기본값 (설치 설정)'}</span></div>`;
+  $('stTotal').value = GB(r.totalMb); $('stFile').value = r.fileMb; $('stSv').value = GB(r.surveyMb);
+  $('stTotal').max = GB(r.maxTotalMb); $('stSv').max = GB(r.maxSurveyMb);
+}
+async function loadSt() { try { stShow(await api('GET', '/api/admin/storage')); $('stMsg').textContent = ''; } catch (err) { $('stNow').innerHTML = `<div class="hc bad"><b>⚠️ 저장공간을 읽지 못했습니다</b><span>${esc(err.message)}</span></div>`; } }
+document.querySelectorAll('[data-st-add]').forEach(b => b.onclick = () => { const v = (+$('stTotal').value || 0) + +b.dataset.stAdd; $('stTotal').value = +v.toFixed(2);
+  $('stMsg').textContent = ST ? `도면 ${GB(ST.totalMb)} GB → ${+v.toFixed(2)} GB — 💾 저장을 누르면 적용` : ''; });
+$('stReload').onclick = () => loadSt();
+$('stSave').onclick = async () => {
+  if (!ST) return;   // GB 칸은 소수 둘째 자리로 보이므로, 손대지 않은 칸은 원래 MB 그대로 (1000 MB → 0.98 GB → 1004 MB로 바뀌지 않게)
+  const mb = (id, cur) => +$(id).value === GB(cur) ? cur : Math.round(+$(id).value * 1024);
+  const t = mb('stTotal', ST.totalMb), f = Math.round(+$('stFile').value), s = mb('stSv', ST.surveyMb);
+  if (!(t > 0 && f > 0 && s > 0)) { $('stMsg').textContent = '⚠️ 값을 숫자로 넣어 주세요.'; return; }
+  if (t === ST.totalMb && f === ST.fileMb && s === ST.surveyMb) { $('stMsg').textContent = '바뀐 값이 없습니다.'; return; }
+  if (!confirm(`저장공간을 바꿀까요?\n\n도면: ${GB(ST.totalMb)} GB → ${GB(t)} GB\n파일 하나: ${ST.fileMb} MB → ${f} MB\n측량데이터: ${GB(ST.surveyMb)} GB → ${GB(s)} GB`)) return;
+  $('stMsg').textContent = '⏳ 저장 중…';
+  try { stShow(await api('PUT', '/api/admin/storage', { totalMb: t, fileMb: f, surveyMb: s })); $('stMsg').textContent = '✅ 저장했습니다 — 바로 적용됩니다.'; toast('도면 저장공간을 바꿨습니다.'); loadHealth(); }
+  catch (err) { $('stMsg').textContent = '⚠️ ' + err.message; } };
 
 async function loadAll() {
   const [s, u, l] = await Promise.all([api('GET', '/api/admin/sites'), api('GET', '/api/admin/users'), api('GET', '/api/admin/audit')]);
   sites = s.sites; projects = s.projects || []; curSite = s.currentSiteId; users = u.users;
   renderSites(); renderUsers(); if (!TG && !isPM()) loadTg();
-  if (!isPM() && !hcTimer) { loadHealth(); loadExc(); hcTimer = setInterval(() => { if (!document.hidden) loadHealth(); }, 60e3); }
+  if (!isPM() && !hcTimer) { loadHealth(); loadExc(); loadSt(); hcTimer = setInterval(() => { if (!document.hidden) loadHealth(); }, 60e3); }
   $('tLog').innerHTML = `<thead><tr><th>시각</th><th>현장</th><th>사용자</th><th>작업</th><th>내용</th><th>IP</th></tr></thead><tbody>${
     l.logs.map(x => `<tr><td>${esc(x.created_at)}</td><td>${esc(x.site || '')}</td><td>${esc(x.username)}</td><td>${esc(ACTIONS[x.action] || x.action)}</td><td>${esc(x.detail)}</td><td>${esc(x.ip)}</td></tr>`).join('')}</tbody>`;
 }
