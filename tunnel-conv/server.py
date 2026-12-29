@@ -19,7 +19,7 @@
   GET/PUT /extra                   현장·프로젝트 공유 설정 (🔗 굴착 연동 · 🚧 공구 경계)
   GET/POST/DELETE /dem, GET /dem/bin  ⛰️ 정밀 지형(수치표고) — 앱이 줄인 격자(Float32)를 저장
 """
-import json, os, re, shutil, subprocess, tempfile, threading, time, uuid, queue, gc, traceback, urllib.parse
+import collections, json, os, re, shutil, subprocess, tempfile, threading, time, uuid, queue, gc, traceback, urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 import ezdxf
@@ -28,6 +28,8 @@ from ezdxf import recover
 import extract
 import docs
 import tmf
+import dx_cache   # ⚡ 읽은 도면 보관(pickle) — 다시 처리 때 DXF 읽기를 건너뜀
+import jobs as JOBSM   # ⚙️ 처리 차례·일꾼(우선순위·여러 프로세스·메모리 예산)
 import tpf
 import cpts
 try:
@@ -194,23 +196,57 @@ def sv_used_bytes(base=None):   # 측량데이터 원본 크기 합 (base = 현�
 WANT = set()   # ⚙️ 변환 및 추출을 눌러 변환이 끝나면 추출할 현장(프로젝트)
 
 
-def worker():
-    while True:
-        sid, i = Q.get()
-        BUSY.update(sid=sid, id=i, t=time.time())
+def run_one(sid, i):   # 자식 프로세스 안 (jobs.Jobs) — 부모의 잠금이 fork 때 잡혀 있었을 수 있어 새로 만듦
+    global LOCK
+    LOCK = threading.Lock()
+    try:
+        process(sid, i)
+    except Exception as e:
+        traceback.print_exc()
+        update(sid, i, status='error', stage='오류', error=str(e)[:300])
+        raise
+
+
+def est_mem(sid, i):   # 이 파일 처리에 쓸 메모리 어림 — 213MB DXF ≈ 1.4GB (× 6.6) 를 넉넉히 × 7
+    m = load(sid, i) or {}; d = fdir(sid, i)
+    c = os.path.join(d, 'conv.dxf')
+    if m.get('ext') == 'dwg':
+        size = os.path.getsize(c) if os.path.exists(c) else (m.get('size') or 0) * 6.5
+    elif m.get('ext') == 'dxf':
+        size = m.get('size') or 0
+    else:
+        size = 20 << 20
+    return int(size * 7.5 + (150 << 20))   # 읽은 도면 ≈ DXF × 6.5 (97MB → 0.6GB, 351MB → 2.3GB 잼) + 보관 pickle 사본
+
+
+MERGE_LOCK = collections.defaultdict(threading.Lock)
+
+
+def job_done(sid, i, code):   # 부모: 한 파일이 끝난 뒤
+    m = load(sid, i)
+    if m and m.get('status') == 'done':
         try:
-            process(sid, i)
-        except Exception as e:
-            traceback.print_exc(); err_note(f'처리 {sid}/{i}', e)
-            update(sid, i, status='error', stage='오류', error=str(e)[:300])
-        BUSY.clear()
-        gc.collect()
-        if not any(x[0] == sid for x in list(Q.queue)) and (sid in WANT or os.path.exists(os.path.join(SITES, sid, 'last.json'))):   # ⚙️ 변환 및 추출을 누른 현장(또는 이미 추출한 현장)만, 차례가 다 끝나면 추출
+            dedupe(sid, m, None)
+        except Exception:
+            traceback.print_exc()
+    if m and m.get('status') == 'error':
+        err_note(f'처리 {sid}/{i}', RuntimeError(m.get('error') or '오류'))
+    if not JOBS.has(sid) and (sid in WANT or os.path.exists(os.path.join(SITES, sid, 'last.json'))):   # ⚙️ 변환 및 추출을 누른 현장(또는 이미 추출한 현장)만, 차례가 다 끝나면 추출
+        with MERGE_LOCK[sid]:
+            if JOBS.has(sid): return
             WANT.discard(sid)
             try:
                 auto_merge(sid)
             except Exception:
                 traceback.print_exc()
+
+
+def job_crashed(sid, i, code):
+    big = (load(sid, i) or {}).get('size', 0)
+    update(sid, i, status='error', stage='오류', error=('처리 중 메모리가 모자라 멈췄습니다' if code in (-9, 137) else f'처리 프로세스가 멈췄습니다 (코드 {code})') + ' — ↻ 다시 처리를 누르거나, 큰 도면이면 필요한 장만 나눠 올려 주세요' + (f' ({big / 2**20:,.0f} MB)' if big else ''))
+
+
+JOBS = JOBSM.Jobs(run_one, est_mem, job_done, job_crashed)
 
 
 def process(sid, i):
@@ -233,11 +269,15 @@ def process(sid, i):
         with open(os.path.join(d, 'res.json'), 'w', encoding='utf-8') as f:
             json.dump(clean(res), f, ensure_ascii=False)
         m = update(sid, i, status='done', stage='완료', progress=100, kinds=res['kinds'], log=logs, detail='', readSec=round(time.time() - t0, 1), doneAt=time.time(), ver=EXTRACT_VER, doc=True)
-        dedupe(sid, m, res)
         return
     dxf = src if m['ext'] == 'dxf' else os.path.join(d, 'conv.dxf')
     base = 0
-    if m['ext'] == 'dwg':
+    # ⚡ 다시 처리·새 규칙 다시 읽기: 원본이 그대로면 예전에 변환한 DXF를 그대로 씀 (DWG 변환을 건너뜀)
+    reuse = m['ext'] == 'dwg' and os.path.exists(dxf) and m.get('dxfSize') == os.path.getsize(dxf) and os.path.getmtime(dxf) >= os.path.getmtime(src) and not m.get('reconvert')
+    if reuse:
+        update(sid, i, status='work', stage='DWG 변환 건너뜀 (원본 그대로 · 예전 DXF 사용)', progress=40, detail='')
+        base = 40
+    elif m['ext'] == 'dwg':
         update(sid, i, status='work', stage='DWG → DXF 변환', progress=0)
         size = os.path.getsize(src)
         est = size * 6.5     # 도면에 따라 DXF가 DWG의 4~7배
@@ -260,15 +300,21 @@ def process(sid, i):
         if p.returncode != 0 or not os.path.exists(dxf) or os.path.getsize(dxf) < 1000:
             raise RuntimeError('DWG 변환 실패: ' + ' '.join(l for l in out.splitlines() if 'ERROR' in l or 'rror' in l)[:200])
         errs = sum(1 for l in out.splitlines() if l.startswith('ERROR'))
-        update(sid, i, dxfSize=os.path.getsize(dxf), convWarn=errs, convSec=round(time.time() - t0, 1))
+        update(sid, i, dxfSize=os.path.getsize(dxf), convWarn=errs, convSec=round(time.time() - t0, 1), reconvert=False)
         base = 40
     # 읽기 (ezdxf는 진행률을 주지 않으므로 크기로 걸릴 시간을 어림)
     size = os.path.getsize(dxf)
+    if m['ext'] == 'dwg' and not reuse: dx_cache.drop(d)   # 새로 변환했으면 예전 보관본은 버림
+    t0 = time.time()
+    cached = dx_cache.load(d, dxf)
+    if cached is not None:
+        update(sid, i, status='work', stage='읽은 도면 보관본 사용 (DXF 읽기 건너뜀)', progress=88, detail=f'{size / 2**20:,.1f} MB · {time.time() - t0:.1f}초')
+        return _analyze_save(sid, i, d, m, cached, t0, reuse, enc=None, from_cache=True)
     update(sid, i, status='work', stage='DXF 읽기', progress=base)
     est = 1.5 + size / (6.0 * 2**20)
     box = {}
 
-    def rd():
+    def rd():   # noqa
         try:
             box['doc'] = ezdxf.readfile(dxf)
         except Exception:
@@ -278,7 +324,7 @@ def process(sid, i):
             except Exception as e:
                 box['err'] = e
     th = threading.Thread(target=rd)
-    t0 = time.time(); th.start()
+    th.start()
     span = 88 - base
     while th.is_alive():
         th.join(0.5)
@@ -305,7 +351,15 @@ def process(sid, i):
         if enc:
             update(sid, i, detail=f'한글 글자 코드를 {enc}(으)로 다시 읽는 중')
             doc = ezdxf.readfile(dxf, encoding=enc)
+    else:
+        enc = None
+    del box
+    return _analyze_save(sid, i, d, m, doc, t0, reuse, enc)
+
+
+def _analyze_save(sid, i, d, m, doc, t0, reuse, enc=None, from_cache=False):
     update(sid, i, stage='선형·데이터 찾기', progress=90, detail='')
+    tr = round(time.time() - t0, 1)
     logs = []
     res = extract.analyze(doc, log=logs.append, name=(load(sid, i) or {}).get('name', ''))
     if any('암반등급' in l.dxf.name for l in doc.layers):
@@ -318,7 +372,6 @@ def process(sid, i):
         except Exception as e:
             logs.append('암반분류표 추출 실패: ' + str(e)[:200])
     cand = extract.candidates(doc)   # 레이어 직접 고르기용 (인식 못 한 도면)
-    del doc, box
     with open(os.path.join(d, 'cand.json'), 'w', encoding='utf-8') as f:
         json.dump(clean(cand), f, ensure_ascii=False)
     man = (load(sid, i) or {}).get('manual')
@@ -329,8 +382,9 @@ def process(sid, i):
             res['kinds'].append('plan')
     with open(os.path.join(d, 'res.json'), 'w', encoding='utf-8') as f:
         json.dump(clean(res), f, ensure_ascii=False)
-    m = update(sid, i, status='done', stage='완료', progress=100, kinds=res['kinds'], log=logs, detail='', readSec=round(time.time() - t0, 1), doneAt=time.time(), ver=EXTRACT_VER)
-    dedupe(sid, m, res)
+    m = update(sid, i, status='done', stage='완료', progress=100, kinds=res['kinds'], log=logs, detail='', readSec=round(time.time() - t0, 1), loadSec=tr, doneAt=time.time(), ver=EXTRACT_VER, reused=bool(reuse), cached=from_cache)
+    if not from_cache:   # 다음 다시 처리를 위해 읽은 도면을 보관 (결과는 이미 저장 — 화면은 기다리지 않음)
+        dx_cache.save(d, (os.path.join(d, 'conv.dxf') if m['ext'] == 'dwg' else os.path.join(d, 'src.dxf')), doc, enc)
 
 
 KIND_KO = {'station': '정거장', 'eqs': '파정', 'lines': '다른 선형', 'patsec': '표준지보패턴도', 'land': '용지도', 'plan': '평면선형', 'profile': '종단', 'pattern': '지보패턴', 'facility': '부속', 'zone': '공구', 'shaft': '작업구 일반도', 'std': '표준단면', 'section': '표준단면', 'spec': '표준지보패턴표', 'struct': '구조물', 'rock': '암반분류표'}
@@ -479,7 +533,7 @@ class H(BaseHTTPRequestHandler):
                 if urllib.parse.unquote(self.headers.get('X-User-Role', '')) not in ('admin', 'pmanager', 'manager'):
                     raise Bad(403, '관리자만 볼 수 있습니다.')
                 tot = used_bytes(); svt = sv_used_bytes()
-                return self.send(200, {'ok': True, 'uptime': round(time.time() - STARTED), 'queue': Q.qsize(), 'busy': dict(BUSY),
+                return self.send(200, {'ok': True, 'uptime': round(time.time() - STARTED), 'queue': JOBS.qsize(), 'busy': (lambda r: dict(sid=r[0]['sid'], id=r[0]['id'], t=r[0]['t']) if r else {})(JOBS.status()['running']), 'jobs': JOBS.status(),
                                        'used': tot, 'max': MAX_TOTAL, 'svUsed': svt, 'svMax': SV_MAX, 'sites': len(all_sites()), 'errors': ERRS[-10:], 'extractVer': EXTRACT_VER})
             if P == ['limits']:   # 💾 저장공간 보기·바꾸기 (전체 관리자)
                 if urllib.parse.unquote(self.headers.get('X-User-Role', '')) != 'admin':
@@ -570,7 +624,7 @@ class H(BaseHTTPRequestHandler):
             if not (me['role'] in ('admin', 'pmanager', 'manager') or str(me['uid']) == str(x.get('uid'))):
                 raise Bad(403, '등록한 사람이나 현장 관리자만 지울 수 있습니다.')
             psid = f'{sid}p{pid}'
-            if any(s == psid for s, _ in list(Q.queue)):
+            if JOBS.has(psid):
                 raise Bad(409, '처리 중인 도면이 있습니다. 끝난 뒤 지워 주세요.')
             shutil.rmtree(os.path.join(SITES, psid), ignore_errors=True)
             save_projects(sid, [y for y in L if y['id'] != pid])
@@ -696,6 +750,9 @@ class H(BaseHTTPRequestHandler):
         for x in L:
             x['kindsKo'] = [KIND_KO.get(k, k) for k in x.get('kinds', [])]
             x['canDel'] = can_del(me, x)
+            if x.get('status') == 'queued':   # 차례 몇 번째인지 (지금 처리 중 제외)
+                n = JOBS.position(sid, x['id'])
+                if n is not None: x['qpos'] = n
         lp = os.path.join(SITES, sid, 'last.json')
         return self.send(200, {'files': L, 'used': used_bytes(), 'siteUsed': used_bytes(self._base), 'max': MAX_TOTAL, 'site': sid, 'modelAt': os.path.getmtime(lp) if os.path.exists(lp) else None})
 
@@ -755,7 +812,7 @@ class H(BaseHTTPRequestHandler):
             WANT.add(sid)
             for x in R:
                 update(sid, x['id'], status='queued', stage='차례 기다림', progress=0, error='')
-                Q.put((sid, x['id']))
+                JOBS.put(sid, x['id'], JOBSM.USER)
             return self.send(200, {'queued': len(R), 'names': [x['name'] for x in R]})
         if any(x.get('status') in ('queued', 'work') for x in L):
             raise Bad(409, '변환 중인 도면이 있습니다. 끝나면 자동으로 추출합니다.')
@@ -767,9 +824,10 @@ class H(BaseHTTPRequestHandler):
     def POST_files_retry(self, sid, me, m, q):
         if m['status'] not in ('error', 'done'):
             raise Bad(409, '처리 중인 파일입니다.')
-        WANT.add(sid)   # 다시 처리도 사용자가 누른 것 → 끝나면 추출
-        m = update(sid, m['id'], status='queued', stage='차례 기다림', progress=0, error='')
-        Q.put((sid, m['id']))
+        WANT.add(sid)   # 다시 처리도 사용자가 누른 것 → 끝나면 추출 · 차례 맨 앞(새 규칙 다시 읽기보다 먼저)
+        conv_err = m['status'] == 'error' and 'DWG' in (m.get('error') or '')   # 변환에서 실패했으면 DWG 변환부터 다시
+        m = update(sid, m['id'], status='queued', stage='차례 기다림', progress=0, error='', reconvert=conv_err)
+        JOBS.put(sid, m['id'], JOBSM.USER)
         return self.send(200, m)
 
     def DELETE_files(self, sid, me, m, q):
@@ -1154,12 +1212,13 @@ def main():
         except OSError:
             pass
         print('옛 도면을 현장', LEGACY_SITE, '으로 옮김', flush=True)
+    bg = []
     for sid in all_sites():
         for m in all_meta(sid):
             if m['status'] == 'done' and m.get('ver', 0) < EXTRACT_VER:
-                update(sid, m['id'], status='queued', stage='새 규칙으로 다시 읽기 차례', progress=0); Q.put((sid, m['id']))
+                update(sid, m['id'], status='queued', stage='새 규칙으로 다시 읽기 차례', progress=0); bg.append((m.get('size') or 0, sid, m['id']))
             elif m['status'] in ('queued', 'work'):
-                update(sid, m['id'], status='queued', stage='차례 기다림', progress=0); Q.put((sid, m['id']))
+                update(sid, m['id'], status='queued', stage='차례 기다림', progress=0); JOBS.put(sid, m['id'], JOBSM.RESUME)
             elif m['status'] == 'upload' and time.time() - m['created'] > 6 * 3600:
                 shutil.rmtree(fdir(sid, m['id']), ignore_errors=True)
     for sid in all_sites():   # 다시 켜질 때 이미 추출한 현장만 낡은 결과를 다시 합침 (추출 안 한 현장은 사용자가 ⚙️ 변환 및 추출을 눌러야 함)
@@ -1169,7 +1228,10 @@ def main():
             auto_merge(sid)
         except Exception:
             traceback.print_exc()
-    threading.Thread(target=worker, daemon=True).start()
+    for size, sid, i in sorted(bg):   # 새 규칙 다시 읽기는 뒤에서 — 작은 도면부터(많이 빨리 끝남)
+        JOBS.put(sid, i, JOBSM.BACKGROUND)
+    JOBS.start()
+    print(f"도면 처리 일꾼 {JOBS.workers}개 · 메모리 예산 {JOBS.mem >> 20:,} MB · 새 규칙 다시 읽기 {len(bg)}장", flush=True)
     port = int(os.environ.get('PORT', '8790'))
     print(f'터널관리 도면 서비스 :{port}', flush=True)
     ThreadingHTTPServer(('0.0.0.0', port), H).serve_forever()

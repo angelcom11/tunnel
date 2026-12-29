@@ -79,3 +79,11 @@ _o, _r = {}, []
 AXS.merge([dict(name='a', res={'auxstd': dict(key='부대터널', secs=[dict(name='SPHC S=30', fam='SPHC', ex=[[0, 0]], W=10.04, H=9.42, circle=False, how='x', dimOk=True)], spec={'SPHC-1': ['61', '', '', '80 (고강도)', '', '', '', '400 (철근)', '', '', '']})})], _o, _r)
 assert 'SPHC' in _o['auxStd']['부대터널']['secs'] and _o['auxStd']['부대터널']['dims']['SPHC-1'] == {'ts': 80.0, 'T': 400.0} and _o['auxStd']['부대터널']['fams'] == {'SPHC': ['SPHC-1']}, _o
 print('dx_auxstd 점검 통과')
+
+# ⚙️ 처리 차례 (jobs) — 우선순위(사용자가 누른 것 먼저)·앞으로 당기기·자리
+import jobs as JB
+_J = JB.Jobs(lambda s, i: None, lambda s, i: 1, lambda *a: None, lambda *a: None, workers=2, mem=10)
+for _k in range(4): _J.put('s', f'b{_k}', JB.BACKGROUND)
+_J.put('s', 'u', JB.USER); _J.put('s', 'b3', JB.USER); _J.put('s', 'b3', JB.BACKGROUND)   # 낮은 순위로 다시 넣어도 그대로
+assert _J.position('s', 'u') == 0 and _J.position('s', 'b3') == 1 and _J.position('s', 'b0') == 2 and _J.qsize() == 5 and _J.has('s') and not _J.has('x')
+print('jobs 점검 통과')

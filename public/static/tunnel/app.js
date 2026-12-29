@@ -2312,7 +2312,7 @@ function fldStage(f) {
   if (f.status === 'done') return `✅ 완료${f.convSec ? ` · DWG→DXF ${f.convSec}초` : ''}${f.readSec ? ` · 읽기 ${f.readSec}초` : ''}${(f.kindsKo || []).length ? ` · ${f.kindsKo.map(esc).join(', ')}` : ''}`;
   if (f.status === 'error') return `⚠️ ${esc(f.error || '오류')}`;
   if (f.status === 'ready') return '📥 올림 완료 — ⚙️ 변환 및 추출 대기';
-  return `${esc(f.stage || '')}${f.status === 'work' || f.status === 'queued' ? ` ${(f.progress || 0).toFixed(0)}%` : ''}${f.detail ? ' · ' + esc(f.detail) : ''}`;
+  return `${esc(f.stage || '')}${f.status === 'work' ? ` ${(f.progress || 0).toFixed(0)}%` : ''}${f.status === 'queued' && f.qpos != null ? (f.qpos ? ` · 앞에 ${f.qpos}개` : ' · 바로 다음') : ''}${f.detail ? ' · ' + esc(f.detail) : ''}`;
 }
 function renderFolder() {
   const list = $('fldList');

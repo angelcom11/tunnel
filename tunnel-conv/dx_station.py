@@ -31,6 +31,7 @@ def _sta(t):
 
 def _pts(e):
     from ezdxf import path as EP
+    if getattr(e, 'pts', None) is not None: return e.pts   # dx_flat 가벼운 개체 (이미 편 점)
     try:
         return [(p.x, p.y) for p in EP.make_path(e).flattening(100)]
     except Exception:
@@ -45,17 +46,8 @@ def _flat(msp, cap=400000):
     """모형 공간 + 블록(INSERT) 안 개체를 풀어서 (단면 상세는 블록으로 들어 있는 도면이 많음) — 도면마다 한 번, 개수 상한"""
     key = msp.doc
     if key in _FLAT: return _FLAT[key]
-    out, n = [], [0]
-    def walk(ents, depth):
-        for e in ents:
-            if n[0] > cap: return
-            if e.dxftype() == 'INSERT':
-                if depth < 3:
-                    try: walk(list(e.virtual_entities()), depth + 1)
-                    except Exception: pass
-                continue
-            out.append(e); n[0] += 1
-    walk(msp, 0)
+    import dx_flat   # ⚡ 블록마다 한 번 편 점 × 변환 행렬 (virtual_entities 깊은 복사: 정거장 구조도 125초 → 몇 초)
+    out = dx_flat.flat(msp, cap=cap, depth=3)
     _FLAT[key] = out
     return out
 
