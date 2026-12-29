@@ -46,7 +46,17 @@ exc.js          🔗 굴착관리 연동 (가져오기·저장·API)
 db.js           MySQL 연결 풀, 테이블 생성 (gtx_tunnel: projects · sites · users · audit_log · app_settings · exc_link · sessions)
 tunnel-conv/    도면 서비스 (Python, HTTP :8790)
   server.py        차례(큐)·파일·프로젝트·측량·지형 API
-  extract.py       GTX-B 도면 규칙 (선형·종단·지보패턴·부속·표준단면·합치기)
+  extract.py       도면 한 장 읽기(analyze) — 아래 dx_*.py 를 묶고 옛 이름(extract.xxx)을 그대로 내보냄
+  dx_base.py       공통 도구 (측점 글자·숫자·글자 모으기·광선 단면·장 제목·패턴 이름)
+  dx_kinds.py      도면 종류 판별 (레이어·글자 규칙 + 파일 이름 종류표 — 참고 도면·못 읽은 이유)
+  dx_plan.py       평면 선형 (선형중심선·IP 제원·완화곡선·다른 선형·선 후보)
+  dx_profile.py    종단 선형 (계획고·지반고·종단 표·범례표·수직 그리드)
+  dx_pattern.py    지보패턴개요도 (지보패턴·적용단면·발파 띠, 부속, 공구·도엽, 암반분류표)
+  dx_section.py    표준단면도·표준지보패턴표·패턴별 단면·작업구 일반도 (수직구 SHT·횡갱 PHT 포함)
+  dx_land.py       용지도·지적 편입 필지
+  dx_merge.py      여러 도면 합치기 (본선·갈래·표준단면·부속·용지·파정)
+  structs.py       구조물 (기재갱·연결통로·연직갱·수직구·환기구·정거장 — 측점·방향·길이는 도면 근거만)
+  alignpy.py       선형 계산 (앱 align.js 파이썬 이식 — 평면 투영)
   generic.py       다른 현장(다른 설계사) 도면 규칙 — GTX-B 규칙이 못 찾을 때만
   docs.py          제원 문서 (엑셀·CSV·PDF·HWP/HWPX)
   tmf.py · tpf.py  측량 단면(TMF) · 터널 설계(TPF) 파일

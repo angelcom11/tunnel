@@ -458,6 +458,7 @@ def fix_facility(files, out, rep, fmt_sta):
                 if abs(float(q[4]) - off) > 2: note = f' · ⚠️ 일반도 횡갱 {q[4]}m ↔ 평면 중심 이격 {off:g}m'
             except ValueError: pass
         L[i] = ', '.join(q); done.append(f"{q[0]} {q[5]}{note} ({fn[-30:]})")
+        out.setdefault('accSrc', {}).setdefault(q[0], {})['방향'] = fn
     if done:
         out['acc'] = '\n'.join(L)
         rep.append(('부속 방향', '-', '세계 좌표 평면도의 수직구 원 모양으로 방향을 정함: ' + ' / '.join(done)[:600], 'ok'))
@@ -594,29 +595,38 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
     # 수직구(연직갱·환기구) 자리의 연결통로 = 그 수직구의 횡갱 → 따로 그리지 않음
     sh_s = [x['s'] for x in inr if x['kind'] in SHAFT] + [h[1] for h in have if h[1] is not None and (kind_of(h[2]) in SHAFT or kind_of(h[0]) in SHAFT)]
     inr = [x for x in inr if not (x['kind'] == '연결통로' and any(abs(v - x['s']) < 20 for v in sh_s))]
+    # 이미 부속 표(종단·지보패턴 도면)에 같은 이름(번호)이 있으면 그 측점이 기준 — 구조물 도면의 다른 측점 표기는 '겹침'이 아니라 같은 구조물의 다른 지점(수직구 중심 등)
+    known_of = lambda x: next((h for h in have if h[1] is not None and nkey(h[0]) == nkey(x['name']) and re.search(r'#|정거장', x['name'])), None)
+    alt = collections.defaultdict(set)
+    for x in inr:
+        h = known_of(x)
+        if h and abs(h[1] - x['s']) > 1.0: alt[(h[0], h[1])].add(round(x['s'], 2))
     # 같은 이름이 다른 자리에 또 있으면(도면에 터널별·판별 위치표가 여럿) 더 많은 도면이 같은 자리를 가리키는 것만 남김
     by = collections.defaultdict(list)
-    for x in inr: by[(grp(x['kind']), x['name'])].append(x)
+    for x in inr:
+        if not known_of(x): by[(grp(x['kind']), x['name'])].append(x)
     other = []
     for key, xs in by.items():
         if sum(1 for x in xs if '표' in x['srcs']) < 2 or xs[0]['kind'] not in GLOBAL_NO: continue   # 위치표끼리 다를 때만 (역마다 번호를 새로 매기는 연결통로는 그대로)
         top = max(len(x['files']) for x in xs)
         if sum(1 for x in xs if len(x['files']) == top) == 1:
+            win = next(x for x in xs if len(x['files']) == top)
             for x in xs:
-                if len(x['files']) < top: other.append(x)
+                if len(x['files']) < top: other.append(x); x['_win'] = win
     inr = [x for x in inr if x not in other]
     # 노선 전체 번호(환기구 #10 등)가 여러 자리에 있으면 한 자리만: 더 많은 도면 → 표·위치 칸 → 먼저 찾은 것
     by = collections.defaultdict(list)
     for x in inr:
-        if x['kind'] in GLOBAL_NO and '#' in x['name']: by[(grp(x['kind']), nkey(x['name']))].append(x)
+        if x['kind'] in GLOBAL_NO and '#' in x['name'] and not known_of(x): by[(grp(x['kind']), nkey(x['name']))].append(x)
     for key, xs in by.items():
         if len(xs) < 2: continue
         best = max(xs, key=lambda x: (len(x['files']), pri[x['src']], -xs.index(x)))
-        other += [x for x in xs if x is not best]
+        for x in xs:
+            if x is not best: other.append(x); x['_win'] = best
     inr = [x for x in inr if x not in other]
-    cnt = collections.Counter(x['name'] for x in inr)
+    cnt = collections.Counter(x['name'] for x in inr if not known_of(x))
     for x in inr:
-        if cnt[x['name']] > 1: x['name'] = f"{x['name']} ({fmt_sta(x['s'], 0)})"
+        if cnt[x['name']] > 1 and not known_of(x): x['name'] = f"{x['name']} ({fmt_sta(x['s'], 0)})"
     # 평면도 근거(방향·갱 깊이): 같은 무리·측점 3m 안
     EV, prj = _plan_evidence(files, out, rep) or ([], None)
     if prj:
@@ -664,6 +674,9 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
             Dv = Dk.get(k)
             lines.append(f"{x['name']}, {fmt_sta(x['s'], 2)}, {k}, {f'{Dv:g}' if Dv else '?'}, , , , , , , , {x.get('pat', '')}")
         added.append(x)
+        sv = out.setdefault('accSrc', {}).setdefault(x['name'], {})
+        sv['측점'] = ', '.join(sorted(x['files']))
+        if x.get('ev_files'): sv['방향·길이'] = ', '.join(x['ev_files'])
     if lines:
         hdr = '# 구조물 도면에서 찾은 것 — 이름, STA, 종류, 지름(갱은 0), 갱 길이 m, 방향(진행 방향 좌/우), 갱 폭, 갱 높이, 바닥 EL, 지상 EL, 터널경계 EL, 지보패턴 · ? = 도면에 없는 값(그리지 않고 자리만 표시)'
         out['acc'] = ((out.get('acc') or '').rstrip('\n') + '\n' if out.get('acc') else '') + hdr + '\n' + '\n'.join(lines)
@@ -677,9 +690,11 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
         ok = [x for x in gal if x.get('side')]
         rep.append(('구조물 방향', ', '.join(sorted({f for x in ok for f in x.get('ev_files', [])}))[:300] or '-',
                     f"갱 {len(gal)}곳 중 {len(ok)}곳은 평면도(세계 좌표)의 지시선·본선 벽 모양으로 방향을 정했습니다 (좌 {sum(1 for x in ok if x['side'] < 0)} · 우 {sum(1 for x in ok if x['side'] > 0)})"
-                    + (f" · {len(gal) - len(ok)}곳은 방향을 보여 주는 평면도가 없어 본선에 자리만 표시: " + ', '.join(x['name'] for x in gal if not x.get('side'))[:400] if len(gal) > len(ok) else ''), 'ok' if len(ok) == len(gal) else 'warn'))
+                    + (f" · {len(gal) - len(ok)}곳은 방향을 보여 주는 평면도가 없어 본선에 자리만 표시: " + ', '.join(x['name'] for x in gal if not x.get('side'))[:400] if len(gal) > len(ok) else '')
+                    + (' — 구조물이 그려진 세계 좌표 평면도(방재구난지역·작업장 계획도, 구조물 평면도 등)를 올리면 방향·길이를 채웁니다' if not ok else ''),
+                    'ok' if len(ok) == len(gal) else 'need' if not ok else 'warn'))
         nol = [x['name'] for x in gal if not (x.get('dep') or Lk.get(x['kind']))]
-        if nol: rep.append(('구조물 길이', '-', f"갱 길이를 도면(평면도 벽 모양·접속부 일반도 치수)에서 찾지 못한 {len(nol)}곳은 길이 없이 자리만 표시: " + ', '.join(nol)[:400], 'warn'))
+        if nol: rep.append(('구조물 길이', '-', f"갱 길이를 도면(평면도 벽 모양·접속부 일반도 치수)에서 찾지 못한 {len(nol)}곳은 길이 없이 자리만 표시: " + ', '.join(nol)[:400], 'need' if not ok else 'warn'))
     if conflict: rep.append(('구조물 방향', '-', '평면도마다 방향이 달라 정하지 않은 것: ' + ', '.join(conflict[:10]), 'warn'))
     gw = [x for x in added if x.get('geo_warn') is not None]
     if gw: rep.append(('구조물 위치', '-', '평면도 지시선 자리와 측점 글자가 1m 넘게 다른 것(글자 측점을 씀): ' + ', '.join(f"{x['name']} {fmt_sta(x['s'], 2)} ↔ 평면 {fmt_sta(x['geo_warn'], 2)}" for x in gw[:8]), 'warn'))
@@ -694,7 +709,15 @@ def merge_struct(files, out, rep, fmt_sta, branch_of=None):
         rep.append(('구조물', '-', f"본선 측점 범위 밖이라 뺀 것 {len(far)}곳: " + ', '.join(f"{x['name']} {fmt_sta(x['s'], 0)}" for x in far[:8]) + (' …' if len(far) > 8 else ''), 'ok'))
     if site_skip:
         rep.append(('구조물', '-', f"작업장·부지·방재구난지역 계획도·횡단면도 {len(site_skip)}장의 구조물 이름 {sum(site_skip.values())}개는 옆 측점이 구조물 자리가 아니라(작업장 경계 등) 쓰지 않았습니다", 'ok'))
-    if other:
-        rep.append(('구조물', '-', f"같은 이름이 다른 자리에도 적힌 {len(other)}곳은 뺐습니다(구조물은 한 자리): " + ', '.join(f"{x['name']} {fmt_sta(x['s'], 0)}" for x in other[:8]) + ' — 맞는 자리는 더 많은 도면이 같은 측점을 적은 쪽', 'warn'))
+    if other:   # 이긴 자리가 도면 2장 넘게 더 많으면 근거가 분명 → ✅, 비슷하면 ⚠️ (사람이 확인)
+        close = [x for x in other if len(x['_win']['files']) - len(x['files']) < 2]
+        rep.append(('구조물', ', '.join(sorted({f for x in other for f in x['files']}))[:300],
+                    f"같은 이름이 다른 측점에도 적힌 {len(other)}곳은 더 많은 도면이 같은 측점을 적은 자리를 씀(구조물은 한 자리): "
+                    + ', '.join(f"{x['name']} {fmt_sta(x['s'], 0)}({len(x['files'])}장) → {fmt_sta(x['_win']['s'], 0)}({len(x['_win']['files'])}장)" for x in other[:8])
+                    + (' — 장 수 차이가 작아 확인이 필요한 것: ' + ', '.join(x['name'] for x in close) if close else ''), 'warn' if close else 'ok'))
     if skipped:
+        skipped = list(dict.fromkeys(skipped))
         rep.append(('구조물', '-', '이미 있는 부속·갈래와 같아 건너뜀: ' + ', '.join(skipped[:8]) + (' …' if len(skipped) > 8 else ''), 'ok'))
+    if alt:
+        rep.append(('구조물', '-', '같은 구조물이 도면마다 다른 지점 측점으로 적혀 있어 부속 표의 본선 접속 측점을 씀: ' + ', '.join(
+            f"{nm} {fmt_sta(s0, 2)} (다른 표기 {', '.join(fmt_sta(v, 2) for v in sorted(vs))})" for (nm, s0), vs in sorted(alt.items(), key=lambda kv: kv[0][1]))[:600], 'ok'))

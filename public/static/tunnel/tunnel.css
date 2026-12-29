@@ -156,7 +156,7 @@ table.sel tr[data-i]{cursor:pointer}table.sel tr[data-i]:hover td{background:var
 .pickbox svg{width:100%;height:170px;background:var(--card);border:1px solid var(--line);border-radius:6px}
 .who{font-size:12.5px;color:var(--mut);display:flex;gap:6px;align-items:center;flex-wrap:wrap}.who select{height:28px;max-width:220px}
 .kb{display:inline-block;padding:0 6px;border-radius:9px;background:#e8f0fe;color:#1a56c4;font-size:11px;font-weight:600}
-.rep td.l{white-space:normal}.rep .ok{color:#1e8a4c}.rep .warn{color:#b26a00}.rep .err{color:#c0392b}
+.rep td.l{white-space:normal}.rep .ok{color:#1e8a4c}.rep .warn{color:#b26a00}.rep .err{color:#c0392b}.rep .info{color:#1565c0}.rep .need{color:#7b1fa2}
 dialog.dlg{width:min(1100px,96vw);max-height:90vh;border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 20px 60px #0004}dialog.dlg::backdrop{background:#0006}
 .dlgH{display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:-12px;background:var(--card);padding:4px 0;z-index:2}
 footer{text-align:center;color:var(--mut);font-size:12px;padding:6px 0 18px}

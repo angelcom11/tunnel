@@ -611,7 +611,7 @@ async function build0() {
   const dig = A.parseTable(d.dig).map(r => ({ a: A.parseSta(r[0]), b: A.parseSta(r[1]), name: r[2] || '' })).filter(x => isFinite(x.a) && isFinite(x.b)).map(x => x.a > x.b ? { ...x, a: x.b, b: x.a } : x);
   const ZON = A.parseTable(d.zone || '').map(r => ({ name: r[0], a: A.parseSta(r[1]), b: A.parseSta(r[2]), kind: r[3] || '공구' })).filter(z => isFinite(z.a) && isFinite(z.b)).map(z => z.a > z.b ? { ...z, a: z.b, b: z.a } : z);
   acc.forEach(a => { if (a.s < plan.s0 || a.s > plan.s1) msg.push(`<div class="e">⚠️ ${esc(a.name)}(${fmtS(a.s, 0)})이 선형 밖에 있습니다.</div>`); });
-  M = { plan, prof, fine, at, acc, dig, W, H: HH, shape, PAT, STY, r0, r1, base, isStd, vc, profx: d.profx || null, rock: d.rock || [], digAuto, tpfB, lsel: lselDrawn(), tpfBr: TB };
+  M = { plan, prof, fine, at, acc, dig, W, H: HH, shape, PAT, STY, r0, r1, base, isStd, vc, profx: d.profx || null, accSrc: d.accSrc || null, stdAux: d.stdAux || null, rock: d.rock || [], digAuto, tpfB, lsel: lselDrawn(), tpfBr: TB };
   const CLC = tpfB ? TPF_COL : 0xff1744;   // 중심선 색: 도면 기준 = 빨강, TPF 기준 = 청록
   RGRADE = rockGrades(d.rock || []);
   M.accGeo = accGeo; M.extra = []; M.ZON = ZON; M.SSEC = d.structSec || {}; M.BLAST = BLAST; M.XR = XR;
@@ -1142,32 +1142,44 @@ function renderData() {
   renderAcc();
 }
 /* ---------- 작업구 일반도 (평면 + 단면 A-A) ---------- */
+function auxRows(row) {   // 작업구 표준지보패턴표(SHT-…) · 횡갱 표준단면도 치수표(PHT-… ts) — 도면에 있을 때만
+  const X = (M.stdAux || {}).sheets || {}, H = (M.stdAux || {}).specHead || [];
+  let o = '';
+  for (const [k, sh] of Object.entries(X)) {
+    if (sh.spec) o += row(`${k} 지보패턴표 (도면)`, Object.entries(sh.spec).map(([pn, r]) => `<b>${esc(pn)}</b> ` + [0, 1, 2, 3, 4, 5, 6, 7].filter(c => r[c] && r[c] !== '-').map(c => `${esc(H[c] || '')} ${esc(r[c])}`).join(' · ')).join('<br>'));
+    if (sh.TS) o += row(`${k} 숏크리트 두께 (도면 치수표)`, Object.entries(sh.TS).map(([pn, v]) => `${esc(pn)} ${f3(v, 0)}mm`).join(' · '));
+  }
+  return o;
+}
+function accSrcTxt(a) {   // 부속 줄을 만든 도면 이름 (모델 accSrc) — 없으면 입력 표
+  const S = (M.accSrc || {})[a.name];
+  if (!S) return isDrwSet($('dataSet').value) ? '도면 추출' : '부속 표 입력';
+  return Object.entries(S).map(([k, v]) => `${esc(k)}: ${esc([].concat(v).join(', '))}`).join(' · ');
+}
 function drawWs(i) {
   const a = M.acc[i]; if (!a || a.s < M.plan.s0 || a.s > M.plan.s1) { $('wsCard').hidden = true; return; }
   if (!onAcc(i)) { $('wsCard').hidden = true; $('wsTbl').innerHTML = ''; return; }
   $('wsCard').hidden = false; $('wsTitle').textContent = `${a.name} · ${fmtS(a.s, 2)}`;
   if (!(a.D > 0) || (a.unk && a.unk.side && a.Lh > 0)) { $('wsPlan').innerHTML = ''; $('wsSec').innerHTML = ''; $('wsTbl').innerHTML = `<tr><td class="l">${a.unk && (a.unk.D || a.unk.L || a.unk.side) ? '지름·길이·방향 중 도면에 없는 값이 있어 일반도를 그리지 않습니다 (3D에는 자리만 표시)' : '갱·정거장 — 수직구 일반도 대상이 아닙니다'}</td></tr>`; return; }
-  const g = accGeo(a), q = g.q, Rin = a.D / 2, Rex = Rin + .1, hwM = q.sec ? Math.max(...q.sec.ex.map(p => Math.abs(p[0]))) : M.W / 2;
+  const g = accGeo(a), q = g.q, Rin = a.D / 2, Rex = Rin, hwM = q.sec ? Math.max(...q.sec.ex.map(p => Math.abs(p[0]))) : M.W / 2;
   const k = 10, X = v => (v * k).toFixed(1), Y = v => (-v * k).toFixed(1);
   const loc = (N, E) => [E - q.E, N - q.N], pt = ([x, y]) => X(x) + ',' + Y(y), poly = P => 'M' + P.map(pt).join('L') + 'Z';
   const at2 = s2 => { const r = M.at(s2), lx = Math.cos(r.az + Math.PI / 2), ly = Math.sin(r.az + Math.PI / 2); return { r, L: d => loc(r.N + lx * d, r.E + ly * d) }; };
   const band = (s1, s2, w) => { const A1 = [], B1 = []; for (let t = s1; t <= s2 + 1e-6; t += 1) { const o = at2(t); A1.push(o.L(-w)); B1.unshift(o.L(w)); } return A1.concat(B1); };
   const dA = [Math.cos(g.ang), Math.sin(g.ang)], lA = [Math.cos(g.ang + Math.PI / 2), Math.sin(g.ang + Math.PI / 2)];
   const PA = (d, u) => loc(q.N + dA[0] * d + lA[0] * u, q.E + dA[1] * d + lA[1] * u), C = loc(g.C.N, g.C.E);
-  const s0 = Math.max(M.plan.s0, a.s - 45), s1 = Math.min(M.plan.s1, a.s + 45), aw = a.aw, ew = aw / 2 + .12;
+  const s0 = Math.max(M.plan.s0, a.s - 45), s1 = Math.min(M.plan.s1, a.s + 45), aw = a.aw, ew = aw / 2;
   let p = '';
   p += `<path d="${poly(band(s0, s1, hwM))}" fill="#dbe7f5" stroke="#2f4f7f" stroke-width="2"/>`;
-  p += `<path d="${poly(band(Math.max(s0, a.s - 10), Math.min(s1, a.s + 10), hwM))}" fill="#ff2d95" fill-opacity=".14" stroke="none"/>`;
   if (a.Lh) {
     const d1 = a.Lh - Rex;
     p += `<path d="${poly([PA(hwM, -ew), PA(d1 + .3, -ew), PA(d1 + .3, ew), PA(hwM, ew)])}" fill="#e6ddf7" stroke="#5e35b1" stroke-width="2"/>`;
     p += `<path d="M${pt(PA(hwM, -aw / 2))}L${pt(PA(d1, -aw / 2))}M${pt(PA(hwM, aw / 2))}L${pt(PA(d1, aw / 2))}" stroke="#5e35b1" stroke-width="1" stroke-dasharray="6 4" fill="none"/>`;
-    [[hwM, hwM + 5], [d1 - 5, d1]].forEach(([u0, u1]) => { p += `<path d="${poly([PA(u0, -ew), PA(u1, -ew), PA(u1, ew), PA(u0, ew)])}" fill="#ff2d95" fill-opacity=".14" stroke="none"/>`; });
     p += `<path d="M${pt(PA(-3, 0))}L${pt(PA(a.Lh + Rex + 3, 0))}" stroke="#d32f2f" stroke-width="1.2" stroke-dasharray="16 5 3 5"/>`;
-    // 치수: PH-1 (본선 중심 ~ 수직구 중심), 순길이 (본선 굴착면 ~ 수직구 굴착면)
+    // 치수: 횡갱 (본선 중심 ~ 수직구 중심), 순길이 (본선 굴착면 ~ 수직구 내면)
     const dim = (u0, u1, off, txt) => { const P0 = PA(u0, off), P1 = PA(u1, off), m = PA((u0 + u1) / 2, off + (off > 0 ? 1.4 : -1.4)), rot = -Math.atan2(P1[1] - P0[1], P1[0] - P0[0]) * 180 / Math.PI, rr = rot > 90 ? rot - 180 : rot < -90 ? rot + 180 : rot;
       return `<path d="M${pt(PA(u0, off * .6))}L${pt(P0)}M${pt(PA(u1, off * .6))}L${pt(P1)}M${pt(P0)}L${pt(P1)}" stroke="#33404f" stroke-width="1"/><circle cx="${X(P0[0])}" cy="${Y(P0[1])}" r="3"/><circle cx="${X(P1[0])}" cy="${Y(P1[1])}" r="3"/><text transform="translate(${X(m[0])},${Y(m[1])}) rotate(${rr.toFixed(1)})" class="t c">${txt}</text>`; };
-    p += dim(0, a.Lh, ew + 5, `PH-1 횡갱 ${f3(a.Lh, 3)}`) + dim(hwM, d1, -(ew + 4), `굴착 ${f3(d1 - hwM, 3)}`);
+    p += dim(0, a.Lh, ew + 5, `횡갱 ${f3(a.Lh, 3)}`) + dim(hwM, d1, -(ew + 4), `순길이 ${f3(d1 - hwM, 3)}`);
   }
   p += `<circle cx="${X(C[0])}" cy="${Y(C[1])}" r="${(Rex * k).toFixed(1)}" fill="#fde7c2" stroke="#e08a00" stroke-width="2.5"/><circle cx="${X(C[0])}" cy="${Y(C[1])}" r="${(Rin * k).toFixed(1)}" fill="#fff" stroke="#e08a00" stroke-width="1.2"/>`;
   p += `<text x="${X(C[0])}" y="${Y(C[1]) - -8}" class="t c b">${esc(a.name)}</text><text x="${X(C[0])}" y="${Y(C[1]) - -34}" class="t c">내경 ${f3(a.D, 1)}m</text>`;
@@ -1196,18 +1208,17 @@ function drawWs(i) {
   if (Lh) t += `<text x="${X(Lh + hwM + 2.4)}" y="${Y(q.B) - -7}" class="t bl">본선 FL ${f3(q.B, 3)} · 계획고 ${f3(q.EL, 3)}</text><text x="${X((Rex + Lh) / 2)}" y="${Y(z0 + a.ah) - 8}" class="t c">횡갱 ${f3(aw, 1)}×${f3(a.ah, 2)} · S=0.000%</text>`;
   const sy1 = top + 7, sy0 = z0 - 6;
   $('wsSec').innerHTML = `<svg viewBox="${X(xL)} ${Y(sy1)} ${((xR - xL + 36) * k).toFixed(0)} ${((sy1 - sy0) * k).toFixed(0)}" xmlns="http://www.w3.org/2000/svg"><style>.t{font:22px 'Noto Sans KR',sans-serif;fill:#33404f}.c{text-anchor:middle}.e{text-anchor:end}.b{font-weight:700}.r{fill:#c62828}.g{fill:#2e6b22;font-weight:600}.bl{fill:#1565c0;font-weight:600}</style>${t}</svg>`;
-  const aArea = aw * hwl + Math.PI * hw2 * hw2 / 2, eArea = (aw + .24) * hwl + Math.PI * (hw2 + .12) ** 2 / 2, clear = Lh ? Lh - Rex - hwM : 0, tunH = (isFinite(bnd) ? bnd : top) - z0;
+  const aArea = aw * hwl + Math.PI * hw2 * hw2 / 2, clear = Lh ? Lh - Rex - hwM : 0, tunH = (isFinite(bnd) ? bnd : top) - z0;
   const row = (k2, v) => `<tr><th style="text-align:left;position:static;width:220px">${k2}</th><td class="l">${v}</td></tr>`;
   wsFont();   // 그림 글자 크기를 표와 맞춤 (화면 폭이 바뀌면 ResizeObserver가 다시)
   $('wsTbl').innerHTML = row('본선 접속 측점', `${fmtS(a.s, 3)} · 본선 계획고 ${f3(q.EL)} · FL ${f3(q.B)} · 방위각 ${A.fmtAz(q.az)}`) +
     row('수직구 중심 X (북) · Y (동)', `${f3(g.C.N)} · ${f3(g.C.E)}` + (Lh ? ` — 본선 진행 방향 <b>${a.side > 0 ? '오른쪽' : '왼쪽'}</b> 직각 ${f3(Lh, 3)}m` : '')) +
-    row('수직구', `내경 ${f3(a.D, 1)}m · 굴착경 ${f3(2 * Rex, 1)}m · 깊이 ${f3(top - z0, 2)}m (EL ${f3(z0)} ~ ${f3(top, 2)})`) +
+    row('수직구', `내경 ${f3(a.D, 1)}m · 깊이 ${f3(top - z0, 2)}m (EL ${f3(z0)} ~ ${f3(top, 2)})`) +
     (isFinite(bnd) ? row('구분', `터널 구간 ${f3(bnd - z0, 2)}m (EL ${f3(z0)} ~ ${f3(bnd)}) · 개착 구간 ${f3(top - bnd, 2)}m`) : '') +
-    row('수직구 굴착량 (터널 구간)', `${f3(Math.PI * Rex * Rex * tunH, 0)} m³ (π × ${f3(Rex, 2)}² × ${f3(tunH, 2)})`) +
-    (Lh ? row('횡갱', `PH-1 ${f3(Lh, 3)}m (본선 C.L ~ 작업구 C.L) · 굴착 길이 ${f3(clear, 3)}m · 내공 ${f3(aw, 1)} × ${f3(a.ah, 2)}m · 경사 0.000%`) +
-      row('횡갱 단면적 · 굴착량', `내공 ${f3(aArea, 2)}m² · 굴착 ${f3(eArea, 2)}m² (숏크리트 120) · 굴착량 ${f3(eArea * clear, 0)} m³`) +
-      row('접속부 보강범위', '본선 20m (접속부 앞뒤 10m) · 횡갱 양 끝 5m — 평면도의 분홍 칸') : '') +
-    row('출처', a.Lh ? '639~640 본선 작업구 접속부 일반도(3) 평면도·단면 A-A·B-B·D-D · 본선 측점은 024~071 지보패턴개요도 · ⚠️ 좌/우 방향은 도면에 없어 가정' : '부속 표 입력');
+    row('수직구 내공 부피 (터널 구간)', `${f3(Math.PI * Rex * Rex * tunH, 0)} m³ (π × ${f3(Rex, 2)}² × ${f3(tunH, 2)} — 굴착경은 도면 값이 없어 내경 기준)`) +
+    (Lh ? row('횡갱', `${f3(Lh, 3)}m (본선 C.L ~ 작업구 C.L) · 순길이 ${f3(clear, 3)}m · 내공 ${f3(aw, 1)} × ${f3(a.ah, 2)}m`) +
+      row('횡갱 내공 단면적 · 부피', `${f3(aArea, 2)}m² · ${f3(aArea * clear, 0)} m³ (내공 기준 — 굴착 두께는 지보패턴마다 달라 넣지 않음)`) : '') +
+    auxRows(row) + row('출처', accSrcTxt(a));
 }
 /* ---------- 2D 표준단면 그림 ---------- */
 let secSel = NaN;
@@ -1935,7 +1946,7 @@ renderer.domElement.addEventListener('pointerup', e => {
   ray.setFromCamera(mp, camera);
   const ah = ray.intersectObjects(world.children.filter(o => o.userData.acc !== undefined), false)[0];
   const hit = ray.intersectObjects(world.children.filter(o => o.userData.pick), false)[0], box = $('pick');
-  if (ah && (!hit || ah.distance < hit.distance)) { const ai = ah.object.userData.acc, a = M.acc[ai], gg = accGeo(a); box.innerHTML = `<b>${esc(a.name)}</b> · ${esc(a.kind)}<br>본선 ${fmtS(a.s, 2)}${a.Lh ? ` · 횡갱 ${a.Lh}m (${a.side > 0 ? '우' : '좌'})` : ''}<br>깊이 ${f3(gg.top - gg.bot, 2)}m · 바닥 EL ${f3(gg.bot)}`; box.style.display = 'block'; drawWs(ai); document.querySelectorAll('#apList .ar').forEach(tr => tr.classList.toggle('on', +tr.dataset.i === ai && tr.dataset.i !== undefined));
+  if (ah && (!hit || ah.distance < hit.distance)) { const ai = ah.object.userData.acc, a = M.acc[ai], gg = accGeo(a); box.innerHTML = `<b>${esc(a.name)}</b> · ${esc(a.kind)}<br>본선 ${fmtS(a.s, 2)}${a.Lh ? ` · 횡갱 ${a.Lh}m (${a.unk && a.unk.side ? '방향 ?' : a.side > 0 ? '우' : '좌'})` : ''}<br>깊이 ${f3(gg.top - gg.bot, 2)}m · 바닥 EL ${f3(gg.bot)}`; box.style.display = 'block'; drawWs(ai); document.querySelectorAll('#apList .ar').forEach(tr => tr.classList.toggle('on', +tr.dataset.i === ai && tr.dataset.i !== undefined));
     $('vFrom').value = fmtS(Math.max(M.r0, a.s - 400), 0); $('vTo').value = fmtS(Math.min(M.r1, a.s + 400), 0); camMode = 'side'; build(); return; }
   if (!hit) { box.style.display = 'none'; return; }
   // 클릭한 시선(ray)에 가장 가까운 중심선 점 → 5m 간격에서 찾고 앞뒤 5m를 0.25m로 다시 찾음
@@ -2258,12 +2269,12 @@ $('drwDelAll').onclick = async () => {
 };
 function showReport(j) {
   $('repDlg').showModal(); $('repAt').textContent = j.at ? `${new Date(j.at * 1000).toLocaleString('ko-KR')} · ${j.files || ''}개 도면 · ${j.by === '자동' ? '도면이 바뀔 때 자동 추출' : esc(j.by || '')}` : '';
-  const m = j.model, cnt = t => (t || '').split('\n').filter(l => l.trim() && !l.startsWith('#')).length, sh = m.std ? Object.keys(m.std.sheets) : [];
+  const m = j.model, cnt = t => (t || '').split('\n').filter(l => l.trim() && !l.startsWith('#')).length, SHS = Object.assign({}, m.std ? m.std.sheets : {}, ...Object.entries((m.stdAux || {}).sheets || {}).map(([k, v]) => ({ [`[${k}]`]: v }))), sh = Object.keys(SHS);
   $('repSum').innerHTML = [['평면선형', cnt(m.plan) + '줄'], ['종단', cnt(m.prof) + '줄'], ['부속', cnt(m.acc) + '곳'], ['지보패턴', cnt(m.pat) + '구간'], ['적용단면', cnt(m.stype) + '구간'], ['공구·도엽', cnt(m.zone) + '줄'], ['표준단면 장', sh.length ? sh.length + '장' : '없음']]
     .map(([k, v]) => `<span class="kb" style="font-size:12px!important;padding:2px 8px">${k} ${v}</span>`).join(' ');
-  $('repStd').innerHTML = sh.length ? '<tr><th>표준단면 장</th><th>일반단면</th><th>인버트</th><th>일반단면 패턴</th><th>치수표</th><th>지보패턴표</th></tr>' + sh.map(n => { const v = m.std.sheets[n];
+  $('repStd').innerHTML = sh.length ? '<tr><th>표준단면 장</th><th>일반단면</th><th>인버트</th><th>일반단면 패턴</th><th>치수표</th><th>지보패턴표</th></tr>' + sh.map(n => { const v = SHS[n];
     return `<tr><td class="l">${esc(n)}</td><td>${v.gen ? '✅' : '—'}</td><td>${v.inv ? '✅' : '—'}</td><td class="l">${esc((v.genPats || []).join(', '))}${v.byPat ? `${(v.genPats || []).length ? ' · ' : ''}패턴별 단면 ${Object.keys(v.byPat).length}개 (${esc(Object.keys(v.byPat).join(', '))})` : ''}</td><td>${v.T ? Object.keys(v.T).length : 0}</td><td>${v.spec ? Object.keys(v.spec).length + '패턴' : '—'}</td></tr>`; }).join('') : '';
-  const ic = { ok: '✅', warn: '⚠️', err: '❌' };
+  const ic = { ok: '✅', warn: '⚠️', err: '❌', info: 'ℹ️', need: '📎' };
   $('repTbl').innerHTML = '<tr><th>항목</th><th>도면</th><th>결과</th></tr>' + j.report.map(r => `<tr><td class="l ${r.level}">${ic[r.level] || ''} ${esc(r.item)}</td><td class="l" style="max-width:340px;white-space:normal">${esc(r.file)}</td><td class="l">${esc(r.text)}</td></tr>`).join('');
 }
 $('apply').addEventListener('click', () => { if (isDrwSet($('dataSet').value)) { $('dataSet').value = 'mine'; localStorage.setItem(KEY + '.set', 'mine'); } }, true);

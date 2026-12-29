@@ -1,0 +1,42 @@
+"""도면 변환 모듈(dx_*) 빠른 점검 — 도면 파일 없이 규칙만 확인.
+   python3 tunnel-conv/tests/test_dx.py   (ezdxf 없이도 돎)"""
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+import dx_base as B, dx_kinds as K, dx_merge as G
+
+# 측점 글자
+assert B.fmt_sta(25176.955, 2) == '25+176.96' or B.fmt_sta(25176.955, 2) == '25+176.95'
+assert B.parse_km('인기(현)23km845.00') == 23845.0
+# 패턴 이름: 본선(PD·PI·PH…)은 그대로, 수직구 SHT는 표(shaft=True)에서만
+assert B.pat_norm('PD-3-1') == 'PD-3-1' and B.pat_norm('PHT-2') == 'PHT-2'
+assert B.pat_norm('SHT - 2') is None and B.pat_norm('SHT - 2', True) == 'SHT-2' and B.pat_norm('SH-3', True) == 'SH-3'
+# 한 장짜리 표 이름
+assert B.one_key('005. 경사갱 표준지보패턴표.dwg') == '경사갱'
+assert B.one_key('584. 본선 작업구 표준지보패턴표.dwg') == '작업구'
+assert B.one_key('604. 본선 작업구 횡갱 표준단면도.dwg') == '횡갱'
+assert B.one_key('227111D08C_00371_C6025044-001_연직갱 표준지보패턴표.dwg') == '작업구'
+assert B.one_key('227111D08C_00314_C6019044-001_통합기재갱 표준지보패턴표.dwg') == '기재갱'
+assert B.one_key('227111D08C_00424_C6035144-001_연결터널 표준지보패턴표.dwg') == '횡갱'
+assert B.one_key('081~084 복선터널 표준지보패턴표(1)~(4)-1(일반_4.4).dxf') == '표준단면'
+assert B.pat_norm('PA - 1', True) == 'PA-1'
+# 갈래: 경사갱·연결통로는 갈래, 작업구 횡갱은 수직구 부속(갈래 아님)
+assert G.branch_of('001. 경사갱 종평면도.dwg') == '경사갱'
+assert G.branch_of('604. 본선 작업구 횡갱 표준단면도.dwg') is None
+assert G.branch_of('연결통로 표준단면도.dwg') == '연결통로'
+# 종류표
+d = K.dtype_of; assert d('593~595. 본선 작업구 강지보 상세도(1)~(3).dwg')['role'] == 'ref'
+assert d('227111D08C_00480_C6035045-001_연직갱-연결터널-본선터널 접속부 보강도.dwg')['key'] == 'reinf'
+assert d('639~640. 본선 작업구 접속부 일반도(3)~(4)_작업구#3.dwg')['key'] == 'junction'
+assert d('584. 본선 작업구 표준지보패턴표.dwg')['key'] == 'spec'
+assert d('006~010. 경사갱 표준지보패턴도(1)~(5).dwg')['key'] == 'patsec'
+assert d('024~071 터널 암반분류 및 지보패턴개요도(1)~(48).dxf')['key'] == 'pattern'
+assert d('2공구 B-LINE 종단면도(2025-06_10차).dxf')['key'] == 'profile'
+assert d('001. 경사갱 종평면도.dwg')['key'] == 'plan'
+assert d('아무 이름.dwg') is None
+rep = []
+K.file_report([{'name': '복선터널 발파패턴도(1).dwg', 'res': {'kinds': []}}, {'name': '복선터널 발파패턴도(2).dwg', 'res': {'kinds': []}},
+               {'name': 'x 표준지보패턴표.dwg', 'res': {'kinds': []}}, {'name': '이름없음.dwg', 'res': {'kinds': []}}], rep)
+lv = {r[0]: r[3] for r in rep}
+assert lv['참고 도면'] == 'info' and '2장' in next(r[2] for r in rep if r[0] == '참고 도면')
+assert sum(1 for r in rep if r[0] == '인식 못 함') == 2
+print('dx 점검 통과')
