@@ -10,6 +10,7 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import * as A from './align.js';
 import * as SVY from './survey.js';
 import { RAD, tmFwd, tmInv, tileXY, tileLL } from './geo.js';
+import { createProgress } from './progress.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'tunnel.v1';
@@ -2189,6 +2190,7 @@ function renderFiles() {
   if ($('pjDlg').open) renderPj();
 }
 /* ---------- ⚙️ 변환 및 추출 (올리기와 따로 — 사용자가 확인한 뒤 시작) ---------- */
+const PG = createProgress({ onReport: () => DRW && showReport(DRW) });   // ⏳ 진행률 창 (progress.js)
 function convState() { const R = FL.filter(f => f.status === 'ready'), W = FL.filter(f => ['queued', 'work'].includes(f.status)), D = FL.filter(f => f.status === 'done');
   return { R, W, D, U: Object.keys(upl).length }; }
 function convSync() {
@@ -2205,10 +2207,12 @@ async function convRun() {
   const ask = R.length ? `${where}\n\n올린 도면 ${R.length}개를 변환하고 자료를 추출할까요?\n${nD ? `(DWG ${nD}개는 DXF로 변환합니다 — 파일마다 수십 초~몇 분 걸릴 수 있습니다)\n` : ''}\n${list}\n\n변환이 끝나면 평면선형·종단·지보패턴·부속·표준단면 자료를 자동으로 추출해 3D에 적용합니다.`
     : `${where}\n\n변환이 끝난 도면 ${D.length}개에서 자료를 다시 추출할까요?\n(지금 3D에 그린 도면 기준 선형이 새 추출 결과로 바뀝니다)`;
   if (!confirm(ask)) return;
+  PG.convStart(R.map(f => f.id)); PG.convSync(FL, true);
   try { const r = await API('/convert', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
     if (r.queued) { autoUse = true; autoWait = 0; $('convHint').textContent = `⏳ ${r.queued}개 변환을 시작했습니다 — 끝나면 자동으로 추출합니다`; if ($('pjDlg').open) $('pjMsg').textContent = $('convHint').textContent; }
-    else if (r.model) { DRW = r.model; drwAt = DRW.at; await useDrw(); const t = `✅ 자료를 추출해 3D에 적용했습니다 (${DRW.files}개 도면)`; $('convHint').textContent = t; if ($('pjDlg').open) $('pjMsg').textContent = t; }
-  } catch (e) { alert(e.message); }
+    else if (r.model) { DRW = r.model; drwAt = DRW.at; PG.convApply(); await useDrw(); const t = `✅ 자료를 추출해 3D에 적용했습니다 (${DRW.files}개 도면)`; $('convHint').textContent = t; if ($('pjDlg').open) $('pjMsg').textContent = t; PG.convDone(t); }
+    else PG.convFail('추출할 도면이 없습니다');
+  } catch (e) { PG.convFail(e.message); alert(e.message); }
   loadFiles(); if ($('folderDlg').open) loadFolder();
 }
 async function loadFiles() {
@@ -2216,17 +2220,27 @@ async function loadFiles() {
   try { const j = await API('/files'); FL = j.files; if (j && j.max) $('capInfo').innerHTML = capFull(j); renderFiles(); $('drwHint').dataset.err = '';
     $('drwDelAll').hidden = !FL.length;
     if (!drwInit && j.modelAt === drwAt) drwInit = true;
-    if (j.modelAt !== drwAt) {   // 도면이 추가·삭제돼 서버가 다시 뽑음
+    // ⏳ 진행률 창의 변환이 아직 안 끝났으면 중간 추출 결과는 건너뜀 — 다 끝난 뒤(서버 doneAt) 만든 추출 결과를 기다림 (최대 90초)
+    const pgS = PG.state, pgOn = !!(pgS && pgS.kind === 'conv' && !pgS.end && pgS.ids.length);
+    const pgF = pgOn ? pgS.ids.map(id => FL.find(f => f.id === id)).filter(Boolean) : [];
+    const pgRun = pgF.some(f => ['ready', 'queued', 'work'].includes(f.status));
+    if (pgOn && !pgRun && !pgS.seen) pgS.seen = performance.now();
+    const pgLast = Math.max(0, ...pgF.map(f => f.doneAt || 0));
+    const pgHold = pgOn && (pgRun || !(j.modelAt && j.modelAt >= pgLast - .5)) && !(pgS.seen && performance.now() - pgS.seen > 90000);
+    if (pgOn && !pgRun && pgS.seen && performance.now() - pgS.seen > 90000 && !(j.modelAt >= pgLast - .5)) PG.convFail('변환은 끝났지만 추출 결과가 오지 않았습니다 — ⚙️ 변환 및 추출을 다시 눌러 주세요');
+    PG.convSync(FL, true);   // 줄마다 상태를 먼저 (끝 처리 전에)
+    if (j.modelAt !== drwAt && !pgHold) {   // 도면이 추가·삭제돼 서버가 다시 뽑음
       const first = !drwInit; drwInit = true; drwAt = j.modelAt;
       if (!j.modelAt) { DRW = null; $('repBtn').disabled = true; $('repHint').textContent = ''; if (isDrwSet($('dataSet').value)) { await loadSet(drwVal()); build(); } }
       else { try { DRW = await API('/model'); $('repBtn').disabled = false;
         $('repHint').textContent = `${new Date(DRW.at * 1000).toLocaleTimeString('ko-KR')} 추출 · ${DRW.files}개 도면`; if ($('pjDlg').open) renderPj();
-        if (!first && (autoUse || isDrwSet($('dataSet').value))) { autoUse = false; autoWait = 0; await useDrw(); $('msg').innerHTML = `<div class="o">📐 도면이 바뀌어 정보를 다시 읽고 3D에 적용했습니다 (${DRW.files}개 도면). <a href="#" id="msgRep">추출결과 보기</a></div>`; $('msgRep').onclick = e => { e.preventDefault(); showReport(DRW); }; } } catch (e) {} }
+        if (!first && (autoUse || isDrwSet($('dataSet').value))) { autoUse = false; autoWait = 0; PG.convApply(); await useDrw(); PG.convDone(`✅ 도면 ${DRW.files}개에서 자료를 추출해 3D에 적용했습니다`); $('msg').innerHTML = `<div class="o">📐 도면이 바뀌어 정보를 다시 읽고 3D에 적용했습니다 (${DRW.files}개 도면). <a href="#" id="msgRep">추출결과 보기</a></div>`; $('msgRep').onclick = e => { e.preventDefault(); showReport(DRW); }; } } catch (e) {} }
     }
     // 처리가 끝난 뒤 서버가 자동 추출(last.json)을 쓰기까지 조금 더 기다림
     const lastDone = Math.max(0, ...FL.filter(f => f.status === 'done').map(f => f.created));
     const waitModel = autoUse && FL.some(f => f.status === 'done') && !(j.modelAt && j.modelAt >= lastDone) && (autoWait = (autoWait || 0) + 1) < 40;
-    const busy = FL.some(f => ['queued', 'work'].includes(f.status)) || Object.keys(upl).length || waitModel;
+    const busy = FL.some(f => ['queued', 'work'].includes(f.status)) || Object.keys(upl).length || waitModel || pgHold;
+    PG.convSync(FL, busy);
     clearTimeout(pollT); if (busy) pollT = setTimeout(loadFiles, 1000);
   } catch (e) { FL = []; $('drwList').innerHTML = `<p class="hint" style="margin:0;color:#c0392b">⚠️ ${e.status === 409 ? '현장을 먼저 고르세요.' : e.status === 401 ? '로그인이 필요합니다.' : '도면 목록을 못 불러왔습니다 (' + esc(e.message) + ')'}</p>`; $('drwApply').disabled = true; }
 }
@@ -2292,7 +2306,7 @@ $('folderDlg').addEventListener('click', e => { if (e.target === $('folderDlg'))
 $('fldUp').onclick = () => $('fldFile').click();
 $('fldFile').onchange = async e => {
   const fs = [...e.target.files]; e.target.value = '';
-  let n = 0; for (const f of fs) { try { await uploadOne(f); n++; } catch (err) { alert(`${f.name}: ${err.message}`); } }
+  const n = await upBatch(fs);
   await Promise.all([loadFolder(), loadFiles()]); upDone(n);
 };
 /* ⬇️ 폴더 창 선택 내려받기 — 1개 = 원본 그대로, 여러 개 = ZIP 하나 (도면: /files/<id>/src, 측량: /survey/<id>/src, 묶음: /zip) */
@@ -2326,7 +2340,7 @@ $('fldRetrySel').onclick = async () => {   // ↻ 선택 재처리 — 끝났거
   const names = FLD.filter(f => ids.includes(f.id)).map(f => f.name);
   const skip = $('fldList').querySelectorAll('input[data-fid][data-rt="0"]:checked').length;
   if (!confirm(`선택한 ${ids.length}개 도면을 다시 변환하고, 끝나면 자료를 다시 추출할까요?${skip ? `\n(처리 중인 ${skip}개는 건너뜁니다)` : ''}\n\n${names.join('\n')}`)) return;
-  autoUse = true; autoWait = 0;
+  autoUse = true; autoWait = 0; PG.convStart(ids, `↻ 다시 처리 — 도면 ${ids.length}개`);
   let n = 0; const bad = [];
   for (const id of ids) { try { await API(`/files/${id}/retry`, { method: 'POST' }); n++; } catch (err) { bad.push(`${(FLD.find(f => f.id === id) || {}).name || id}: ${err.message}`); } }
   if (bad.length) alert(`${n}개를 다시 처리 차례에 넣었습니다.\n못 넣은 것:\n${bad.join('\n')}`);
@@ -2352,33 +2366,42 @@ $('fldDelAll').onclick = async () => {
   await Promise.all([loadFolder(), loadFiles()]);
 };
 const CHUNK = 32 * 1048576;   // 32MB 조각 (Cloudflare 한 번 요청 100MB 제한 아래)
-async function uploadOne(file) {
+async function uploadOne(file, pi = -1) {   // pi = 진행률 창의 줄 번호
   const ext = file.name.split('.').pop().toLowerCase();
-  if (!['dwg', 'dxf', 'xlsx', 'xlsm', 'xls', 'csv', 'txt', 'pdf', 'hwp', 'hwpx'].includes(ext)) { alert(`${file.name}: DWG·DXF 도면 또는 엑셀(xlsx·xls·csv)·PDF·한글(hwp·hwpx) 문서만 불러올 수 있습니다.`); return; }
+  if (!['dwg', 'dxf', 'xlsx', 'xlsm', 'xls', 'csv', 'txt', 'pdf', 'hwp', 'hwpx'].includes(ext)) { const t = 'DWG·DXF 도면 또는 엑셀(xlsx·xls·csv)·PDF·한글(hwp·hwpx) 문서만 불러올 수 있습니다'; if (pi >= 0) throw new Error(t); alert(`${file.name}: ${t}.`); return; }
+  if (pi >= 0) PG.upFile(pi, { st: 'on', sent: 0 });
   const m = await API('/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: file.name, size: file.size }) });
   upl[m.id] = { id: m.id, name: file.name, size: file.size, ext, status: 'upload', pct: 0, sent: 0 }; FL.push(m); renderFiles();
   const t0 = performance.now();
   for (let off = 0; off < file.size; off += CHUNK) {
     const part = file.slice(off, Math.min(file.size, off + CHUNK));
     await new Promise((ok, no) => { const x = new XMLHttpRequest(); x.open('PUT', `/api/tunnel/files/${m.id}/chunk?off=${off}`); x.setRequestHeader('X-Requested-With', 'fetch'); x.setRequestHeader('Content-Type', 'application/octet-stream'); if (PROJ) x.setRequestHeader('X-Project', PROJ);
-      x.upload.onprogress = e => { const sent = off + e.loaded, u = upl[m.id]; if (!u) return; u.sent = sent; u.pct = sent / file.size * 100; u.speed = sent / Math.max(.1, (performance.now() - t0) / 1000); renderFiles(); };
+      x.upload.onprogress = e => { const sent = off + e.loaded, u = upl[m.id]; if (!u) return; u.sent = sent; u.pct = sent / file.size * 100; u.speed = sent / Math.max(.1, (performance.now() - t0) / 1000); renderFiles(); if (pi >= 0) PG.upFile(pi, { sent, speed: u.speed }); };
       x.onload = () => x.status === 200 ? ok() : no(new Error((() => { try { return JSON.parse(x.responseText).error; } catch (e) { return x.status; } })()));
       x.onerror = () => no(new Error('네트워크 오류')); x.send(part); });
     if (!upl[m.id]) return;   // 올리는 중 삭제
   }
   await API(`/files/${m.id}/done`, { method: 'POST' });
+  if (pi >= 0) PG.upFile(pi, { st: 'ok', sent: file.size });
   delete upl[m.id];   // 올리기만 함 — 변환·추출은 ⚙️ 변환 및 추출을 눌러야 시작
+}
+async function upBatch(fs, after) {   // 여러 파일 올리기 + 진행률 창 (실패한 파일은 창에 ⚠️로, 나머지는 계속)
+  if (!fs.length) return 0; PG.upStart(fs); let n = 0;
+  for (let i = 0; i < fs.length; i++) { const f = fs[i];
+    try { await uploadOne(f, i); n++; } catch (err) { PG.upFile(i, { st: 'err', msg: err.message }); Object.values(upl).filter(u => u.name === f.name).forEach(u => delete upl[u.id]); }
+    if (after) await after(); }
+  PG.upEnd(n); return n;
 }
 function upDone(n) { if (!n) return; const t = `✅ ${n}개를 올렸습니다 — ⚙️ 변환 및 추출을 누르면 변환·자료 추출을 시작합니다`; $('convHint').textContent = t; if ($('pjDlg').open) $('pjMsg').textContent = t; }
 $('drwFile').onchange = async e => {
   const fs = [...e.target.files]; e.target.value = ''; let n = 0;
-  for (const f of fs) { try { await uploadOne(f); n++; } catch (err) { alert(`${f.name}: ${err.message}`); Object.values(upl).filter(u => u.name === f.name).forEach(u => delete upl[u.id]); } await loadFiles(); }
+  n = await upBatch(fs, loadFiles);
   upDone(n);
 };
 $('convBtn').onclick = convRun;
 $('drwList').addEventListener('click', async e => {
   const pk = e.target.closest('[data-pick]'); if (pk) return openPick(pk.dataset.pick);
-  const rt = e.target.closest('[data-retry]'); if (rt) { const f = FL.find(x => x.id === rt.dataset.retry); if (!confirm(`'${f ? f.name : '이 도면'}'을(를) 다시 변환하고, 끝나면 자료를 다시 추출할까요?`)) return; autoUse = true; autoWait = 0; try { await API(`/files/${rt.dataset.retry}/retry`, { method: 'POST' }); } catch (err) { alert(err.message); } return loadFiles(); }
+  const rt = e.target.closest('[data-retry]'); if (rt) { const f = FL.find(x => x.id === rt.dataset.retry); if (!confirm(`'${f ? f.name : '이 도면'}'을(를) 다시 변환하고, 끝나면 자료를 다시 추출할까요?`)) return; autoUse = true; autoWait = 0; PG.convStart([rt.dataset.retry], `↻ 다시 처리 — ${f ? f.name : '도면'}`); try { await API(`/files/${rt.dataset.retry}/retry`, { method: 'POST' }); } catch (err) { PG.convFail(err.message); alert(err.message); } return loadFiles(); }
   const vv = e.target.closest('[data-view]'); if (vv) {
     drwInit = false; drwAt = null; DRW = null;
     try { await useDrw(); build(); } catch (err) { alert('보기로 열지 못했습니다: ' + err.message); }
@@ -2512,7 +2535,7 @@ $('pjName').addEventListener('keydown', e => { if (e.key === 'Enter' && !$('pjSa
 $('pjDel').onclick = async () => { if (!PROJ || !confirm(`프로젝트 '${pjName(PROJ)}'와 올린 도면·추출 결과를 모두 지울까요?`)) return;
   const id = PROJ; try { await API('/projects/' + id, { method: 'DELETE' }); await loadProjects(); await setProj(''); $('pjName').value = ''; $('pjMsg').textContent = ''; } catch (e) { alert(e.message); await loadProjects(); } renderPj(); };
 $('pjFile').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (!PROJ) return; let n = 0;
-  for (const f of fs) { try { await uploadOne(f); n++; } catch (err) { alert(`${f.name}: ${err.message}`); Object.values(upl).filter(u => u.name === f.name).forEach(u => delete upl[u.id]); } await loadFiles(); }
+  n = await upBatch(fs, loadFiles);
   upDone(n); renderPj(); };
 $('pjList').addEventListener('click', async e => { const b = e.target.closest('[data-pjdel]'); if (!b) return; const f = FL.find(x => x.id === b.dataset.pjdel); if (!confirm(`${f ? f.name : '이 도면'}을(를) 지울까요?`)) return;
   try { await API('/files/' + b.dataset.pjdel, { method: 'DELETE' }); } catch (err) { alert(err.message); } loadFiles(); });

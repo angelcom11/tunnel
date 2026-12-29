@@ -199,7 +199,7 @@ def process(sid, i):
             json.dump({'layers': [], 'bbox': None, 'cands': []}, f)
         with open(os.path.join(d, 'res.json'), 'w', encoding='utf-8') as f:
             json.dump(clean(res), f, ensure_ascii=False)
-        m = update(sid, i, status='done', stage='완료', progress=100, kinds=res['kinds'], log=logs, detail='', readSec=round(time.time() - t0, 1), ver=EXTRACT_VER, doc=True)
+        m = update(sid, i, status='done', stage='완료', progress=100, kinds=res['kinds'], log=logs, detail='', readSec=round(time.time() - t0, 1), doneAt=time.time(), ver=EXTRACT_VER, doc=True)
         dedupe(sid, m, res)
         return
     dxf = src if m['ext'] == 'dxf' else os.path.join(d, 'conv.dxf')
@@ -296,7 +296,7 @@ def process(sid, i):
             res['kinds'].append('plan')
     with open(os.path.join(d, 'res.json'), 'w', encoding='utf-8') as f:
         json.dump(clean(res), f, ensure_ascii=False)
-    m = update(sid, i, status='done', stage='완료', progress=100, kinds=res['kinds'], log=logs, detail='', readSec=round(time.time() - t0, 1), ver=EXTRACT_VER)
+    m = update(sid, i, status='done', stage='완료', progress=100, kinds=res['kinds'], log=logs, detail='', readSec=round(time.time() - t0, 1), doneAt=time.time(), ver=EXTRACT_VER)
     dedupe(sid, m, res)
 
 
