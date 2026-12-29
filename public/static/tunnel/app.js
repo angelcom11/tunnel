@@ -1029,7 +1029,7 @@ function toggleAcc(i, on) {
   saveAcc(); renderData(); applyAccVis();
 }
 function setAcc(on) { accOn = on ? new Set(M.acc.map((_, i) => i)) : new Set([-1]); saveAcc(); renderData(); applyAccVis(); }
-function applyAccVis() { if (!M || !world) return; world.traverse(o => { if (o.userData.acc !== undefined) o.visible = onAcc(o.userData.acc); }); }
+function applyAccVis() { if (!M || !world) return; world.traverse(o => { if (o.userData.acc !== undefined) o.visible = onAcc(o.userData.acc) && !lblOff(o) && (o.userData.lbl === undefined || (String(o.userData.lbl).startsWith('acc') ? $('showAcc').checked : true)); }); }
 const HLC = 0xff2d95;
 function selRange() {
   if (!sel || !M) return null;
@@ -1271,10 +1271,34 @@ $('secGo').onclick = () => { const v = parseS($('secSta').value); if (isFinite(v
 $('secSta').addEventListener('keydown', e => { if (e.key === 'Enter') $('secGo').click(); });
 /* ---------- 보기 ---------- */
 function applyEx() { world.scale.y = ex; document.querySelectorAll('[data-ex]').forEach(b => b.classList.toggle('on', +b.dataset.ex === ex)); }
+/* 🏷 이름·깃발: 전체 끄기(LBL_ALL) · 부속 하나씩 끄기(FLOFF = 부속 이름) — 3D 물체는 그대로, 이름표·깃발만 */
+let LBL_ALL = localStorage.getItem(KEY + '.lblAll') !== '0';
+const FLOFF = new Set(JSON.parse(localStorage.getItem(KEY + '.flagOff') || '[]'));
+const lblOff = o => o.userData.lbl !== undefined && (!LBL_ALL || (o.userData.acc !== undefined && M && M.acc && M.acc[o.userData.acc] && FLOFF.has(M.acc[o.userData.acc].name)));
 function applyShow() { const sl = $('showLbl').checked, sa = $('showAcc').checked, sg = $('showGnd').checked;
   const sb = $('showBound').checked;
-  world.traverse(o => { if (o.userData.lbl !== undefined) { const v = o.userData.lbl === 'bound' ? sb : o.userData.lbl === 'cp' ? $('showCp').checked : o.userData.lbl === 'tpf' ? $('showTpf').checked : String(o.userData.lbl).startsWith('acc') ? sa : sl; o.visible = v; o.element.style.display = v ? '' : 'none'; } if (o.userData.gnd) o.visible = sg; if (o.userData.bound) o.visible = sb; });
+  world.traverse(o => { if (o.userData.lbl !== undefined) { const v = (o.userData.lbl === 'bound' ? sb : o.userData.lbl === 'cp' ? $('showCp').checked : o.userData.lbl === 'tpf' ? $('showTpf').checked : String(o.userData.lbl).startsWith('acc') ? sa : sl) && !lblOff(o) && (o.userData.acc === undefined || onAcc(o.userData.acc)); o.visible = v; o.element.style.display = v ? '' : 'none'; } if (o.userData.gnd) o.visible = sg; if (o.userData.bound) o.visible = sb; });
   lblKey = ''; flagKey = ''; }
+function lyFlRender() {   // 🧱 단면층(표준) 메뉴 아래: 이름·깃발
+  const el = $('lyFl'); if (!el) return;
+  const A0 = M && M.acc ? M.acc.map((a, i) => [a, i]).filter(([a]) => a.s >= M.r0 - 1 && a.s <= M.r1 + 1) : [];
+  el.innerHTML = `<b style="font-size:12px;padding:4px 6px 0">🏷 이름·깃발</b>
+    <label title="보기 화면의 모든 이름표·깃발(측점·부속·지보패턴·기준점·공구 경계 등)"><input type="checkbox" data-fl="all" ${LBL_ALL ? 'checked' : ''}>전체 이름·깃발</label>
+    <label title="측점 이름표·측점 깃발 (🗂 단면층의 '측점'과 같음)"><input type="checkbox" data-fl="sta" ${$('showLbl').checked ? 'checked' : ''}>측점</label>
+    <label title="작업구·환기구·정거장 등 부속 이름표·종단 깃발 (🗂 단면층의 '부속 이름'과 같음)"><input type="checkbox" data-fl="acc" ${$('showAcc').checked ? 'checked' : ''}>부속 이름·깃발 전체</label>` +
+    (A0.length ? `<span class="hint" style="font-size:11px;padding:2px 6px">부속 하나씩 (보기 구간 ${A0.length}곳 · 3D 물체는 그대로)</span><div class="flL">` + A0.map(([a, i]) => `<label><input type="checkbox" data-fla="${esc(a.name)}" ${FLOFF.has(a.name) ? '' : 'checked'}>${esc(a.name)} <small class="hint">${esc(fmtS(a.s, 0))}</small></label>`).join('') +
+      `</div><span style="display:flex;gap:4px;padding:2px 6px"><button type="button" class="btn" data-flb="on" style="height:22px;font-size:11px">모두 켜기</button><button type="button" class="btn" data-flb="off" style="height:22px;font-size:11px">모두 끄기</button></span>` : '');
+}
+function flSave() { localStorage.setItem(KEY + '.lblAll', LBL_ALL ? '1' : '0'); localStorage.setItem(KEY + '.flagOff', JSON.stringify([...FLOFF])); applyShow(); try { inval(); } catch (e) { } }
+$('lyFl').addEventListener('change', e => { const c = e.target;
+  if (c.dataset.fl === 'all') LBL_ALL = c.checked;
+  else if (c.dataset.fl === 'sta') { $('showLbl').checked = c.checked; }
+  else if (c.dataset.fl === 'acc') { $('showAcc').checked = c.checked; localStorage.setItem(KEY + '.accLbl', c.checked ? '1' : '0'); }
+  else if (c.dataset.fla !== undefined) { if (c.checked) FLOFF.delete(c.dataset.fla); else FLOFF.add(c.dataset.fla); }
+  flSave(); });
+$('lyFl').addEventListener('click', e => { const b = e.target.closest('[data-flb]'); if (!b) return; e.preventDefault();
+  $('lyFl').querySelectorAll('[data-fla]').forEach(c => { c.checked = b.dataset.flb === 'on'; if (c.checked) FLOFF.delete(c.dataset.fla); else FLOFF.add(c.dataset.fla); }); flSave(); });
+$('lyMenu').addEventListener('toggle', () => { if ($('lyMenu').open) lyFlRender(); });
 function camLock(mode) {   // 📈 종단·🗺️ 평면 보기는 돌리지 않음 — 왼쪽 끌기·한 손가락 = 옮기기, 휠·두 손가락 = 확대 (평면은 늘 위에서 내려다봄)
   const side = mode === 'side' || mode === 'top'; controls.enableRotate = !side;
   controls.mouseButtons.LEFT = side ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE; controls.touches.ONE = side ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
@@ -1440,6 +1464,41 @@ function prtView() {
   setTimeout(() => { window.print(); printed = true; setTimeout(() => addEventListener('pointerdown', back, { once: true, capture: true }), 800); }, 60);   // afterprint가 안 오는 브라우저(일부 휴대폰)는 다음에 화면을 누를 때 되돌림
 }
 $('prtBtn').onclick = prtView;
+/* ---------- ✏️ 편집 (edit/ 모듈 — 기능은 edit/plugins.js 목록으로 붙이고 바꿈) ---------- */
+const EDL = () => [[0xff1744, '중심선'], [0xd32f2f, '중심선·깃대'], [TPF_COL, 'TPF 선형'], [0x4c7d3c, '지표면'], [0xdde4ec, '그리드(가는)'], [0xb3c0cf, '그리드(굵은)'], [0x3b5d1a, '굴착선'], [0x6d4c41, '구조물'], [0x5d4037, '구조물'], [0x1a237e, '공구 경계'], [0xc2185b, '공구 경계'], [0x90a4ae, '보조선'], [0xb23c17, '록볼트'], [0xb000d0, '강지보'], ...ZCOL.map(c => [new THREE.Color(c).getHex(), '공구 구간'])];
+function edLayerName(o, hx) {
+  if (o === M.halo) return null;   // 평면 굵은 선 흰 테두리 — 편집에는 필요 없음
+  for (let x = o; x && x !== world; x = x.parent) {
+    const u = x.userData || {};
+    if (u.layer === 'pole') return '지보패턴 깃대'; if (u.gnd) return '지표면'; if (u.bound) return '공구 경계'; if (u.acc !== undefined) return '구조물';
+    if (x === M.cpG) return '기준점'; if (u.gmap || u.gCad || u.gBase) return '지도·지적도'; if (x === M.land) return '용지도'; }
+  const c = o.material && o.material.color ? o.material.color.getHex() : -1, hit = EDL().find(([k]) => k === c);
+  return hit ? hit[1] : M.PAT.some(x => new THREE.Color(patColor(x.p)).getHex() === c) ? '지보패턴 구간' : '선 ' + hx;
+}
+function edCtx() {
+  const W = view.clientWidth, H = view.clientHeight, rc = new THREE.Raycaster(), v2 = new THREE.Vector2();
+  const ray = (px, py) => { v2.set(px / W * 2 - 1, -py / H * 2 + 1); rc.setFromCamera(v2, camera); return rc.ray; };
+  const mid = M.fine[Math.floor(M.fine.length / 2)], devE = camMode === 'side' ? (A.planAt(M.plan, M.plan.s0).E - M.plan.s0) : 0;
+  const plane = (camMode === 'top' ? new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) : new THREE.Plane(new THREE.Vector3(0, 0, 1), 0));
+  { const o = world.localToWorld(P3(mid.N, mid.E, mid.B + M.vc)); plane.setFromNormalAndCoplanarPoint(plane.normal, o); }
+  const toModel = (camMode === 'top' || camMode === 'side') ? (px, py) => {
+    const w = ray(px, py).intersectPlane(plane, new THREE.Vector3()); if (!w) return null; const l = world.worldToLocal(w);
+    return camMode === 'top' ? { x: l.x + O.E, y: O.N - l.z, xName: 'E', yName: 'N' } : { x: l.x + O.E - devE, y: l.y + M.base, xName: 'STA', yName: 'EL' };
+  } : null;
+  const pick3dDoc = p => { const r = ray(p[0], p[1]); rc.ray.copy(r); const hit = rc.intersectObjects(world.children, true).find(h => h.object.isMesh && h.object.visible); if (!hit) return null;
+    const l = world.worldToLocal(hit.point.clone()); return { x: l.x + O.E, y: l.y + M.base, z: O.N - l.z }; };
+  const mode = { '3d': '🧊 3D', top: '🗺️ 평면', side: '📈 종단', near: '🔍 가까이' }[camMode] || camMode;
+  return { THREE, renderer, scene, camera, world, lr, view, mode: camMode, title: `${mode} · ${fmtS(M.r0, 0)} ~ ${fmtS(M.r1, 0)}`,
+    render: () => { controls.update(); renderer.render(scene, camera); lr.render(scene, camera); lblKey = ''; flagKey = ''; try { lblLayout(); flagLayout(); } catch (e) { } },
+    toModel, pick3dDoc, layerName: edLayerName };
+}
+$('edBtn').onclick = async () => {
+  if (!M) { alert('먼저 선형을 그려 주세요.'); return; }
+  const b = $('edBtn'); b.disabled = true;
+  try { const E = await import('./edit/index.js'); await E.openEditor(edCtx()); }
+  catch (e) { console.error(e); alert('편집 창을 열지 못했습니다: ' + e.message); }
+  finally { b.disabled = false; }
+};
 
 /* ---------- 종단 보기 깃발 배치 (겹치지 않게 단을 나눔) ---------- */
 let flagKey = '';
@@ -2410,7 +2469,7 @@ function cpDraw() {
   for (const p of [...P, ...T]) {
     const q = cpSta(p); if (!q || q.s < M.r0 - 300 || q.s > M.r1 + 300 || Math.abs(q.o) > 3000) continue;
     const c = M.at(Math.min(M.r1, Math.max(M.r0, q.s))), az = c.az ?? 0, N = c.N - q.o * Math.sin(az) * (camMode === 'side' ? 0 : 1), E = c.E + q.o * Math.cos(az) * (camMode === 'side' ? 0 : 1);
-    const z = isFinite(p.Z) ? p.Z - M.base : isFinite(q.GL) ? q.GL - M.base : c.B + M.H + 5;
+    const gl = camMode !== 'side' && M.gnd ? M.gnd(N, E) : q.GL, z = isFinite(gl) ? gl : isFinite(p.Z) ? p.Z - M.base : c.B + M.H + 5;   // 지표면 층(GL)과 같은 높이 — 표고 Z는 이름표 글자로
     const m = new THREE.Mesh(new THREE.ConeGeometry(sz * .55, sz * 1.3, 4), new THREE.MeshBasicMaterial({ color: p.trav ? 0x7b1fa2 : 0xd81b60, depthTest: false, transparent: true }));
     m.rotation.x = Math.PI; m.position.copy(P3(N, E, z + sz * .65)); m.renderOrder = 30; m.raycast = () => {}; g.add(m);
     const o = label(`${p.trav ? '◆' : '▼'} ${p.n}${isFinite(p.Z) ? ' · ' + f3(p.Z, 2) : ''}`, 'cp', P3(N, E, z + sz * 1.6)); if (p.trav) o.element.style.borderColor = '#7b1fa2'; g.add(o);

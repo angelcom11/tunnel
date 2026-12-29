@@ -67,6 +67,7 @@ public/
   tunnel-help.html   사용법 (/tunnel/help)
   login.html · admin.html
   static/tunnel/
+    edit/            ✏️ 편집 모듈 — index.js(들머리) · capture.js(보기 화면 → 레이어 문서) · core.js(편집 창·되돌리기·등록) · plugins.js(기능 목록: 넣고 빼거나 같은 id로 바꿔 끼움) · tools/(그리기·거리 재기·지우기) · export/(DXF·PDF·PNG·인쇄)
     app.js           화면 본체 (3D·평면·종단 보기, 표, 창)
     align.js         평면·종단 선형 계산 (IP·완화곡선·종단곡선·DXF)
     survey.js        📍 현장측량좌표 읽기 · 트래버스 검산

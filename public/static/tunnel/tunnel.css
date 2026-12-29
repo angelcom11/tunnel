@@ -238,3 +238,5 @@ html[data-theme=dark] #pbTbl .xr.major{color:#ff8a80}html[data-theme=dark] #pbTb
 #svList .svls input{margin:0}
 #svList .fi.lson{border-color:#00acc1;box-shadow:inset 3px 0 0 #00acc1}
 #svLsBar{flex-wrap:wrap}
+
+#lyWrap{max-height:min(70vh,640px);overflow:auto}#lyWrap>div{display:grid;gap:2px}#lyFl{border-top:1px solid var(--line);margin-top:4px;padding-top:2px}#lyFl:empty{display:none}#lyFl .flL{display:grid;gap:1px;max-height:260px;overflow:auto}#lyFl small{font-size:10.5px}
