@@ -11,6 +11,7 @@ import * as A from './align.js';
 import * as SVY from './survey.js';
 import { RAD, tmFwd, tmInv, tileXY, tileLL } from './geo.js';
 import { createProgress } from './progress.js';
+import * as JNC from './junction.js';   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
 
 const $ = id => document.getElementById(id);
 const KEY = 'tunnel.v1';
@@ -615,7 +616,7 @@ async function build0() {
   M = { plan, prof, fine, at, acc, dig, W, H: HH, shape, PAT, STY, r0, r1, base, isStd, vc, profx: d.profx || null, accSrc: d.accSrc || null, stdAux: d.stdAux || null, rock: d.rock || [], digAuto, tpfB, lsel: lselDrawn(), tpfBr: TB };
   const CLC = tpfB ? TPF_COL : 0xff1744;   // 중심선 색: 도면 기준 = 빨강, TPF 기준 = 청록
   RGRADE = rockGrades(d.rock || []);
-  M.accGeo = accGeo; M.extra = []; M.ZON = ZON; M.SSEC = d.structSec || {}; M.BLAST = BLAST; M.XR = XR;
+  M.accGeo = accGeo; M.extra = []; M.ZON = ZON; M.SSEC = d.structSec || {}; M.JN = d.junc || {}; M.BLAST = BLAST; M.XR = XR;
   renderLegend();
 
   clearWorld();
@@ -732,9 +733,25 @@ async function build0() {
     if (shaftUnknown(a)) { structPole(a, ai, g.C, g.bot, top, col, hsel); accLbl(a, ai, g, hsel); return; }   // 지름이 도면에 없는 수직구 → 기둥 표시
     const parts = isFinite(a.bnd) && a.bnd > g.bot && a.bnd < top ? [[g.bot, a.bnd, col], [a.bnd, top, 0xa89f91]] : [[g.bot, top, col]];   // 터널경계 위 = 개착 구간(회색)
     if (hsel) M.extra = [P3(g.C.N, g.C.E, g.bot), P3(g.C.N, g.C.E, top), P3(q.N, q.E, g.bot)];
+    const SR = g.jn ? JNC.shaftRanges(g.jn, top, a.bnd, g.bot) : [];   // 🔗 수직구 지보패턴 구간(도면 세로 치수)
+    const bandLbl = hsel || RL <= 1500;
+    if (SR.length) { if (isFinite(a.bnd) && a.bnd < top) parts.splice(0, parts.length, [a.bnd, top, 0xa89f91]); else parts.length = 0;
+      SR.forEach((r, k) => { parts.push([r.z0, r.z1, JNC.shade(col, k)]);
+        if (bandLbl) { const lb = label(`${r.pat} ${f3(r.len, 2)}m`, 'acc', P3(g.C.N + a.D / 2 * .72, g.C.E + a.D / 2 * .72, (r.z0 + r.z1) / 2)); lb.userData.acc = ai; world.add(lb); } }); }
     for (const [z0, z1, c] of parts) { const m = new THREE.Mesh(new THREE.CylinderGeometry(a.D / 2, a.D / 2, z1 - z0, 40, 1, true), mat(c)); m.position.copy(P3(g.C.N, g.C.E, (z0 + z1) / 2)); m.userData.acc = ai; world.add(m); }
     const ring = new THREE.Mesh(new THREE.TorusGeometry(a.D / 2, Math.max(.35, a.D / 30) * (hsel ? 2 : 1), 8, 48), SMat({ color: hsel ? 0xff2d95 : col })); ring.rotation.x = Math.PI / 2; ring.position.copy(P3(g.C.N, g.C.E, top)); world.add(ring);
-    if (a.Lh > 0) {   // 횡갱: 본선 중심 → 수직구 중심, 바닥 g.bot 수평 (벽 + 반원 아치)
+    if (g.jw) {   // 🔗 횡갱 = 도면 평면 경로 그대로(꺾임 포함): 수직구 벽 ~ 본선 굴착선 벽, 지보패턴 구간마다 밝기 다르게
+      const cs = structShape('연결통로', a.pat) || auxShape('횡갱');
+      const aw = isFinite(a.aw) ? a.aw : null, ah = isFinite(a.ah) ? a.ah : null;
+      const prof = cs ? cs.ex : aw && ah ? (() => { const hw = ah - aw / 2, P = [[-aw / 2, 0], [-aw / 2, hw]]; for (let k = 1; k < 16; k++) { const t = Math.PI - Math.PI * k / 16; P.push([aw / 2 * Math.cos(t), hw + aw / 2 * Math.sin(t)]); } P.push([aw / 2, hw], [aw / 2, 0]); return P; })() : null;
+      const hw0 = q.sec ? Math.max(...q.sec.ex.map(p => Math.abs(p[0]))) * .97 : M.W / 2, L = g.jw.L, d0 = a.D / 2 * .98, d1 = Math.max(d0 + .5, L - hw0);
+      if (prof) JNC.galRanges(g.jn, L).forEach((r, k) => {
+        const P = JNC.slice(g.jw.P, Math.max(d0, r.d0), Math.min(d1, r.d1)); if (P.length < 2) return;
+        for (let i = 1; i < P.length; i++) { const m = new THREE.Mesh(extrude(prof, { ...P[i - 1], Z: g.bot }, { ...P[i], Z: g.bot }), mat(hsel ? 0xd04a9a : JNC.shade(0x8a6ad0, k))); m.userData.acc = ai; world.add(m); }
+        if (bandLbl && r.pat) { const mid = JNC.slice(g.jw.P, (r.d0 + r.d1) / 2, (r.d0 + r.d1) / 2 + .01)[0]; if (mid) { const lb = label(`${r.pat} ${f3(r.len, 2)}m`, 'acc', P3(mid.N, mid.E, g.bot + (ah || 5) + 1.5)); lb.userData.acc = ai; world.add(lb); } } });
+      else { const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(g.jw.P.map(p => P3(p.N, p.E, g.bot))), new THREE.LineBasicMaterial({ color: 0x8a6ad0 })); ln.userData.acc = ai; world.add(ln); }   // 단면 크기를 모르면 중심선만
+      if (hsel) M.extra.push(...g.jw.P.map(p => P3(p.N, p.E, g.bot)));
+    } else if (a.Lh > 0) {   // 횡갱: 본선 중심 → 수직구 중심, 바닥 g.bot 수평 (벽 + 반원 아치)
       const cs = structShape('연결통로', a.pat) || auxShape('횡갱');   // 연결터널(횡갱) 상세 단면·작업구 횡갱 표준단면도가 있으면 그 모양
       const hw = a.ah - a.aw / 2, prof = cs ? cs.ex : [[-a.aw / 2, 0], [-a.aw / 2, hw]];
       if (!cs) { for (let k = 1; k < 16; k++) { const t = Math.PI - Math.PI * k / 16; prof.push([a.aw / 2 * Math.cos(t), hw + a.aw / 2 * Math.sin(t)]); }
@@ -1025,9 +1042,10 @@ function drawStruct(a, ai, g, mat, col, hsel, fine, dev) {
 const shaftUnknown = a => !structKind(a) || structKind(a) === '연직갱' ? !isFinite(a.D) || !!(a.unk && (a.unk.L || a.unk.side)) : false;   // 지름 또는 연결터널 길이·방향을 모름
 function accGeo(a) {
   const q = M.at(a.s), ang = q.az + a.side * Math.PI / 2, gal = GALK.test(a.kind || '') && !(a.D > 0), L = gal ? (q.sec ? Math.max(...q.sec.ex.map(p => Math.abs(p[0]))) : M.W / 2) + (a.Lh || 0) : a.Lh || 0;
-  const C = { N: q.N + Math.cos(ang) * L, E: q.E + Math.sin(ang) * L };
+  const jn = !gal && a.D > 0 ? JNC.jnFor(M.JN, a) : null, jw = jn ? JNC.jnWorld(jn, a, M.at) : null;   // 🔗 접속부 일반도 평면 경로(꺾인 횡갱 포함)
+  const C = jw ? jw.C : { N: q.N + Math.cos(ang) * L, E: q.E + Math.sin(ang) * L };
   const bot = isFinite(a.bot) ? a.bot : q.B, top = isFinite(a.top) ? a.top : isFinite(q.GL) ? q.GL : q.B + M.H + 30;
-  return { q, C, bot, top, ang };
+  return { q, C, bot, top, ang, jn, jw };
 }
 // 단면 prof [[가로, 높이]…]를 A0→B0 직선으로 밀어 만든 관 (A0, B0 = {N, E, Z})
 function extrude(prof, A0, B0) {
@@ -1206,7 +1224,15 @@ function drawWs(i) {
   const noDir = a.Lh > 0 && a.unk && a.unk.side;
   let p = '';
   p += `<path d="${poly(band(s0, s1, hwM))}" fill="#dbe7f5" stroke="#2f4f7f" stroke-width="2"/>`;
-  if (a.Lh) {
+  const JW = g.jw, JR = JW ? JNC.galRanges(g.jn, JW.L) : [];
+  if (JW) {   // 🔗 접속부 일반도 평면 경로 그대로 (꺾인 횡갱) — 지보패턴 구간마다 색, 구간 이름·길이
+    const PL = P => P.map(o => loc(o.N, o.E)), wv = isFinite(aw) ? aw : 6;
+    JR.forEach((r, i) => { const S = JNC.slice(JW.P, Math.max(Rex, r.d0), Math.min(JW.L - hwM, r.d1)); if (S.length < 2) return;
+      p += `<path d="${poly(PL(JNC.band(S, wv)))}" fill="${['#e6ddf7', '#d5c6f2', '#efe8fb', '#c7b4ee'][i % 4]}" stroke="#5e35b1" stroke-width="2"/>`;
+      if (r.pat) { const m2 = JNC.slice(JW.P, (r.d0 + r.d1) / 2, (r.d0 + r.d1) / 2 + .01)[0], c2 = loc(m2.N, m2.E); p += `<text x="${X(c2[0])}" y="${Y(c2[1]) - -7}" class="t c b">${esc(r.pat)} ${f3(r.len, 3)}</text>`; } });
+    p += `<path d="M${PL(JW.P).map(pt).join('L')}" fill="none" stroke="#d32f2f" stroke-width="1.2" stroke-dasharray="16 5 3 5"/>`;
+    JW.P.slice(1, -1).forEach(o => { const c2 = loc(o.N, o.E); p += `<circle cx="${X(c2[0])}" cy="${Y(c2[1])}" r="4" fill="#5e35b1"/>`; });
+  } else if (a.Lh) {
     const d1 = a.Lh - Rex;
     p += `<path d="${poly([PA(hwM, -ew), PA(d1 + .3, -ew), PA(d1 + .3, ew), PA(hwM, ew)])}" fill="#e6ddf7" stroke="#5e35b1" stroke-width="2"/>`;
     p += `<path d="M${pt(PA(hwM, -aw / 2))}L${pt(PA(d1, -aw / 2))}M${pt(PA(hwM, aw / 2))}L${pt(PA(d1, aw / 2))}" stroke="#5e35b1" stroke-width="1" stroke-dasharray="6 4" fill="none"/>`;
@@ -1220,7 +1246,7 @@ function drawWs(i) {
   p += `<text x="${X(C[0])}" y="${Y(C[1]) - -8}" class="t c b">${esc(a.name)}</text><text x="${X(C[0])}" y="${Y(C[1]) - -34}" class="t c">내경 ${f3(a.D, 1)}m</text>`;
   { const A1 = []; for (let t = s0; t <= s1 + 1e-6; t += 1) A1.push(at2(t).L(0)); p += `<path d="M${A1.map(pt).join('L')}" fill="none" stroke="#d32f2f" stroke-width="1.4" stroke-dasharray="16 5 3 5"/>`; }
   [a.s - 40, a.s, a.s + 40].filter(t => t >= s0 && t <= s1).forEach(t => { const o = at2(t), P0 = o.L(-hwM - 1), P1 = o.L(hwM + 1), T = o.L(-(a.side) * (hwM + 3.5)); p += `<path d="M${pt(P0)}L${pt(P1)}" stroke="#1565c0" stroke-width="1.2"/><text x="${X(T[0])}" y="${Y(T[1])}" class="t c bl">${fmtS(t, t === a.s ? 2 : 0)}</text>`; });
-  const all = band(s0, s1, hwM + 8).concat([[C[0] - Rex - 6, C[1] - Rex - 6], [C[0] + Rex + 6, C[1] + Rex + 6]]);
+  const all = band(s0, s1, hwM + 8).concat([[C[0] - Rex - 6, C[1] - Rex - 6], [C[0] + Rex + 6, C[1] + Rex + 6]], JW ? JW.P.map(o => loc(o.N, o.E)) : []);
   const x0 = Math.min(...all.map(v => v[0])), x1 = Math.max(...all.map(v => v[0])), y0 = Math.min(...all.map(v => v[1])), y1 = Math.max(...all.map(v => v[1]));
   p += `<g transform="translate(${X(x1 - 4)},${Y(y1 - 4)})"><path d="M0,-34L10,0L0,-8L-10,0Z" fill="#33404f"/><text y="22" class="t c b">N</text></g>`;
   p += `<g transform="translate(${X(x0 + 2)},${Y(y0 + 2)})"><path d="M0,0H100M0,-6V6M50,-4V4M100,-6V6" stroke="#33404f" stroke-width="2"/><text x="50" y="-12" class="t c">10 m</text></g>`;
@@ -1234,6 +1260,8 @@ function drawWs(i) {
   const bnd = isFinite(a.bnd) && a.bnd > z0 && a.bnd < top ? a.bnd : NaN;
   if (isFinite(bnd)) t += `<rect x="${X(-Rex)}" y="${Y(top)}" width="${(2 * Rex * k).toFixed(1)}" height="${((top - bnd) * k).toFixed(1)}" fill="#e7e2da" stroke="#8d8170" stroke-width="1.5"/><path d="M${X(xL)},${Y(bnd)}H${X(Rex + 14)}" stroke="#8d8170" stroke-dasharray="8 5"/><text x="${X(Rex + 14.5)}" y="${Y(bnd) - -7}" class="t">터널경계 EL ${f3(bnd, 3)} (위: 개착)</text>`;
   t += `<rect x="${X(-Rex)}" y="${Y(isFinite(bnd) ? bnd : top)}" width="${(2 * Rex * k).toFixed(1)}" height="${(((isFinite(bnd) ? bnd : top) - z0) * k).toFixed(1)}" fill="#fde7c2" stroke="#e08a00" stroke-width="2"/>`;
+  const SRr = g.jn ? JNC.shaftRanges(g.jn, top, a.bnd, z0) : [];   // 🔗 수직구 지보패턴 구간 (도면 세로 치수)
+  SRr.forEach((r, i) => { t += `<rect x="${X(-Rex)}" y="${Y(r.z1)}" width="${(2 * Rex * k).toFixed(1)}" height="${((r.z1 - r.z0) * k).toFixed(1)}" fill="${['#fde7c2', '#f9d49a', '#fbe0b0', '#f5c57a'][i % 4]}" stroke="#e08a00" stroke-width="1.5"/><text x="${X(0)}" y="${Y((r.z0 + r.z1) / 2) - -8}" class="t c b">${esc(r.pat)} ${f3(r.len, 3)}m</text>`; });
   if (Lh) t += `<path d="M${X(Rex)},${Y(z0)}H${X(Lh)}V${Y(z0 + hwl)}M${X(Rex)},${Y(z0 + a.ah)}H${X(Lh)}" stroke="#5e35b1" stroke-width="2" fill="none"/><rect x="${X(Rex)}" y="${Y(z0 + a.ah)}" width="${((Lh - Rex) * k).toFixed(1)}" height="${(a.ah * k).toFixed(1)}" fill="#e6ddf7" stroke="#5e35b1" stroke-width="2"/>`;
   if (q.sec) t += `<path d="${'M' + q.sec.ex.map(([u, v]) => X(Lh + u) + ',' + Y(q.B + v)).join('L') + 'Z'}" fill="#dbe7f5" stroke="#2f4f7f" stroke-width="2"/><path d="${'M' + q.sec.inner.map(([u, v]) => X(Lh + u) + ',' + Y(q.B + v)).join('L') + 'Z'}" fill="#fff" stroke="#2f4f7f" stroke-width="1"/>`;
   else t += `<rect x="${X(Lh - M.W / 2)}" y="${Y(q.B + M.H)}" width="${(M.W * k).toFixed(1)}" height="${(M.H * k).toFixed(1)}" fill="#dbe7f5" stroke="#2f4f7f" stroke-width="2"/>`;
@@ -1251,10 +1279,14 @@ function drawWs(i) {
     (noDir ? row('수직구 중심', `본선에서 ${f3(Lh, 3)}m — <b>방향 ?</b> (도면에 없음)`) : row('수직구 중심 X (북) · Y (동)', `${f3(g.C.N)} · ${f3(g.C.E)}` + (Lh ? ` — 본선 진행 방향 <b>${a.side > 0 ? '오른쪽' : '왼쪽'}</b> 직각 ${f3(Lh, 3)}m` : ''))) +
     row('수직구', `내경 ${f3(a.D, 1)}m · 깊이 ${f3(top - z0, 2)}m (EL ${f3(z0)} ~ ${f3(top, 2)})`) +
     (isFinite(bnd) ? row('구분', `터널 구간 ${f3(bnd - z0, 2)}m (EL ${f3(z0)} ~ ${f3(bnd)}) · 개착 구간 ${f3(top - bnd, 2)}m`) : '') +
-    row('수직구 내공 부피 (터널 구간)', `${f3(Math.PI * Rex * Rex * tunH, 0)} m³ (π × ${f3(Rex, 2)}² × ${f3(tunH, 2)} — 굴착경은 도면 값이 없어 내경 기준)`) +
-    (Lh ? row('횡갱', `${f3(Lh, 3)}m (본선 C.L ~ 작업구 C.L) · 순길이 ${f3(clear, 3)}m · 내공 ${f3(aw, 1)} × ${f3(a.ah, 2)}m`) +
+    (g.jn && g.jn.Dex > a.D ? row('수직구 굴착 부피 (터널 구간)', `${f3(Math.PI * (g.jn.Dex / 2) ** 2 * tunH, 0)} m³ (π × ${f3(g.jn.Dex / 2, 2)}² × ${f3(tunH, 2)} — 굴착경 ${f3(g.jn.Dex, 2)}m는 접속부 일반도 평면 원) · 내공 ${f3(Math.PI * Rex * Rex * tunH, 0)} m³`)
+      : row('수직구 내공 부피 (터널 구간)', `${f3(Math.PI * Rex * Rex * tunH, 0)} m³ (π × ${f3(Rex, 2)}² × ${f3(tunH, 2)} — 굴착경은 도면 값이 없어 내경 기준)`)) +
+    (g.jn && g.jn.segs && g.jn.segs.length ? row('횡갱 지보패턴 (수직구 쪽부터)', g.jn.segs.map(r => `${esc(r.pat)} ${f3(r.len, 3)}m`).join(' → ')) : '') +
+    (g.jn && g.jn.dsegs && g.jn.dsegs.length ? row('수직구 지보패턴 (위 → 아래)', g.jn.dsegs.map(r => `${esc(r.pat)} ${f3(r.len, 3)}m`).join(' → ')) : '') +
+    (JW && JW.P.length > 2 ? row('횡갱 평면 모양', `꺾임 ${JW.P.length - 2}곳 · 본선 방향으로 ${f3(Math.abs(g.jn.along), 2)}m 떨어진 수직구 — 단면 A-A는 횡갱을 펴서 그림`) : '') +
+    (Lh ? row('횡갱', `${f3(Lh, 3)}m (본선 C.L ~ 작업구 C.L${JW && JW.P.length > 2 ? ', 꺾인 경로 길이' : ''}) · 순길이 ${f3(clear, 3)}m · 내공 ${f3(aw, 1)} × ${f3(a.ah, 2)}m`) +
       row('횡갱 내공 단면적 · 부피', `${f3(aArea, 2)}m² · ${f3(aArea * clear, 0)} m³ (내공 기준 — 굴착 두께는 지보패턴마다 달라 넣지 않음)`) : '') +
-    auxRows(row) + row('출처', accSrcTxt(a));
+    auxRows(row) + (g.jn && (g.jn.ev || []).length ? row('🔗 접속부 도면 근거', g.jn.ev.map(esc).join('<br>') + ((g.jn.warn || []).length ? '<br>⚠️ ' + g.jn.warn.map(esc).join('<br>⚠️ ') : '') + (g.jn.file ? `<br><span class="hint">${esc(g.jn.file)}</span>` : '')) : '') + row('출처', accSrcTxt(a));
 }
 function drawOther(a) {   // 정거장·크기 모르는 수직구 등: 그림 없이 요약 표
   const q = M.at(a.s), u = a.unk || {};

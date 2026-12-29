@@ -279,10 +279,11 @@ def _merge_one(files):
         for a in f['res'].get('facility', []):
             key = re.sub(r'\(.*\)', '', a['name'])
             acc.setdefault(key, (a, f['name']))
-    sh = {}
+    sh, shT = {}, {}
     for f in files:
         for s in f['res'].get('shaft', []):
-            sh[s['name']] = (s, f['name'])
+            if s['name'].endswith('(접속부 일반도)'): shT[s['name'].split(' (')[0]] = (s, f['name'])   # 번호 없는 표준 접속부 (종류 전체)
+            else: sh[s['name']] = (s, f['name'])
     lines = ['# 이름, STA(본선 접속), 종류, 지름 m [, 횡갱 길이 m, 방향 좌/우, 횡갱 폭 m, 횡갱 높이 m, 바닥 EL, 지상 EL, 터널경계 EL]', '# ? = 도면에 없는 값 (지름은 작업구 일반도, 방향은 세계 좌표 평면도에서 읽음 — 없으면 자리만 표시)']
     out_rng = [k for k, (a, fn) in acc.items() if P_rng and not (P_rng[0] - 1 <= a['s'] <= P_rng[1] + 1)]
     if out_rng:
@@ -299,17 +300,29 @@ def _merge_one(files):
             lines.append(f"{a['name']}, {fmt_sta(a['s'], 2)}, {a['kind']}, {v(s['D']) or '?'}, {v(s['Lh'])}, ?, {v(s['aw'])}, {v(s['ah'])}, {v(s['bot'])}, {v(s['top'])}, {v(s['bnd'])}")
         else:
             lines.append(f"{a['name']}, {fmt_sta(a['s'], 2)}, {a['kind']}, ?, , ?")
+    # 🔗 접속부 자세히 (dx_junction): 평면 경로·횡갱/수직구 지보패턴 구간·근거 — 앱 3D·구조물 일반도가 씀
+    JK = ('path', 'shaftLeft', 'along', 'Lp', 'R')
+    junc = {}
+    for name, (s, fn) in sh.items():
+        if name in acc and (s.get('jn') or s.get('segs') or s.get('dsegs')):
+            junc[name] = dict(**{k: (s.get('jn') or {}).get(k) for k in JK}, segs=s.get('segs') or [], dsegs=s.get('dsegs') or [], Dex=s.get('Dex'), Lh=s.get('Lh'), ev=s.get('ev') or [], warn=s.get('warn') or [], file=fn)
+    for kind, (s, fn) in shT.items():
+        if s.get('jn'): junc['@' + kind] = dict(**{k: s['jn'].get(k) for k in JK}, segs=s.get('segs') or [], dsegs=s.get('dsegs') or [], Dex=s.get('Dex'), Lh=s.get('Lh'), ev=s.get('ev') or [], warn=s.get('warn') or [], file=fn, type=True)
+    if junc: out['junc'] = junc
     if acc:
         out['acc'] = '\n'.join(lines); out['accSrc'] = src
         rep.append(('부속', ', '.join(sorted({fn for _, fn in acc.values()})), f'{len(acc)}곳', 'ok'))
     for name, (s, fn) in sh.items():
         if name in acc:
             q = lambda v, u='': '?' if v is None else f'{v:g}{u}'
-            rep.append(('작업구 일반도', fn, f"{name}: 내경 {q(s['D'], 'm')} · 횡갱 길이 {q(s['Lh'], 'm')} · 횡갱 {q(s['aw'])}×{q(s['ah'])} · 깊이 {q(s['depth'], 'm')} (바닥 {q(s['bot'])} ~ 지상 {q(s['top'])})" + ('' if s['Lh'] else ' · 횡갱 길이(PH-1)를 못 찾음'), 'ok' if s['Lh'] else 'warn'))
+            rep.append(('작업구 일반도', fn, f"{name}: 내경 {q(s['D'], 'm')} · 횡갱 길이 {q(s['Lh'], 'm')} · 횡갱 {q(s['aw'])}×{q(s['ah'])} · 깊이 {q(s['depth'], 'm')} (바닥 {q(s['bot'])} ~ 지상 {q(s['top'])})" + (' — 근거: ' + ' / '.join(s['ev']) if s.get('ev') else '') + (' · ⚠️ ' + ' / '.join(s['warn']) if s.get('warn') else '') + ('' if s['Lh'] else ' · 횡갱 길이를 못 찾음 (평면에 수직구 원·횡갱 벽·본선 중심선 또는 패턴 치수가 필요)'), 'warn' if s.get('warn') or not s['Lh'] or not s.get('depth') else 'ok'))
         elif name in out_rng:
             rep.append(('작업구 일반도', fn, f"{name}: 평면 선형 밖(상선 등)이라 넣지 않음", 'ok'))
         else:
             rep.append(('작업구 일반도', fn, f"{name}: 본선 접속 측점을 찾지 못해 넣지 않음 (부속 측점이 있는 종단·지보패턴 도면이 필요)", 'warn'))
+    for kind, (s, fn) in shT.items():
+        if not s.get('jn') and not s.get('segs'): continue   # 수직구 원이 없는 접속부(기재갱 등)는 structs 가 따로 읽음
+        rep.append(('접속부 일반도', fn, f"{kind} 표준 접속부: " + ' / '.join(s.get('ev') or ['읽은 값 없음']) + (' · ⚠️ ' + ' / '.join(s['warn']) if s.get('warn') else ''), 'ok' if s.get('jn') else 'info'))
     Z = [(f, f['res']['zone']) for f in files if 'zone' in f['res']]
     if Z:
         zl = ['# 구간 — 이름, 시작 STA, 끝 STA, 종류(공구/도면)']

@@ -21,6 +21,7 @@ from dx_profile import _prof_from_graphic, extract_profile, extract_profile_tabl
 from dx_pattern import _pattern_from_band, _rock_from_band, extract_facility, extract_pattern, extract_zone
 from dx_land import extract_land
 from dx_section import extract_patsec, extract_sections, extract_shaft, extract_spec
+from dx_junction import read_junctions
 from dx_kinds import classify
 import dx_base, dx_plan, dx_profile, dx_pattern, dx_land, dx_section, dx_kinds, dx_merge
 for _m in (dx_base, dx_plan, dx_profile, dx_pattern, dx_land, dx_section, dx_kinds, dx_merge):   # 옛 이름(extract.xxx) 그대로 쓰게
@@ -85,8 +86,8 @@ def analyze(doc, log=print, name=''):
     if 'zone' in kinds:
         z = extract_zone(doc, T, log)
         if z['zones']: res['zone'] = {k: z[k] for k in ('zones', 'sheets')}; res['_tips'] = z['tips']; res['_marks'] = z['marks']
-    if 'shaft' in kinds:
-        s = extract_shaft(doc, T, log)
+    if 'shaft' in kinds or re.search(r'접속부', name or '') and re.search(r'일반도', name or ''):   # 🔗 접속부 일반도 (dx_junction: 평면 경로·패턴 치수·EL 근거)
+        s = read_junctions(doc, T, log, num, name or '')
         if s: res['shaft'] = s
     ps = extract_patsec(doc, T, log) if 'std' in kinds or any(PAT_RE.fullmatch(t[3]) for t in T[:20000]) else None
     if ps:
