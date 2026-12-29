@@ -242,3 +242,12 @@ html[data-theme=dark] #pbTbl .xr.major{color:#ff8a80}html[data-theme=dark] #pbTb
 #lyWrap{max-height:min(70vh,640px);overflow:auto}#lyWrap>div{display:grid;gap:2px}#lyFl{border-top:1px solid var(--line);margin-top:4px;padding-top:2px}#lyFl:empty{display:none}#lyFl .flL{display:grid;gap:1px;max-height:260px;overflow:auto}#lyFl small{font-size:10.5px}
 
 html[data-theme=dark] .lbl.cap{background:#2f2a14;border-color:#c9a83a;color:#ffe08a}
+
+/* 🏗️ 표준단면·구조물 일반도: 그림 상자 높이 = 옆 표 높이, 그림은 상자 안에 맞춤 */
+.secwrap{align-items:stretch}#secSvg{display:flex;flex-direction:column;min-width:0}
+#secSvg .secPic{flex:1;position:relative;min-height:380px;background:#fbfcfe;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#secSvg .secPic svg{position:absolute;inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);border:0;background:none}
+.wswrap{align-items:stretch}.wswrap>div{display:flex;min-width:0}.wswrap>div>svg{flex:1;height:auto;min-height:320px;max-height:720px}
+.wsNo{margin:0;padding:18px;border:1px dashed var(--line);border-radius:8px;flex:1;display:flex;align-items:center}
+.wsSum{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:-2px 0 8px}.wsSum .kb{font-size:12px!important;padding:2px 8px}
+@media (max-width:1000px){#secSvg .secPic{min-height:0;aspect-ratio:1.25}.wswrap>div>svg{min-height:0}}
