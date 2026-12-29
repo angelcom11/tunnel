@@ -6,6 +6,7 @@
 import math, re, statistics, collections
 from dx_base import AUX_KEYS, PAT_ORDER, _sta_of, fmt_sta, num, one_key
 import dx_kinds
+import alignpy
 
 
 def clip_rows(text, rng):
@@ -111,6 +112,15 @@ def branch_of(name):
 def merge(files):
     """_merge_core + 구조물 도면(structs.merge_struct)"""
     out, rep = _merge_core(files)
+    if out.get('plan') and not out.get('mainRef') and out.get('lines'):   # 다른 선형 중 본선에서 1km 안으로 한 번도 안 오는 것 = 도면 종이 좌표 → 빼고 알림 (3D 보기 맞춤이 수천 km로 벌어지고 그리기가 느려짐)
+        keep, drop = [], []
+        for l in out['lines']:
+            d = _far_from_main(out, l)
+            (drop if d else keep).append((l, d))
+        if drop:
+            out['lines'] = [l for l, _ in keep]
+            rep.append(('다른 선형', ', '.join(sorted({l.get('name', '') for l, _ in drop}))[:300],
+                        f"{len(drop)}개는 본선에서 가장 가까운 곳도 {min(d for _, d in drop) / 1000:,.1f} km 이상 떨어져 있어(도면 종이 좌표로 보임) 그리지 않습니다 — " + ', '.join(f"{l.get('name', '')[:30]} {l.get('layer', '')}" for l, _ in drop[:6]), 'warn'))
     try:
         import structs
         structs.fix_facility(files, out, rep, fmt_sta)
@@ -131,6 +141,22 @@ def merge(files):
         rep.append(('정거장', '-', '정거장 합치기 실패: ' + str(e)[:200], 'warn'))
     out.pop('_prng', None)
     return out, rep
+
+
+def _far_from_main(out, o, near=1000.0):
+    """갈래 평면 꼭짓점 중 본선 중심선(2m 표본)에 가장 가까운 거리 — near 보다 멀면 그 거리(m), 가까우면 None"""
+    P = alignpy.projector_from_model(out)
+    if not P: return None
+    rows = alignpy.parse_table(o.get('plan'))
+    pts = []
+    for r in rows:
+        try: pts.append((float(r[1]), float(r[2])))
+        except (ValueError, IndexError): pass
+    if not pts: return None
+    C = 500.0; cells = {(int(N // C), int(E // C)) for s, N, E in P.S}
+    if any((int(N // C) + a, int(E // C) + b) in cells for N, E in pts for a in (-2, -1, 0, 1, 2) for b in (-2, -1, 0, 1, 2)): return None
+    step = max(1, len(pts) // 400); sub = pts[::step]
+    return min(math.hypot(N - n, E - e) for N, E in sub for s, n, e in P.S[::25])
 
 
 def _merge_core(files):
@@ -164,6 +190,9 @@ def _merge_core(files):
             rep.append((f'[{key}] 평면선형', ', '.join(f['name'] for f in fs)[:300],
                         (f"{key} {', '.join(x[0] + ' ' + x[2].split(' · ')[0] for x in got)}은 읽었지만 " if got else f'{key} 도면은 있지만 ')
                         + f"{key} 중심선(평면 좌표)이 있는 도면이 없어 3D에는 아직 그리지 않습니다 — {key} 종평면도(선형중심선이 있는 평면)를 올리면 이어서 그립니다", 'need')); continue
+        far = _far_from_main(out, o) if mp else None
+        if far:   # 갈래 중심선이 본선에서 1km 안으로 한 번도 오지 않음 = 도면 종이 좌표(세계 좌표 아님) — 그리면 수백 km 관이 생겨 3D가 아주 느려짐
+            rep.append((f'[{key}] 평면선형', ', '.join(f['name'] for f in fs)[:300], f'{key} 중심선이 본선에서 가장 가까운 곳도 {far / 1000:,.1f} km 떨어져 있어(도면 종이 좌표로 보임) 그리지 않습니다 — 세계 좌표(TM)로 그린 {key} 평면도를 올려 주세요', 'need')); continue
         br.append({k: o.get(k, '') for k in ('mode', 'sta0', 'plan', 'prof', 'pat', 'stype')} | {'name': key, 'kind': key, 'land': o.get('land'), 'lines': o.get('lines'), 'profx': o.get('profx')})
     out['branches'] = br
     std, srep = merge_std(files)

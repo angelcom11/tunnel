@@ -58,7 +58,7 @@ app.use((req, res, next) => {
 });
 // 글자 응답(화면·JS·JSON) gzip 압축 — 지도 그림 중계(/api/tile)는 그대로, 도면 서비스 중계(/api/tunnel)는 JSON 답(선형 모델·목록 — 수백 KB)만 압축하고 조각 올리기·zip·DXF·원본은 그대로 흘려보냄
 const isJson = res => /^application\/json/i.test(String(res.getHeader('Content-Type') || ''));
-app.use(compression({ threshold: 1024, filter: (req, res) => /^\/api\/tile(\/|$)/.test(req.path) ? false
+app.use(compression({ threshold: 1024, filter: (req, res) => /^\/api\/(tile|render)(\/|$)/.test(req.path) ? false
   : /^\/api\/tunnel(\/|$)/.test(req.path) ? isJson(res) && compression.filter(req, res) : compression.filter(req, res) }));
 app.use(express.json({ limit: '8mb' }));
 
@@ -148,6 +148,26 @@ app.use('/api/tunnel', auth(), needSite, async (req, res) => {
   });
   up.on('error', e => { if (!res.headersSent) res.status(502).json({ error: '도면 서비스에 연결하지 못했습니다: ' + e.code }); else res.end(); });
   if (json) up.end(json); else req.pipe(up);
+});
+
+// 🖥️ 서버 그래픽 카드 렌더링(tunnel-render): 로그인한 사용자만. 세션을 만들 때 이 사용자의 쿠키를 넘겨 같은 사용자로 화면을 엶
+// (tunnel-render 는 밖으로 포트를 열지 않음) · 화면 영상(MJPEG)은 압축·버퍼 없이 그대로 흘려보냄
+const TUNNEL_RENDER = process.env.TUNNEL_RENDER_URL || 'http://tunnel-render:8791';
+app.use('/api/render', auth(), (req, res) => {
+  const u = new URL(req.url, TUNNEL_RENDER), path = u.pathname;
+  if (!/^\/(status|session(\/[0-9a-f]{24}(\/(stream|input|state|info))?)?)$/.test(path)) return res.status(404).json({ error: '없는 주소입니다.' });
+  let body = req._body ? req.body || {} : null;
+  if (req.method === 'POST' && path === '/session') body = { ...(body || {}), cookie: req.get('cookie') || '', user: req.user.display_name || req.user.username, uid: String(req.user.id) };
+  const data = body ? Buffer.from(JSON.stringify(body)) : null;
+  const up = require('http').request(u, { method: req.method, headers: { 'content-type': 'application/json', 'x-user-id': String(req.user.id), ...(data ? { 'content-length': data.length } : {}) }, timeout: path.endsWith('/stream') ? 0 : 60e3 }, r => {
+    const out = { 'content-type': r.headers['content-type'] || 'application/json', 'cache-control': 'no-store', 'x-accel-buffering': 'no' };
+    if (r.headers['content-length']) out['content-length'] = r.headers['content-length'];
+    res.writeHead(r.statusCode, out); r.pipe(res);
+    if (req.method === 'POST' && path === '/session' && r.statusCode < 300) audit(req, 'tunnel_render', '🖥️ 서버 그래픽 카드로 보기', req.siteId);
+  });
+  up.on('error', e => { if (!res.headersSent) res.status(502).json({ error: '서버 렌더링 서비스에 연결하지 못했습니다 (' + e.code + ') — 이 기기 그래픽 카드로 보세요.' }); else res.end(); });
+  req.on('close', () => { if (path.endsWith('/stream')) up.destroy(); });
+  if (data) up.end(data); else up.end();
 });
 
 // 로그인 시도 제한: 같은 IP+아이디 15분에 10회 실패 시 잠금

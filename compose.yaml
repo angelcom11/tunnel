@@ -41,6 +41,7 @@ services:
       DB_NAME: ${DB_NAME:-gtx_tunnel}
       PORT: 3000
       TUNNEL_CONV_URL: http://tunnel-conv:8790
+      TUNNEL_RENDER_URL: http://tunnel-render:8791
     ports:
       - "${APP_PORT:-8097}:3000"
 
@@ -56,6 +57,26 @@ services:
       MAX_FILE_MB: 600
       MAX_TOTAL_MB: 6000
     mem_limit: 6g
+
+  # 🖥️ (선택) 서버 그래픽 카드 렌더링 — NVIDIA 그래픽 카드 + nvidia-container-toolkit 이 있는 서버만:  docker compose --profile gpu up -d
+  #    NV_VER = 서버 드라이버 판(nvidia-smi --query-gpu=driver_version --format=csv,noheader) — 같은 판의 그래픽 라이브러리를 넣어 만듦
+  #    없으면 앱의 💻 GPU 창에 '서버 그래픽 카드 — 지금 쓸 수 없음'으로 나오고 이 기기 그래픽 카드로 그림
+  tunnel-render:
+    profiles: ["gpu"]
+    build:
+      context: ./tunnel-render
+      args:
+        NV_VER: ${NV_VER:-620.73.04}
+    container_name: tunnel-render
+    restart: unless-stopped
+    runtime: nvidia
+    environment:
+      APP_URL: http://app:3000
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: all
+      RENDER_MAX: 3
+    shm_size: 1g
+    mem_limit: 4g
 
 volumes:
   db-data:

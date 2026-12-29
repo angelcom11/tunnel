@@ -14,7 +14,8 @@ import { createProgress } from './progress.js';
 import * as JNC from './junction.js';
 import * as STN from './station.js';
 import * as AXS from './auxstd.js';
-import * as XP from './export3d.js';   // ⬇️ 3D·지도 파일 내보내기 (도면 서비스 Trimesh·pyproj)   // 🧱 부속 구조물 표준도(횡갱·수직구·부대터널·정거장 환기구·방향전환소)   // 🚉 정거장(터널 정거장 층·외부 수직구·상부·연결통로) 도면   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
+import * as XP from './export3d.js';
+import * as RG from './rgpu.js';   // 🖥️ 그리기 장치: 이 기기 그래픽 카드(고성능·절전) · 서버 그래픽 카드(tunnel-render)   // ⬇️ 3D·지도 파일 내보내기 (도면 서비스 Trimesh·pyproj)   // 🧱 부속 구조물 표준도(횡갱·수직구·부대터널·정거장 환기구·방향전환소)   // 🚉 정거장(터널 정거장 층·외부 수직구·상부·연결통로) 도면   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
 
 const $ = id => document.getElementById(id);
 const KEY = 'tunnel.v1';
@@ -80,7 +81,7 @@ if (/^(8096)$/.test(location.port) || /exec-test\./.test(location.hostname)) if 
   [KEY, KEY + '.set', KEY + '.xl'].forEach(k => localStorage.removeItem(k)); localStorage.setItem(KEY + '.reset', '1'); saved = null; xlSet([]); }
 async function loadSet(set) {
   if (set !== 'mine') { const pid = /^p:/.test(set || '') ? set.slice(2) : ''; PROJ = PJS.some(x => x.id === pid) ? pid : ''; set = drwVal(); drwAt = null; drwInit = false;
-    try { DRW = await API('/model'); } catch (e) { DRW = null; } if (!DRW) setIn(EMPTY); }
+    try { DRW = await API('/model'); } catch (e) { DRW = null; } if (!DRW) setIn(EMPTY); REV++; }
   else setIn(saved && saved.plan ? saved : EMPTY);
   $('dataSet').value = set; localStorage.setItem(KEY + '.set', set); pjHintTxt();
 }
@@ -148,10 +149,14 @@ const view = $('view');
 const GPU_NAME = (() => { try { const g = document.createElement('canvas').getContext('webgl'); const x = g && g.getExtension('WEBGL_debug_renderer_info'); const n = x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; const l = g && g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); return String(n || ''); } catch (e) { return ''; } })();
 const SOFT_GL = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(GPU_NAME);   // 그래픽 카드 없이 CPU로 그리는 PC
 const PERF_AUTO = SOFT_GL || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
-let LOW = (() => { let v = ''; try { v = localStorage.getItem('tunnel.v1.perf') || ''; } catch (e) { } return v ? v === 'low' : PERF_AUTO; })();
+let LOW = new URLSearchParams(location.search).get('render') === '1' ? false : (() => { let v = ''; try { v = localStorage.getItem('tunnel.v1.perf') || ''; } catch (e) { } return v ? v === 'low' : PERF_AUTO; })();   // 서버 그래픽 카드 창은 늘 고화질
 // 재질: 보통은 PBR(MeshStandard), 빠른 보기는 MeshLambert(거칠기·금속 값은 버림)
 const SMat = o => { if (!LOW) return new THREE.MeshStandardMaterial(o); const r = { ...(o || {}) }; delete r.roughness; delete r.metalness; return new THREE.MeshLambertMaterial(r); };
-const renderer = new THREE.WebGLRenderer({ antialias: !LOW, powerPreference: 'high-performance' }); renderer.localClippingEnabled = true;   // preserveDrawingBuffer 없음 — 인쇄는 그리자마자 바로 뜸
+// 🖥️ 그리기 장치: 이 기기의 고성능(외장)·절전(내장) 그래픽 카드 고르기 (tunnel.v1.gpu = high|low) · 서버 그래픽 카드는 rgpu.js 가 원격 화면을 덮어 씌움
+const GPU_PREF = (() => { try { return localStorage.getItem('tunnel.v1.gpu') === 'low' ? 'low-power' : 'high-performance'; } catch (e) { return 'high-performance'; } })();
+const RENDER_MODE = new URLSearchParams(location.search).get('render') === '1';   // 서버 렌더링 창 (tunnel-render 의 헤드리스 Chromium) — 3D 보기만 화면 가득
+if (RENDER_MODE) document.documentElement.classList.add('rmode');
+const renderer = new THREE.WebGLRenderer({ antialias: !LOW, powerPreference: GPU_PREF }); renderer.localClippingEnabled = true;   // preserveDrawingBuffer 없음 — 인쇄는 그리자마자 바로 뜸
 const cutPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
 let basePR = () => Math.min(LOW ? 1 : 2, devicePixelRatio), curPR = basePR();
 const setPR = v => { v = Math.round(v * 100) / 100; if (Math.abs(v - curPR) < .01) return; curPR = v; renderer.setPixelRatio(v); const w = view.clientWidth, h = view.clientHeight; if (w && h) renderer.setSize(w, h); };
@@ -205,9 +210,10 @@ let moving = false, ftAvg = 0, prT = 0;
 controls.addEventListener('start', () => { moving = true; clearTimeout(prT); });
 controls.addEventListener('end', () => { moving = false; clearTimeout(prT); prT = setTimeout(() => { if (!moving) { setPR(basePR()); inval(2); } }, 260); });   // 멈추면 원래 선명도로 한 번 다시
 let lastR = 0;
-(function loop() { requestAnimationFrame(loop); if (rotHold) rotHold(); if (controls.update()) inval(2); if (needR <= 0) return; needR--;
+const FPS = { n: 0, t: performance.now(), v: 0, ms: 0 };   // 🖥️ 그리기 속도 (초당 장 수·한 장 걸린 ms) — 그리기 장치 창에 보임
+(function loop() { requestAnimationFrame(loop); if (window.__rsPause) return; if (rotHold) rotHold(); if (controls.update()) inval(2); if (needR <= 0) return; needR--;
   const t0 = performance.now(), gap = t0 - lastR; lastR = t0;
-  renderer.render(scene, camera); lr.render(scene, camera); if (typeof drawBand === 'function') drawBand(); if (typeof pbFollow === 'function') pbFollow(); if (typeof navDraw === 'function') try { navDraw(); flagLayout(); lblLayout(); } catch (e) { }
+  renderer.render(scene, camera); lr.render(scene, camera); FPS.n++; FPS.ms = FPS.ms * .8 + (performance.now() - t0) * .2; if (t0 - FPS.t > 1000) { FPS.v = FPS.n * 1000 / (t0 - FPS.t); FPS.n = 0; FPS.t = t0; } if (typeof drawBand === 'function') drawBand(); if (typeof pbFollow === 'function') pbFollow(); if (typeof navDraw === 'function') try { navDraw(); flagLayout(); lblLayout(); } catch (e) { }
   // 움직이는 동안 한 장 간격이 40ms(초당 25장)보다 길면 해상도를 낮춰 부드럽게 — 그래픽 카드 시간까지 들어가도록 '그리는 간격'으로 잼
   if (moving || rotHold) { if (gap < 2000) { ftAvg = ftAvg ? ftAvg * .6 + gap * .4 : gap; const lo = Math.max(.35, basePR() * (LOW ? .5 : .4)); if (ftAvg > 40 && curPR > lo + .01) { setPR(Math.max(lo, curPR * .7)); ftAvg = 0; } } }
   else ftAvg = 0;
@@ -224,10 +230,26 @@ function label(text, cls, pos) { const d = document.createElement('div'); d.clas
 const LYK = { ex: '굴착선', sc: '숏크리트', ln: '라이닝', pipe: '유공관(맹암거)·배수관', trough: '공동구', slab: '보조도상·채움·기초 콘크리트', bolt: '록볼트', rib: '강지보', pat: '패턴 깃발', land: '용지도 (평면 보기)' };
 const PARTC = { '공동구': 0xe07b00, '보조도상 콘크리트': 0x9e8a6e, '채움 콘크리트': 0x8d7b62, '기초 콘크리트': 0x8d7b62, '풍도슬래브': 0x90a4ae }, partOn = (LY, n) => /공동구/.test(n) ? LY.trough : LY.slab;
 function lay() { const o = {}; Object.keys(LYK).forEach(k => { const e = $('ly_' + k); o[k] = e ? e.checked : true; }); return o; }
+/* ⚡ 관(터널) 고리 솎기: 앞에 남긴 고리와 비교해 방향이 0.4° 넘게 꺾이거나 · 기울기가 0.15% 넘게 바뀌거나 · 단면(sec)·지보패턴·색이 바뀌거나 · 40m 넘게 떨어진 곳만 남김.
+   곧은 터널은 1~5m 간격 고리가 40m 간격이 됨(삼각형 수 1/10~1/40) — 곡선 화살 높이 40m × 0.4° ÷ 8 ≈ 3.5cm 라 화면에서 차이 없음. 첫·끝 고리와 바뀌는 곳 앞뒤 고리는 늘 남김 */
+function tubeThin(S, colorOf) {
+  if (S.length < 4) return S;
+  const out = [S[0]], d2 = (a, b) => (a.N - b.N) ** 2 + (a.E - b.E) ** 2, A0 = .4 * Math.PI / 180, key = q => [q.sec, q.pat || '', colorOf ? String(colorOf(q)) : ''], same = (x, y) => x[0] === y[0] && x[1] === y[1] && x[2] === y[2];
+  let last = S[0], kl = key(S[0]), gl = null;
+  for (let i = 1; i < S.length - 1; i++) {
+    const q = S[i], nx = S[i + 1], k = key(q), da = Math.abs(Math.atan2(Math.sin(q.az - last.az), Math.cos(q.az - last.az))), L = Math.sqrt(d2(q, last)) || 1e-9, g = (q.B - last.B) / L;
+    if (gl === null) gl = g;
+    const ch = !same(k, kl) || !same(key(nx), k);
+    if (ch || da > A0 || Math.abs(g - gl) > .0015 || L > 40) { if (ch && out[out.length - 1] !== S[i - 1] && S[i - 1] !== last) out.push(S[i - 1]); out.push(q); last = q; kl = k; gl = null; }
+  }
+  out.push(S[S.length - 1]); return out;
+}
 function tubeGeo(samples, shapeOf, a, b, grow = 0, colorOf = null, vc = 0) {
   let S = samples.filter(q => q.s >= a - 1e-6 && q.s <= b + 1e-6);
   if (S.length < 2) return null;
-  const n = shapeOf(S[0]).length, MAXV = 1.5e6;   // 긴 선형 × 꼭짓점 많은 단면: 면 번호가 JS 배열 한도(약 1억 3천만)를 넘어 'Invalid array length' → 고리를 솎아 꼭짓점 150만 안으로
+  const n = shapeOf(S[0]).length;
+  S = tubeThin(S, colorOf);   // ⚡ 곧은 구간 고리 솎기 (삼각형 수를 줄임 — 화면 차이 5cm 안)
+  const MAXV = 1.5e6;   // 그래도 꼭짓점이 너무 많으면(JS 배열 한도 'Invalid array length') 고르게 솎아 150만 안으로
   if (S.length * n > MAXV) { const k = Math.ceil(S.length * n / MAXV), last = S[S.length - 1]; S = S.filter((_, i) => i % k === 0); if (S[S.length - 1] !== last) S.push(last); }
   const pos = [], idx = [], col = [], c = new THREE.Color();
   for (const q of S) {
@@ -3201,7 +3223,24 @@ async function icoOpen() {
 $('icoBtn').onclick = icoOpen; $('icoX').onclick = () => $('icoDlg').close();
 /* ---------- 버튼 ---------- */
 // 점검·나중 통합용: 측점 → 화면 좌표
-window.TUNNEL = { get model() { return M; }, toScreen(sta) { camera.updateMatrixWorld(); const q = M.at(sta), v = world.localToWorld(P3(q.N, q.E, q.EL + M.H / 2)).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+let REV = 0;   // 🖥️ 서버 렌더링: 자료를 다시 받은 횟수 — 바뀌면 원격 화면도 새로 엶
+window.TUNNEL = { get model() { return M; }, get rev() { return REV; },
+  triTop() { const L = []; scene.traverse(o => { if (!o.isMesh || !o.geometry) return; const G = o.geometry, n = (G.index ? G.index.count : (G.attributes.position || { count: 0 }).count) / 3;
+    L.push([Math.round(n), o.visible, o.userData.layer || '', o.name || '', o.material && o.material.type, o.material && o.material.color && o.material.color.getHexString(), o.parent && (o.parent.name || o.parent.type), Object.keys(o.userData).join('|'), (G.attributes.position || {}).count]); });
+    return L.sort((a, b) => b[0] - a[0]).slice(0, 20); },
+  triStats() { const g = {}; world.traverse(o => { if (!o.isMesh || !o.geometry) return; const G = o.geometry, n = (G.index ? G.index.count : (G.attributes.position || { count: 0 }).count) / 3 * (o.isInstancedMesh ? o.count : 1);
+    const k = (o.userData.layer || o.name || G.type) + (o.visible ? '' : ' (숨김)'); g[k] = (g[k] || 0) + n; }); return Object.entries(g).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => k + ' ' + Math.round(v)); },
+  perf: () => ({ gpu: GPU_NAME, soft: SOFT_GL, pref: GPU_PREF, low: LOW, fps: +FPS.v.toFixed(1), ms: +FPS.ms.toFixed(1), pr: curPR, tris: renderer.info.render.triangles, calls: renderer.info.render.calls, geo: renderer.info.memory.geometries }),
+  // 원격(서버 렌더링) 창에 이 기기 보기 설정을 넣음: localStorage · 보기 막대·왼쪽 칸 입력값 · 보기 종류 · 구간 — 바뀐 것만, 끝나면 한 번 다시 그림
+  async applyState(ls, st) {
+    for (const k in ls || {}) try { if (localStorage.getItem(k) !== ls[k]) localStorage.setItem(k, ls[k]); } catch (e) { }
+    st = st || {}; let ch = false;
+    for (const [id, v] of Object.entries(st.ctl || {})) { const el = document.getElementById(id); if (!el) continue;
+      if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked !== !!v) { el.checked = !!v; el.dispatchEvent(new Event('change', { bubbles: true })); ch = true; } }
+      else if (el.value !== v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); ch = true; } }
+    if (st.cam && st.cam !== camMode) { const b = document.querySelector(`[data-cam="${st.cam}"]`); if (b) b.click(); }
+    if (ch && M) { try { await build(); } catch (e) { console.warn(e); } }
+    inval(4); return true; }, toScreen(sta) { camera.updateMatrixWorld(); const q = M.at(sta), v = world.localToWorld(P3(q.N, q.E, q.EL + M.H / 2)).project(camera), r = renderer.domElement.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
 $('apply').onclick = build;
 $('loadSample').onclick = async () => { if ($('dataSet').value === 'mine') { if (!confirm('직접 입력한 값을 모두 비울까요?')) return; localStorage.removeItem(KEY); saved = null; setIn(EMPTY); } else await loadSet(drwVal()); build(); };
 function dl(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
@@ -3470,3 +3509,4 @@ $('dataSet').addEventListener('change', () => setTimeout(acardSync, 0)); acardSy
 /* ⚡ 빠른 보기 켜기/끄기 (계단 다듬기는 다음에 열 때 적용) */
 { const c = $('perfLow'); if (c) { c.checked = LOW; if (PERF_AUTO) c.parentElement.title += ' — 이 PC는 저사양으로 판단되어 자동으로 켜져 있습니다.';
   c.addEventListener('change', () => { LOW = c.checked; try { localStorage.setItem('tunnel.v1.perf', LOW ? 'low' : 'high'); } catch (e) { } setPR(basePR()); if (M) build(); }); } }
+try { RG.mount({ esc, view, T: window.TUNNEL, btn: $('gpuBtn'), toast: toastMsg }); } catch (e) { console.warn('rgpu', e); }

@@ -57,6 +57,7 @@ tunnel-conv/    도면 서비스 (Python, HTTP :8790)
   sec_geom.py      📐 Shapely 단면: 앱 3D와 같은 단면 고르기 · 면적·숏크리트 면적·둘레
   geo_crs.py       🌐 pyproj 좌표계: TM ↔ 경위도, 한국 범위 확인
   mesh_build.py    🧊 Trimesh 3D 파일: 본선 굴착 솔리드 GLB·STL·OBJ · GeoJSON (/export)
+  ../tunnel-render/ 🖥️ 서버 그래픽 카드 렌더링: 헤드리스 Chromium(ANGLE→EGL→NVIDIA) 화면을 MJPEG로 · 입력 전달 (compose --profile gpu)
   jobs.py          ⚙️ 처리 차례·일꾼: 우선순위(사용자 > 이어서 > 새 규칙) · 파일마다 자식 프로세스 · 메모리 예산
   dx_cache.py      ⚡ 읽은 도면 보관(pickle + HMAC 서명) — 다시 처리 때 DXF 읽기 건너뜀
   dx_flat.py       ⚡ 블록 풀기(블록마다 한 번 편 점 × 변환 행렬)
@@ -77,6 +78,7 @@ public/
   tunnel-help.html   사용법 (/tunnel/help)
   login.html · admin.html
   static/tunnel/
+    rgpu.js          🖥️ 그리기 장치 창(이 기기 고성능·절전 / 서버 그래픽 카드)
     export3d.js      ⬇️ 3D·지도 파일 내보내기 창
     auxstd.js        🧱 부속 구조물 표준도 카드(종류·계열 → 단면 그림·패턴 표)
     station.js       🚉 정거장 3D(대공동·층 슬래브·수직구·상부·연결통로)·구조물 일반도
