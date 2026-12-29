@@ -84,7 +84,7 @@ export function createProgress({ onReport } = {}) {
       if (!S || S.kind !== 'conv' || S.end) return;
       S.items = S.ids.map(id => FL.find(f => f.id === id)).filter(Boolean).map(f => ({ name: f.name,
         st: f.status === 'done' ? 'ok' : f.status === 'error' ? 'err' : f.status === 'work' ? 'on' : 'wait', pct: f.progress || 0,
-        tx: f.status === 'done' ? `완료${f.reused ? ' · DWG 변환 건너뜀' : f.convSec ? ` · DWG→DXF ${f.convSec}초` : ''}${f.cached ? ' · ⚡ 보관본' : ''}${f.readSec ? ` · 읽기 ${f.readSec}초` : ''}${(f.kindsKo || []).length ? ' · ' + f.kindsKo.map(esc).join(', ') : ''}`
+        tx: f.status === 'done' ? `완료${f.reused ? ' · DWG 변환 건너뜀' : f.convSec ? ` · DWG→DXF${f.conv ? `(${esc(f.conv)}${f.dwgVer ? ` · DWG ${esc(f.dwgVer)}` : ''})` : ''} ${f.convSec}초` : ''}${f.cached ? ' · ⚡ 보관본' : ''}${f.readSec ? ` · 읽기 ${f.readSec}초` : ''}${(f.kindsKo || []).length ? ' · ' + f.kindsKo.map(esc).join(', ') : ''}`
           : f.status === 'error' ? esc(f.error || '오류') : f.status === 'work' ? `${esc(f.stage || '처리 중')}${f.detail ? ' · ' + esc(f.detail) : ''}` : f.qpos > 0 ? `차례 기다림 · 앞에 ${f.qpos}개` : f.qpos === 0 ? '차례 기다림 · 바로 다음' : '차례 기다림' }));
       S.nFiles = FL.filter(f => f.status === 'done').length;
       if (S.phase === 0 && S.items.length && S.items.every(r => r.st === 'ok' || r.st === 'err')) S.phase = 1;

@@ -1,4 +1,4 @@
-# 터널관리 도면 서비스: DWG → DXF 변환(LibreDWG 0.15) + 선형·데이터 추출(ezdxf)
+# 터널관리 도면 서비스: DWG → DXF 변환(LibreDWG 0.15 + ODA File Converter) + 추출(ezdxf · Shapely) + 좌표계(pyproj) + 3D 파일(Trimesh)
 FROM debian:trixie-slim AS ldwg
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential curl ca-certificates xz-utils python3 pkg-config && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
@@ -8,11 +8,20 @@ RUN ./configure --disable-bindings --disable-docs --prefix=/opt/ldwg > /tmp/conf
 RUN make -j8 > /tmp/make.log 2>&1 || (grep -m20 -i error /tmp/make.log; tail -20 /tmp/make.log; exit 1)
 RUN make install > /dev/null
 
+# ODA File Converter (Open Design Alliance 무료 배포본 — 저장소에는 넣지 않고 만들 때 받음, 못 받으면 LibreDWG 만으로)
+FROM debian:trixie-slim AS oda
+ARG ODA_URL=https://www.opendesign.com/guestfiles/get?filename=ODAFileConverter_QT6_lnxX64_11dll_27.11.deb
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/* && mkdir -p /opt/oda \
+ && (curl -sfL -o /tmp/oda.deb "$ODA_URL" && dpkg-deb -x /tmp/oda.deb /tmp/x && cp -a /tmp/x/usr/bin/ODAFileConverter_*/. /opt/oda/ || echo 'ODA 없음 — LibreDWG 만 씀') && rm -rf /tmp/oda.deb /tmp/x
+
 FROM python:3.13-slim-trixie
 LABEL org.opencontainers.image.title="터널관리 — 도면 서비스" org.opencontainers.image.authors="박순환"
 COPY --from=ldwg /opt/ldwg /opt/ldwg
+COPY --from=oda /opt/oda /opt/oda
 ENV PATH=/opt/ldwg/bin:$PATH LD_LIBRARY_PATH=/opt/ldwg/lib PYTHONUNBUFFERED=1 TZ=Asia/Seoul DATA_DIR=/data
-RUN apt-get update && apt-get install -y --no-install-recommends gdal-bin && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir ezdxf==1.4.5 shapely==2.2.0 openpyxl==3.1.5 xlrd==2.0.2 pdfplumber==0.11.11 olefile==0.47 defusedxml==0.7.1 && useradd -u 1000 -m app && mkdir /data && chown app /data
+RUN apt-get update && apt-get install -y --no-install-recommends gdal-bin \
+  xvfb libgl1 libegl1 libopengl0 libglx0 libx11-6 libdbus-1-3 libglib2.0-0t64 libxkbcommon0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcb-cursor0 libfontconfig1 libfreetype6 \
+  && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir ezdxf==1.4.5 shapely==2.2.0 pyproj==3.8.0 trimesh==5.2.6 numpy==2.6.0 mapbox-earcut==2.1.0 openpyxl==3.1.5 xlrd==2.0.2 pdfplumber==0.11.11 olefile==0.47 defusedxml==0.7.1 && useradd -u 1000 -m app && mkdir /data && chown app /data
 WORKDIR /app
 COPY *.py ./
 USER app

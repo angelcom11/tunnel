@@ -273,3 +273,9 @@ html[data-theme=dark] .pgSt.on{background:#173a5e;color:#cfe6ff}
 /* 🧱 부속 구조물 표준도 */
 #axCard .secwrap{grid-template-columns:minmax(0,.75fr) minmax(0,1.5fr)}#axSvg svg{width:100%;height:auto;max-height:420px;display:block;background:#fbfcfe;border:1px solid var(--line);border-radius:8px}
 #axTbl td,#axTbl th{white-space:nowrap;font-size:12px}#axTbl td.l{white-space:normal}@media (max-width:1000px){#axCard .secwrap{grid-template-columns:minmax(0,1fr)}}
+
+/* ⬇️ 3D 파일 내보내기 */
+.xp-dlg{max-width:640px;width:calc(100vw - 32px);border:1px solid var(--line);border-radius:12px;padding:16px}.xp-dlg h3{margin:0 0 10px}
+.xp-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}.xp-g label{display:flex;flex-direction:column;gap:4px;font-size:13px}.xp-g select,.xp-g input{width:100%}
+.xp-r{display:flex;gap:4px;align-items:center}.xp-r input{min-width:0}#xpInfo{margin:12px 0;line-height:1.6;font-size:13px}.xp-dlg .acts{display:flex;gap:6px;justify-content:flex-end}
+@media (max-width:560px){.xp-g{grid-template-columns:minmax(0,1fr)}}

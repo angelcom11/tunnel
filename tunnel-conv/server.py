@@ -19,7 +19,7 @@
   GET/PUT /extra                   현장·프로젝트 공유 설정 (🔗 굴착 연동 · 🚧 공구 경계)
   GET/POST/DELETE /dem, GET /dem/bin  ⛰️ 정밀 지형(수치표고) — 앱이 줄인 격자(Float32)를 저장
 """
-import collections, json, os, re, shutil, subprocess, tempfile, threading, time, uuid, queue, gc, traceback, urllib.parse
+import collections, json, math, os, re, shutil, subprocess, tempfile, threading, time, uuid, queue, gc, traceback, urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 import ezdxf
@@ -28,6 +28,8 @@ from ezdxf import recover
 import extract
 import docs
 import tmf
+import alignpy
+import cad_convert   # 🔁 DWG → DXF: LibreDWG 먼저, 못 하면 ODA File Converter
 import dx_cache   # ⚡ 읽은 도면 보관(pickle) — 다시 처리 때 DXF 읽기를 건너뜀
 import jobs as JOBSM   # ⚙️ 처리 차례·일꾼(우선순위·여러 프로세스·메모리 예산)
 import tpf
@@ -220,6 +222,7 @@ def est_mem(sid, i):   # 이 파일 처리에 쓸 메모리 어림 — 213MB DXF
 
 
 MERGE_LOCK = collections.defaultdict(threading.Lock)
+EXPORT_SEM = threading.BoundedSemaphore(2)   # 🧊 내보내기는 한 번에 둘까지 (큰 터널 전체 = 메시 160만 면 ≈ 2초 · 메모리 수백 MB)
 
 
 def job_done(sid, i, code):   # 부모: 한 파일이 끝난 뒤
@@ -279,28 +282,13 @@ def process(sid, i):
         base = 40
     elif m['ext'] == 'dwg':
         update(sid, i, status='work', stage='DWG → DXF 변환', progress=0)
-        size = os.path.getsize(src)
-        est = size * 6.5     # 도면에 따라 DXF가 DWG의 4~7배
-        # 경고를 많이 쓰는 도면은 PIPE가 차서 멈춤 → 파일로 받음. 20분 넘으면 끊음
-        logf = open(os.path.join(d, 'conv.log'), 'wb')
-        p = subprocess.Popen(['dwg2dxf', '-y', '-o', dxf, src], stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-        t0 = time.time()
-        while p.poll() is None:
-            time.sleep(0.5)
-            if not load(sid, i):   # 지워짐
-                p.kill(); logf.close(); return
-            if time.time() - t0 > 1200:
-                p.kill(); logf.close(); raise RuntimeError('DWG 변환이 20분 넘게 끝나지 않아 멈췄습니다 — CAD에서 DXF로 저장해 올려 주세요')
-            cur = os.path.getsize(dxf) if os.path.exists(dxf) else 0
-            update(sid, i, progress=round(min(38, 38 * cur / est), 1), detail=f'{cur / 2**20:,.1f} MB 씀 · {time.time() - t0:.0f}초')
-        logf.close()
-        with open(os.path.join(d, 'conv.log'), 'rb') as f:
-            f.seek(max(0, os.path.getsize(f.name) - 2_000_000))
-            out = f.read().decode('utf-8', 'replace')
-        if p.returncode != 0 or not os.path.exists(dxf) or os.path.getsize(dxf) < 1000:
-            raise RuntimeError('DWG 변환 실패: ' + ' '.join(l for l in out.splitlines() if 'ERROR' in l or 'rror' in l)[:200])
-        errs = sum(1 for l in out.splitlines() if l.startswith('ERROR'))
-        update(sid, i, dxfSize=os.path.getsize(dxf), convWarn=errs, convSec=round(time.time() - t0, 1), reconvert=False)
+        nm = {'libredwg': 'LibreDWG', 'oda': 'ODA'}
+        def tick(cur, est, el):
+            update(sid, i, progress=round(min(38, 38 * cur / est), 1), detail=f'{cur / 2**20:,.1f} MB 씀 · {el:.0f}초')
+        cv = cad_convert.convert(src, dxf, os.path.join(d, 'conv.log'), tick=tick, cancel=lambda: not load(sid, i))   # 오류가 나면 RuntimeError
+        if cv.get('cancel'): return   # 지워짐
+        update(sid, i, dxfSize=os.path.getsize(dxf), convWarn=cv['warn'], convSec=cv['sec'], reconvert=False, conv=nm.get(cv['backend'], cv['backend']), dwgVer=cv.get('verKo'),
+               convTried=[f"{nm.get(t['backend'], t['backend'])} {'✅' if t['ok'] else '❌'} {t['sec']}초" for t in cv['tried']])
         base = 40
     # 읽기 (ezdxf는 진행률을 주지 않으므로 크기로 걸릴 시간을 어림)
     size = os.path.getsize(dxf)
@@ -533,7 +521,7 @@ class H(BaseHTTPRequestHandler):
                 if urllib.parse.unquote(self.headers.get('X-User-Role', '')) not in ('admin', 'pmanager', 'manager'):
                     raise Bad(403, '관리자만 볼 수 있습니다.')
                 tot = used_bytes(); svt = sv_used_bytes()
-                return self.send(200, {'ok': True, 'uptime': round(time.time() - STARTED), 'queue': JOBS.qsize(), 'busy': (lambda r: dict(sid=r[0]['sid'], id=r[0]['id'], t=r[0]['t']) if r else {})(JOBS.status()['running']), 'jobs': JOBS.status(),
+                return self.send(200, {'ok': True, 'uptime': round(time.time() - STARTED), 'queue': JOBS.qsize(), 'busy': (lambda r: dict(sid=r[0]['sid'], id=r[0]['id'], t=r[0]['t']) if r else {})(JOBS.status()['running']), 'jobs': JOBS.status(), 'conv': cad_convert.available(),
                                        'used': tot, 'max': MAX_TOTAL, 'svUsed': svt, 'svMax': SV_MAX, 'sites': len(all_sites()), 'errors': ERRS[-10:], 'extractVer': EXTRACT_VER})
             if P == ['limits']:   # 💾 저장공간 보기·바꾸기 (전체 관리자)
                 if urllib.parse.unquote(self.headers.get('X-User-Role', '')) != 'admin':
@@ -984,6 +972,30 @@ class H(BaseHTTPRequestHandler):
             raise Bad(400, '처리가 끝난 도면이 없습니다. 도면을 불러온 뒤 다시 눌러 주세요.')
         return self.send(200, out)
 
+    def GET_export(self, sid, me, m, q):   # 🧊 3D·지도 파일로 내보내기: /export?fmt=glb|stl|obj|geojson&from=&to=&step=&crs=[&info=1]
+        import mesh_build
+        p = os.path.join(SITES, sid, 'last.json')
+        if not os.path.exists(p): raise Bad(404, '이 현장은 아직 도면에서 추출한 결과가 없습니다.')
+        g = lambda k: (q.get(k) or [''])[0].strip()
+        fmt = g('fmt').lower() or 'glb'
+        if fmt not in ('glb', 'stl', 'obj', 'geojson'): raise Bad(400, '형식은 glb · stl · obj · geojson 중 하나입니다.')
+        def sta(k):
+            v = g(k)
+            if not v: return None
+            x = alignpy.parse_sta(v)
+            if not math.isfinite(x): raise Bad(400, f'측점 {v} 을(를) 읽지 못했습니다.')
+            return round(x, 3)
+        try: step = min(50.0, max(1.0, float(g('step') or 5)))
+        except ValueError: raise Bad(400, '간격(step)은 숫자(m)입니다.')
+        crs = g('crs') or None
+        with EXPORT_SEM:
+            try:
+                fp, meta = mesh_build.cached_export(p, os.path.join(SITES, sid, 'export'), fmt, sta('from'), sta('to'), step, int(crs) if crs and crs.isdigit() else crs)
+            except ValueError as e:
+                raise Bad(400, str(e))
+        if g('info') == '1': return self.send(200, dict(meta, size=os.path.getsize(fp)))
+        return self._send_file(fp, meta['name'], meta['mime'])
+
     def GET_model(self, sid, me, m, q):
         p = os.path.join(SITES, sid, 'last.json')
         if not os.path.exists(p):
@@ -1156,8 +1168,8 @@ class H(BaseHTTPRequestHandler):
             dxf = src
             if ext == '.dwg':
                 dxf = os.path.join(tmp, 'conv.dxf')
-                r = subprocess.run(['dwg2dxf', '-y', '-o', dxf, src], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
-                if not os.path.exists(dxf): raise Bad(400, 'DWG를 DXF로 바꾸지 못했습니다 — CAD에서 DXF로 저장해 올려 주세요.')
+                try: cad_convert.convert(src, dxf, os.path.join(tmp, 'conv.log'))
+                except RuntimeError: raise Bad(400, 'DWG를 DXF로 바꾸지 못했습니다 — CAD에서 DXF로 저장해 올려 주세요.')
             try:
                 doc = _read_dxf_small(dxf)
             except Exception as e:

@@ -53,6 +53,10 @@ tunnel-conv/    도면 서비스 (Python, HTTP :8790)
   dx_profile.py    종단 선형 (계획고·지반고·종단 표·범례표·수직 그리드)
   dx_pattern.py    지보패턴개요도 (지보패턴·적용단면·발파 띠, 부속, 공구·도엽, 암반분류표)
   dx_section.py    표준단면도·표준지보패턴표·패턴별 단면·작업구 일반도 (수직구 SHT·횡갱 PHT 포함)
+  cad_convert.py   🔁 DWG→DXF: LibreDWG 먼저 · 실패/옛 판/오류 많음 → ODA File Converter(Xvfb 한 번 띄워 다시 씀)
+  sec_geom.py      📐 Shapely 단면: 앱 3D와 같은 단면 고르기 · 면적·숏크리트 면적·둘레
+  geo_crs.py       🌐 pyproj 좌표계: TM ↔ 경위도, 한국 범위 확인
+  mesh_build.py    🧊 Trimesh 3D 파일: 본선 굴착 솔리드 GLB·STL·OBJ · GeoJSON (/export)
   jobs.py          ⚙️ 처리 차례·일꾼: 우선순위(사용자 > 이어서 > 새 규칙) · 파일마다 자식 프로세스 · 메모리 예산
   dx_cache.py      ⚡ 읽은 도면 보관(pickle + HMAC 서명) — 다시 처리 때 DXF 읽기 건너뜀
   dx_flat.py       ⚡ 블록 풀기(블록마다 한 번 편 점 × 변환 행렬)
@@ -73,6 +77,7 @@ public/
   tunnel-help.html   사용법 (/tunnel/help)
   login.html · admin.html
   static/tunnel/
+    export3d.js      ⬇️ 3D·지도 파일 내보내기 창
     auxstd.js        🧱 부속 구조물 표준도 카드(종류·계열 → 단면 그림·패턴 표)
     station.js       🚉 정거장 3D(대공동·층 슬래브·수직구·상부·연결통로)·구조물 일반도
     junction.js      🔗 접속부(수직구↔횡갱↔본선) 도면 경로 → 세계 좌표·지보패턴 구간

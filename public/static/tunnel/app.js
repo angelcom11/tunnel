@@ -13,7 +13,8 @@ import { RAD, tmFwd, tmInv, tileXY, tileLL } from './geo.js';
 import { createProgress } from './progress.js';
 import * as JNC from './junction.js';
 import * as STN from './station.js';
-import * as AXS from './auxstd.js';   // 🧱 부속 구조물 표준도(횡갱·수직구·부대터널·정거장 환기구·방향전환소)   // 🚉 정거장(터널 정거장 층·외부 수직구·상부·연결통로) 도면   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
+import * as AXS from './auxstd.js';
+import * as XP from './export3d.js';   // ⬇️ 3D·지도 파일 내보내기 (도면 서비스 Trimesh·pyproj)   // 🧱 부속 구조물 표준도(횡갱·수직구·부대터널·정거장 환기구·방향전환소)   // 🚉 정거장(터널 정거장 층·외부 수직구·상부·연결통로) 도면   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
 
 const $ = id => document.getElementById(id);
 const KEY = 'tunnel.v1';
@@ -224,9 +225,11 @@ const LYK = { ex: '굴착선', sc: '숏크리트', ln: '라이닝', pipe: '유�
 const PARTC = { '공동구': 0xe07b00, '보조도상 콘크리트': 0x9e8a6e, '채움 콘크리트': 0x8d7b62, '기초 콘크리트': 0x8d7b62, '풍도슬래브': 0x90a4ae }, partOn = (LY, n) => /공동구/.test(n) ? LY.trough : LY.slab;
 function lay() { const o = {}; Object.keys(LYK).forEach(k => { const e = $('ly_' + k); o[k] = e ? e.checked : true; }); return o; }
 function tubeGeo(samples, shapeOf, a, b, grow = 0, colorOf = null, vc = 0) {
-  const S = samples.filter(q => q.s >= a - 1e-6 && q.s <= b + 1e-6);
+  let S = samples.filter(q => q.s >= a - 1e-6 && q.s <= b + 1e-6);
   if (S.length < 2) return null;
-  const pos = [], idx = [], col = [], n = shapeOf(S[0]).length, c = new THREE.Color();
+  const n = shapeOf(S[0]).length, MAXV = 1.5e6;   // 긴 선형 × 꼭짓점 많은 단면: 면 번호가 JS 배열 한도(약 1억 3천만)를 넘어 'Invalid array length' → 고리를 솎아 꼭짓점 150만 안으로
+  if (S.length * n > MAXV) { const k = Math.ceil(S.length * n / MAXV), last = S[S.length - 1]; S = S.filter((_, i) => i % k === 0); if (S[S.length - 1] !== last) S.push(last); }
+  const pos = [], idx = [], col = [], c = new THREE.Color();
   for (const q of S) {
     const lx = Math.cos(q.az + Math.PI / 2), ly = Math.sin(q.az + Math.PI / 2);   // 진행 방향 오른쪽(N,E)
     if (colorOf) c.set(colorOf(q));
@@ -2017,6 +2020,7 @@ function gmapShow() { const prov = $('gmap').value, vis = !!(M && M.gmap) && !!p
   $('gmapL').title = M && M.gmapErr ? '⚠️ ' + M.gmapErr : M && M.gmap ? `${MAPS[prov].name} 조각 ${M.gmap.userData.gmap.n}개 (${MAPS[prov].tm ? '레벨' : '줌'} ${M.gmap.userData.gmap.z}) · 평면·3D 보기에서 보임 · 종류·좌표계는 🗂 단면층 메뉴` : '도면 위치를 지도에서 찾아 평면·3D 보기 바닥에 깝니다'; }
 $('gmType').value = localStorage.getItem(KEY + '.gmType') || 'y';
 $('gmCrs').value = localStorage.getItem(KEY + '.gmCrs') || '5186';
+try { XP.mount($('xpBtn'), { esc, API: (...a) => API(...a), proj: () => PROJ, from: () => $('vFrom').value, to: () => $('vTo').value, crs: () => $('gmCrs').value }); } catch (e) { console.warn('export3d', e); }
 $('gmap').onchange = () => { localStorage.setItem(KEY + '.gmap', $('gmap').value || '0'); gmapRebuild(); };
 $('gmType').onchange = () => { localStorage.setItem(KEY + '.gmType', $('gmType').value); gmapRebuild(); };
 $('gmCrs').onchange = () => { localStorage.setItem(KEY + '.gmCrs', $('gmCrs').value); gmapRebuild(); };

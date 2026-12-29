@@ -87,3 +87,27 @@ for _k in range(4): _J.put('s', f'b{_k}', JB.BACKGROUND)
 _J.put('s', 'u', JB.USER); _J.put('s', 'b3', JB.USER); _J.put('s', 'b3', JB.BACKGROUND)   # 낮은 순위로 다시 넣어도 그대로
 assert _J.position('s', 'u') == 0 and _J.position('s', 'b3') == 1 and _J.position('s', 'b0') == 2 and _J.qsize() == 5 and _J.has('s') and not _J.has('x')
 print('jobs 점검 통과')
+
+# 🔁 변환기 고르기 · 📐 단면 · 🧊 메시 · 🌐 좌표계
+import cad_convert as CC, tempfile as _tf
+_d = _tf.mkdtemp(); _p = _d + '/a.dwg'; open(_p, 'wb').write(b'AC1009' + b'\0' * 100)
+assert CC.dwg_version(_p) == 'AC1009'
+_o = CC.order(_p, 'auto'); assert (not CC.have('oda')) or _o[0] == 'oda', _o
+open(_p, 'wb').write(b'AC1032' + b'\0' * 100); _o = CC.order(_p, 'auto'); assert (not CC.have('libredwg')) or _o[0] == 'libredwg', _o
+open(_d + '/x.dxf', 'w').write('0\nSECTION\n' * 200 + '0\nEOF\n'); assert CC.dxf_ok(_d + '/x.dxf') and not CC.dxf_ok(_p)
+try:
+    import numpy, trimesh, pyproj  # noqa
+    import sec_geom as SG, mesh_build as MB, geo_crs as GC
+    _sq = [(-5, 0), (5, 0), (5, 8), (-5, 8)]
+    assert SG.areas(dict(ex=_sq, sc=SG.offset_shape(_sq, -0.1, True, 4)))['A'] == 80.0
+    _M = dict(mode='ip', sta0='0+000', plan='BP, 1000, 2000, 0, 0\nEP, 1500, 2000, 0, 0', prof='0+000, 10, 0\n0+500, 15, 0', stype='0, 500, 도심 직선 4.4', pat='0, 500, PD-1',
+              sec={'base': ''}, std=dict(sl=4, rl=0, sheets={'도심 직선 4.4': dict(gen=dict(ex=_sq, base=0.38), genPats=['PD-1'], T={'PD-1': [300, 80]})}))
+    _parts, _info, _ = MB.build(_M, 100, 200)
+    _A = SG.areas(SG.std_sheet(_M['std'], '도심 직선 4.4', 'PD-1'))['A']
+    assert _info['watertight'] and abs(_info['V'] - _A * 100) < 0.5, (_info['V'], _A)
+    _ll = GC.to_lonlat([(551000, 197000)], 5186)[0]; assert 126.9 < _ll[0] < 127.0 and 37.4 < _ll[1] < 37.6, _ll
+    try: GC.verify([(551000, 197000)], 5179); raise AssertionError('좌표계 거절 안 됨')
+    except ValueError: pass
+    print('cad_convert·sec_geom·mesh_build·geo_crs 점검 통과')
+except ImportError:
+    print('cad_convert 점검 통과 (numpy·trimesh·pyproj 없음 — 메시·좌표계 점검 건너뜀)')
