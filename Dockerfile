@@ -1,6 +1,6 @@
 # 🚇 터널관리 웹 서비스 (tunnel)
 FROM node:22-alpine
-ARG APP_VERSION=1.0.0-beta
+ARG APP_VERSION=1.0.1-beta
 LABEL org.opencontainers.image.title="tunnel — 터널관리" \
       org.opencontainers.image.description="도면 → 좌표 추출 → 선형 → 3D 터널관리 웹 서비스 (현장별 로그인 + MySQL, 굴착관리 연동)" \
       org.opencontainers.image.source="https://github.com/angelcom11/tunnel" \
