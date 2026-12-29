@@ -148,6 +148,13 @@ def analyze(doc, log=print, name=''):
     if 'auxstd' in res and 'auxstd' not in kinds: kinds.append('auxstd')
     res['kinds'] = [k for k in kinds if k in res] + (['section'] if 'section' in res else []) + (['spec'] if 'spec' in res else []) + (['patsec'] if 'patsec' in res else [])
     res['kinds'] = [k for k in res['kinds'] if k != 'std']
+    if not res['kinds']:   # 🏗️ 선형·종단·지보패턴·표준단면 규칙에 안 맞는 일반도·구조도 — 중심선 없이도 보기 제목·치수·EL 을 읽음 (dx_sdraw)
+        try:
+            import dx_sdraw
+            sd = dx_sdraw.read(doc, T, log, name)
+            if sd and sd['views']: res['sdraw'] = sd; res['kinds'] = ['sdraw']
+        except Exception as e:
+            log('구조물 도면 읽기 실패: ' + str(e)[:200])
     res.pop('_cl', None)
     res.pop('_tips', None); res.pop('_marks', None)
     return res

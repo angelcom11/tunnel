@@ -81,7 +81,7 @@ def limits_view():
 
 load_limits()
 LOCK = threading.Lock()
-EXTRACT_VER = 26   # extract.py 규칙이 바뀌면 올림 → 켜질 때 다시 처리
+EXTRACT_VER = 27   # extract.py 규칙이 바뀌면 올림 → 켜질 때 다시 처리
 Q = queue.Queue()
 STARTED = time.time()
 ERRS = []   # 최근 오류 (상태판)
@@ -376,7 +376,7 @@ def _analyze_save(sid, i, d, m, doc, t0, reuse, enc=None, from_cache=False):
         dx_cache.save(d, (os.path.join(d, 'conv.dxf') if m['ext'] == 'dwg' else os.path.join(d, 'src.dxf')), doc, enc)
 
 
-KIND_KO = {'station': '정거장', 'eqs': '파정', 'lines': '다른 선형', 'patsec': '표준지보패턴도', 'land': '용지도', 'plan': '평면선형', 'profile': '종단', 'pattern': '지보패턴', 'facility': '부속', 'zone': '공구', 'shaft': '작업구 일반도', 'std': '표준단면', 'section': '표준단면', 'spec': '표준지보패턴표', 'struct': '구조물', 'rock': '암반분류표'}
+KIND_KO = {'station': '정거장', 'eqs': '파정', 'lines': '다른 선형', 'patsec': '표준지보패턴도', 'land': '용지도', 'plan': '평면선형', 'profile': '종단', 'pattern': '지보패턴', 'facility': '부속', 'zone': '공구', 'shaft': '작업구 일반도', 'std': '표준단면', 'section': '표준단면', 'spec': '표준지보패턴표', 'struct': '구조물', 'rock': '암반분류표', 'sdraw': '구조물 도면', 'auxstd': '부속 표준도'}
 
 
 def stem(name):
@@ -438,7 +438,7 @@ def do_merge(sid, by='자동'):
         if x.get('status') != 'done':
             continue
         with open(os.path.join(fdir(sid, x['id']), 'res.json'), encoding='utf-8') as f:
-            F.append({'name': x['name'], 'res': json.load(f), 'dup': x.get('dupRemoved') or []})
+            F.append({'name': x['name'], 'id': x['id'], 'res': json.load(f), 'dup': x.get('dupRemoved') or []})
     lp = os.path.join(SITES, sid, 'last.json')
     if not F:
         if os.path.exists(lp): os.remove(lp)
@@ -919,6 +919,14 @@ class H(BaseHTTPRequestHandler):
         out = dict(layers=c['layers'], bbox=c['bbox'], pick=m.get('manual'),
                    cands=[{k: v for k, v in x.items() if k != 'pts'} | {'prev': extract.decimate(x['pts'], 300)} for x in c['cands']])
         return self.send(200, out)
+
+    def GET_files_sdraw(self, sid, me, m, q):   # 🏗️ 구조물 도면 — 보기별 그림 선·치수·EL·표 (model 에는 요약만)
+        rp = os.path.join(fdir(sid, m['id']), 'res.json')
+        if not os.path.exists(rp): raise Bad(404, '아직 처리 중입니다.')
+        with open(rp, encoding='utf-8') as f:
+            r = json.load(f)
+        if not r.get('sdraw'): raise Bad(404, '이 도면은 구조물 도면으로 읽지 않았습니다.')
+        return self.send(200, dict(r['sdraw'], file=m['name']))
 
     def GET_files_res(self, sid, me, m, q):   # ⑤ 선형 추가 — 이 도면에서 뽑은 평면·종단·다른 선형
         rp = os.path.join(fdir(sid, m['id']), 'res.json')

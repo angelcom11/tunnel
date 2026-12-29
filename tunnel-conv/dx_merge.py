@@ -139,6 +139,11 @@ def merge(files):
         dx_station.merge(files, out, rep, fmt_sta)
     except Exception as e:
         rep.append(('정거장', '-', '정거장 합치기 실패: ' + str(e)[:200], 'warn'))
+    try:   # 🏗️ 구조물 도면·일반도 (dx_sdraw): 중심선 없이 읽은 보기·치수·EL
+        import dx_sdraw
+        dx_sdraw.merge(files, out, rep)
+    except Exception as e:
+        rep.append(('구조물 도면', '-', '구조물 도면 합치기 실패: ' + str(e)[:200], 'warn'))
     out.pop('_prng', None)
     return out, rep
 

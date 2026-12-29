@@ -15,6 +15,7 @@ import * as JNC from './junction.js';
 import * as STN from './station.js';
 import * as AXS from './auxstd.js';
 import * as XP from './export3d.js';
+import * as SDW from './sdraw.js';   // 🏗️ 구조물 도면 (중심선형 없이 읽은 일반도·구조도)
 import * as UR from './unrec.js';   // 🚫 인식불가도면 (못 읽은 도면만 골라 재인식·삭제)
 import * as RG from './rgpu.js';   // 🖥️ 그리기 장치: 이 기기 그래픽 카드(고성능·절전) · 서버 그래픽 카드(tunnel-render)   // ⬇️ 3D·지도 파일 내보내기 (도면 서비스 Trimesh·pyproj)   // 🧱 부속 구조물 표준도(횡갱·수직구·부대터널·정거장 환기구·방향전환소)   // 🚉 정거장(터널 정거장 층·외부 수직구·상부·연결통로) 도면   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
 
@@ -569,6 +570,7 @@ var building = false;   // var: 함수 선언보다 먼저 불려도 됨
 async function build() { building = true; try { return await build0(); } finally { building = false; } }
 async function build0() {
   const fromDrw = isDrwSet($('dataSet').value) && DRW, msg = [];
+  try { SDW.mountCard($('sdCard'), fromDrw && DRW.model ? DRW.model.sdraws : null, { esc, API: (...a) => API(...a) }); } catch (e) { console.warn('sdraw', e); }   // 선형이 없어도 보임
   let d = fromDrw ? DRW.model : getIn();
   if (!fromDrw && isDrwSet($('dataSet').value)) d = EMPTY;
   $('inNote').hidden = !fromDrw;
@@ -592,7 +594,8 @@ async function build0() {
   [...(plan.errs || []), ...(prof.errs || [])].forEach(e => msg.push(`<div class="e">⚠️ ${esc(e)}</div>`));
   if (!(d.plan || '').trim() || !(d.prof || '').trim()) {   // 기초자료 없음 — 도면을 올리기 전 빈 화면
     clearWorld(); M = null; $('sum').textContent = '';
-    $('msg').innerHTML = `<div class="e">📂 ${fromDrw && d.mainRef ? '갈래(경사갱 등) 도면만 있습니다 — 본선 평면·종단 도면을 올려야 그릴 수 있습니다.' : !(d.plan || '').trim() ? '선형 자료가 없습니다 — 선형개요도·평면도(평면선형)와 종단면도를 올리거나 ①·②에 직접 입력하세요.' : '종단 자료가 없습니다 — 종단면도를 올리거나 ②에 입력하세요.'}</div>`;
+    const nSd = fromDrw && DRW.model ? (DRW.model.sdraws || []).length : 0;   // 🏗️ 선형 없이 읽은 구조물 도면
+    $('msg').innerHTML = `<div class="${nSd ? 'o' : 'e'}">📂 ${fromDrw && d.mainRef && (d.branches || []).some(b => (b.plan || '').trim()) ? '갈래(경사갱 등) 도면만 있습니다 — 본선 평면·종단 도면을 올려야 3D 선형을 그릴 수 있습니다.' : !(d.plan || '').trim() ? (nSd ? '선형(평면·종단) 도면이 없어 3D 선형은 그리지 않습니다.' : '선형 자료가 없습니다 — 선형개요도·평면도(평면선형)와 종단면도를 올리거나 ①·②에 직접 입력하세요.') : '종단 자료가 없습니다 — 종단면도를 올리거나 ②에 입력하세요.'}${nSd ? ` 🏗️ 구조물 도면 ${nSd}곳은 아래 <a href="#sdCard">구조물 도면</a> 카드에 보기·치수·EL로 정리했습니다.` : ''}</div>`;
     return; }
   if (!plan.els || !prof.V) { $('msg').innerHTML = msg.join(''); return; }
   if (prof.V[0].s > plan.s0 + 1e-6 || prof.V[prof.V.length - 1].s < plan.s1 - 1e-6) msg.push(`<div class="e">⚠️ 종단 표(${fmtS(prof.V[0].s, 0)}~${fmtS(prof.V[prof.V.length - 1].s, 0)})가 평면 선형(${fmtS(plan.s0, 0)}~${fmtS(plan.s1, 0)})을 다 덮지 못해 끝 경사로 늘려 계산했습니다.</div>`);
@@ -2310,7 +2313,9 @@ async function loadFiles() {
       if (!j.modelAt) { DRW = null; $('repBtn').disabled = true; $('repHint').textContent = ''; if (isDrwSet($('dataSet').value)) { await loadSet(drwVal()); build(); } }
       else { try { DRW = await API('/model'); $('repBtn').disabled = false;
         $('repHint').textContent = `${new Date(DRW.at * 1000).toLocaleTimeString('ko-KR')} 추출 · ${DRW.files}개 도면`; if ($('pjDlg').open) renderPj();
-        if (!first && (autoUse || isDrwSet($('dataSet').value))) { autoUse = false; autoWait = 0; PG.convApply(); await useDrw(); PG.convDone(`✅ 도면 ${DRW.files}개에서 자료를 추출해 3D에 적용했습니다`); $('msg').innerHTML = `<div class="o">📐 도면이 바뀌어 정보를 다시 읽고 3D에 적용했습니다 (${DRW.files}개 도면). <a href="#" id="msgRep">추출결과 보기</a></div>`; $('msgRep').onclick = e => { e.preventDefault(); showReport(DRW); }; } } catch (e) {} }
+        if (!first && (autoUse || isDrwSet($('dataSet').value))) { autoUse = false; autoWait = 0; PG.convApply(); await useDrw(); const noLine = !((DRW.model || {}).plan || '').trim(), nSd = ((DRW.model || {}).sdraws || []).length;   // 선형 없이 구조물 도면만이면 그렇다고 알림
+          PG.convDone(noLine ? `✅ 도면 ${DRW.files}개를 읽었습니다 — 선형 도면이 없어 3D 선형 없이${nSd ? ` 🏗️ 구조물 도면 ${nSd}곳을 카드에 정리했습니다` : ''}` : `✅ 도면 ${DRW.files}개에서 자료를 추출해 3D에 적용했습니다`);
+          $('msg').innerHTML = noLine ? `<div class="o">📐 도면 ${DRW.files}개를 읽었습니다 — 선형(평면·종단) 도면이 없어 3D 선형은 그리지 않습니다.${nSd ? ` 🏗️ 구조물 도면 ${nSd}곳은 아래 <a href="#sdCard">구조물 도면</a> 카드에 보기·치수·EL로 정리했습니다.` : ''} <a href="#" id="msgRep">추출결과 보기</a></div>` : `<div class="o">📐 도면이 바뀌어 정보를 다시 읽고 3D에 적용했습니다 (${DRW.files}개 도면). <a href="#" id="msgRep">추출결과 보기</a></div>`; $('msgRep').onclick = e => { e.preventDefault(); showReport(DRW); }; } } catch (e) {} }
     }
     // 처리가 끝난 뒤 서버가 자동 추출(last.json)을 쓰기까지 조금 더 기다림
     const lastDone = Math.max(0, ...FL.filter(f => f.status === 'done').map(f => f.created));

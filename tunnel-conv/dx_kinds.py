@@ -98,7 +98,8 @@ def file_report(files, rep):
             if not kinds: refs[dt['label']].append(f['name'])
             continue
         if kinds:
-            if dt and dt['role'] == 'need' and dt['expect'] and not set(dt['expect']) & set(kinds) and not set(kinds) - {'struct', 'eqs', 'lines'}:
+            if kinds == ['sdraw'] and not (dt and dt['key'] in ('std', 'spec', 'patsec', 'plan', 'profile', 'pattern', 'excav')): continue   # 구조물 도면으로 읽음(한 줄 보고는 dx_sdraw.merge) — 선형·단면 값이 꼭 있어야 하는 도면만 '일부만 읽음'
+            if dt and dt['role'] == 'need' and dt['expect'] and not set(dt['expect']) & set(kinds) and not set(kinds) - {'struct', 'eqs', 'lines', 'sdraw'}:
                 rep.append(('일부만 읽음', f['name'], f"{dt['label']}인데 구조물·파정만 읽었습니다 — {dt['hint']}", 'warn'))
             continue
         if not dt:

@@ -245,6 +245,7 @@ def read_sections(msp, T, G, log):
         if not cls: continue
         cx = min(cls, key=lambda c: abs(c[0] - x))[0]
         S = [(a, b, l) for a, b, l in S if abs(a[0] - cx) < 22000 and abs(b[0] - cx) < 22000]
+        if not S: continue   # 중심선 둘레에 굴착선이 없음
         ys = [p[1] for a, b, l in S for p in (a, b)]; ymin, ymax = min(ys), max(ys)
         if ymax - ymin < 6000: continue
         cy = ymin + (ymax - ymin) * .45
