@@ -74,3 +74,35 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=tunnel-conv
           cache-to: type=gha,mode=max,scope=tunnel-conv
+
+  # 🖥️ 서버 그래픽 카드 렌더링 (tunnel-render: 헤드리스 Chromium + NVIDIA EGL) — amd64 · NVIDIA 드라이버 620.73.04 용
+  #    다른 드라이버 판이면 서버에서 compose 의 build: 로 NV_VER 를 넣어 직접 만듦
+  tunnel-render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/tunnel-render
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./tunnel-render
+          platforms: linux/amd64
+          push: true
+          build-args: NV_VER=620.73.04
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=tunnel-render
+          cache-to: type=gha,mode=max,scope=tunnel-render

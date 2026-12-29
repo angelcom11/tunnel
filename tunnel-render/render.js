@@ -75,7 +75,7 @@ async function cast(s) {   // 화면 영상 켜기 — 페이지가 막 바뀐 �
   }
 }
 function push(res, jpg) { try { res.write(`--f\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpg.length}\r\n\r\n`); res.write(jpg); res.write('\r\n'); } catch (e) { } }
-function close(s, why) { if (!S.has(s.id)) return; S.delete(s.id); for (const c of s.clients) { try { c.end(); } catch (e) { } } cdp && cdp.send('Target.disposeBrowserContext', { browserContextId: s.ctx }).catch(() => {}); console.log('닫힘', s.id.slice(0, 6), why || ''); }
+function close(s, why) { if (!S.has(s.id)) return; S.delete(s.id); if (cdp) for (const k of [...cdp.on.keys()]) if (k.startsWith(s.sid)) cdp.on.delete(k); for (const c of s.clients) { try { c.end(); } catch (e) { } } cdp && cdp.send('Target.disposeBrowserContext', { browserContextId: s.ctx }).catch(() => {}); console.log('닫힘', s.id.slice(0, 6), why || ''); }
 setInterval(() => { for (const s of S.values()) if (!s.clients.size && Date.now() - s.seen > IDLE) close(s, '보는 사람 없음'); }, 10e3);
 
 /* ---- 입력: 브라우저 좌표 그대로 (원격 창 = 사용자 보기 창 크기) */
@@ -99,13 +99,13 @@ async function state(s, b) {
 }
 
 /* ---- HTTP (app 만 부름 — 밖으로 포트를 열지 않음) */
-const body = req => new Promise((ok, no) => { let n = 0; const B = []; req.on('data', d => { n += d.length; if (n > 1 << 20) { no(new Error('너무 큼')); req.destroy(); } else B.push(d); }); req.on('end', () => { try { ok(B.length ? JSON.parse(Buffer.concat(B)) : {}); } catch (e) { no(e); } }); });
+const body = req => new Promise((ok, no) => { let n = 0; const B = []; req.on('data', d => { n += d.length; if (n > 8 << 20) { no(new Error('너무 큼')); req.destroy(); } else B.push(d); }); req.on('end', () => { try { ok(B.length ? JSON.parse(Buffer.concat(B)) : {}); } catch (e) { no(e); } }); });
 const J = (res, c, o) => { const b = Buffer.from(JSON.stringify(o)); res.writeHead(c, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': b.length, 'Cache-Control': 'no-store' }); res.end(b); };
 http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, 'http://x'), P = u.pathname.split('/').filter(Boolean);
     if (P[0] === 'healthz') return J(res, 200, { ok: true });
-    if (P[0] === 'status') { try { await ensure(); } catch (e) { return J(res, 200, { ok: false, error: e.message }); } return J(res, 200, { ok: true, gpu, max: MAX, sessions: [...S.values()].map(s => ({ user: s.user, w: s.w, h: s.h, dpr: s.dpr, sec: Math.round((Date.now() - s.t0) / 1000), fps: +(s.frames / Math.max(1, (Date.now() - s.t0) / 1000)).toFixed(1) })) }); }
+    if (P[0] === 'status') { try { await ensure(); } catch (e) { return J(res, 200, { ok: false, error: e.message }); } return J(res, 200, { ok: true, gpu, max: MAX, sessions: [...S.values()].map(s => ({ w: s.w, h: s.h, dpr: s.dpr, sec: Math.round((Date.now() - s.t0) / 1000), fps: +(s.frames / Math.max(1, (Date.now() - s.t0) / 1000)).toFixed(1) })) }); }
     if (P[0] !== 'session') return J(res, 404, { error: '없는 주소' });
     if (req.method === 'POST' && P.length === 1) { const s = await open(await body(req)); return J(res, 200, { id: s.id, gpu, w: s.w, h: s.h }); }
     const s = S.get(P[1] || ''); if (!s || s.uid !== String(req.headers['x-user-id'] || '')) return J(res, 404, { error: '서버 렌더링 창이 닫혔습니다 — 다시 켜 주세요.' });

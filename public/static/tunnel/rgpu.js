@@ -69,7 +69,7 @@ export function mount(U) {
     const bd = document.createElement('div'); bd.id = 'rsBadge'; bd.textContent = '🖥️ 서버 그래픽 카드 · 연결 중…';
     view.appendChild(img); view.appendChild(bd); RS.img = img; RS.bd = bd;
     window.__rsPause = true;   // 이 기기 3D 그리기 멈춤
-    img.onerror = () => { if (RS && RS.img === img) { bd.textContent = '⚠️ 서버 화면이 끊겼습니다 — 다시 연결 중'; setTimeout(() => { if (RS && RS.img === img) img.src = '/api/render/session/' + RS.id + '/stream?r=' + Date.now(); }, 1500); } };
+    img.onerror = () => { if (RS && RS.img === img && !document.hidden && img.getAttribute('src')) { bd.textContent = '⚠️ 서버 화면이 끊겼습니다 — 다시 연결 중'; setTimeout(() => { if (RS && RS.img === img) img.src = '/api/render/session/' + RS.id + '/stream?r=' + Date.now(); }, 1500); } };
     // 초당 장 수: 서버가 보낸 화면 번호로 (MJPEG 그림은 장마다 onload 가 오지 않음) · 화면이 안 바뀌면 서버도 안 보냄(0장 = 멈춰 있음)
     RS.f0 = 0; RS.tick = setInterval(async () => { if (!RS || document.hidden) return; try { const r = await fetch('/api/render/session/' + RS.id + '/info', { headers: { 'X-Requested-With': 'fetch' } }); if (r.status === 404) return lost(); const j = await r.json();
       const t = performance.now(); if (RS.f0) RS.fps = (j.f - RS.f0) * 1000 / (t - RS.t); RS.f0 = j.f; RS.t = t; bd.textContent = `🖥️ 서버 그래픽 카드 · ${RS.fps >= 1 ? `초당 ${RS.fps.toFixed(0)}장` : '멈춤(움직이면 그림)'}`; } catch (e) { } }, 2000);
@@ -95,6 +95,6 @@ export function mount(U) {
   ['change', 'click'].forEach(t => document.addEventListener(t, e => { if (RS && !(e.target && e.target.closest && e.target.closest('#rsImg, #gpuDlg'))) sync(); }, true));
   new ResizeObserver(() => sync()).observe(view);
   addEventListener('pagehide', () => { if (RS) fetch('/api/render/session/' + RS.id, { method: 'DELETE', keepalive: true, headers: { 'X-Requested-With': 'fetch' } }).catch(() => {}); });
-  document.addEventListener('visibilitychange', () => { if (!RS) return; if (document.hidden) { RS.img.src = ''; } else { RS.img.src = '/api/render/session/' + RS.id + '/stream?r=' + Date.now(); } });
+  document.addEventListener('visibilitychange', () => { if (!RS) return; if (document.hidden) { RS.img.removeAttribute('src'); } else { RS.img.src = '/api/render/session/' + RS.id + '/stream?r=' + Date.now(); } });
   if (mode() === 'server') { const go = () => T.model ? start() : setTimeout(go, 500); setTimeout(go, 800); }
 }

@@ -63,6 +63,7 @@ services:
   #    없으면 앱의 💻 GPU 창에 '서버 그래픽 카드 — 지금 쓸 수 없음'으로 나오고 이 기기 그래픽 카드로 그림
   tunnel-render:
     profiles: ["gpu"]
+    image: ghcr.io/angelcom11/tunnel-render:${TUNNEL_VERSION:-1.0.1-beta}
     build:
       context: ./tunnel-render
       args:
