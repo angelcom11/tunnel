@@ -19,7 +19,7 @@
   GET/PUT /extra                   현장·프로젝트 공유 설정 (🔗 굴착 연동 · 🚧 공구 경계)
   GET/POST/DELETE /dem, GET /dem/bin  ⛰️ 정밀 지형(수치표고) — 앱이 줄인 격자(Float32)를 저장
 """
-import collections, json, math, os, re, shutil, subprocess, tempfile, threading, time, uuid, queue, gc, traceback, urllib.parse
+import collections, hashlib, json, math, os, re, shutil, subprocess, tempfile, threading, time, uuid, queue, gc, traceback, urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 import ezdxf
@@ -341,7 +341,7 @@ def process(sid, i):
             doc = ezdxf.readfile(dxf, encoding=enc)
     else:
         enc = None
-    del box
+    box.clear()
     return _analyze_save(sid, i, d, m, doc, t0, reuse, enc)
 
 
@@ -474,13 +474,14 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, fmt, *a):
         pass
 
-    def send(self, code, obj=None, raw=None, ctype='application/json; charset=utf-8'):
+    def send(self, code, obj=None, raw=None, ctype='application/json; charset=utf-8', etag=None):
         body = raw if raw is not None else json.dumps(obj, ensure_ascii=False).encode()
         self.drain()
         self.send_response(code)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
-        self.send_header('Cache-Control', 'no-store')
+        if etag: self.send_header('ETag', etag)
+        self.send_header('Cache-Control', 'private, no-cache' if etag else 'no-store')
         self.end_headers()
         self.wfile.write(body)
 
@@ -1000,8 +1001,11 @@ class H(BaseHTTPRequestHandler):
         p = os.path.join(SITES, sid, 'last.json')
         if not os.path.exists(p):
             raise Bad(404, '이 현장은 아직 도면에서 추출한 결과가 없습니다.')
+        st = os.stat(p); tag = f'"{hashlib.md5(sid.encode()).hexdigest()[:8]}-{st.st_mtime_ns:x}-{st.st_size:x}"'
+        if (self.headers.get('If-None-Match') or '') == tag:   # ⚡ 바뀌지 않은 모델은 다시 보내지 않음 (브라우저 보관본 사용)
+            self.drain(); self.send_response(304); self.send_header('ETag', tag); self.send_header('Cache-Control', 'private, no-cache'); self.end_headers(); return
         with open(p, 'rb') as f:
-            return self.send(200, raw=f.read())
+            return self.send(200, raw=f.read(), etag=tag)
 
 
     # ---- 공유 설정 (🔗 굴착 연동 · 🚧 공구 경계) — 현장·프로젝트마다 하나

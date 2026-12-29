@@ -11,6 +11,7 @@
 좌표: 평면 그림 그대로(본선 중심선 방향 v, 접속점 J 기준) — 좌/우·측점 방향은 세계 좌표 평면도·이름표 측점이 정함(merge·앱).
 """
 import math, re, collections
+from dx_base import lw_xy
 
 SHEET_RE = re.compile(r'((?:작업구|환기구|수직구|연직갱)\s*#\s*[\w-]+)\s*일반도')
 PATDIM_RE = re.compile(r'^\s*([A-Z]{1,4}-\d+(?:-\d+)?)\b')
@@ -171,7 +172,7 @@ def read_junctions(doc, T, log, num, fname=''):
     dims = _dims(msp)
     circ = [(e.dxf.center.x, e.dxf.center.y, e.dxf.radius, e.dxf.layer) for e in msp.query('CIRCLE') if 1500 < e.dxf.radius < 15000]
     walls = _segs(msp, lambda l: bool(WALL_L.search(l)))
-    breaks = [(e.dxf.layer, [(float(p[0]), float(p[1])) for p in e.get_points('xy')]) for e in msp.query('LWPOLYLINE') if re.search(r'CUT|생략|BRK|BREAK', e.dxf.layer, re.I)]
+    breaks = [(e.dxf.layer, lw_xy(e)) for e in msp.query('LWPOLYLINE') if re.search(r'CUT|생략|BRK|BREAK', e.dxf.layer, re.I)]
     cls = [s for s in _segs(msp, lambda l: bool(CL_L.search(l))) if s[2] >= 10000]
     out = []
     for k, (tx, ty, name) in enumerate(titles):

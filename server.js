@@ -131,12 +131,14 @@ app.use('/api/tunnel', auth(), needSite, async (req, res) => {
     'x-site-id': String(req.siteId), 'x-user-id': String(req.user.id), 'x-user-role': req.user.role,
     'x-user-name': encodeURIComponent(req.user.display_name || req.user.username) };
   const pj = String(req.get('x-project') || '').toLowerCase(); if (/^[0-9a-f]{8}$/.test(pj)) h['x-project'] = pj;   // 터널관리 프로젝트(현장 안 도면 폴더)
+  if (req.get('if-none-match') && req.method === 'GET' && u.pathname === '/model') h['if-none-match'] = req.get('if-none-match');   // ⚡ 선형 모델은 바뀌었을 때만 다시 받음
   if (u.pathname === '/dem/vworld') { const c = await vwGet(); if (c.key) { h['x-vw-key'] = c.key; h['x-vw-domain'] = c.domain || ''; } }   // 브이월드 DEM API — 키는 도면 서비스(내부)로만
   const json = req._body ? Buffer.from(JSON.stringify(req.body || {})) : null;   // express.json 이 이미 읽은 본문
   if (json) h['content-length'] = json.length; else if (req.get('content-length')) h['content-length'] = req.get('content-length');
   const up = require('http').request(u, { method: req.method, headers: h, timeout: 30 * 60e3 }, r => {
-    const out = { 'content-type': r.headers['content-type'] || 'application/json', 'cache-control': 'no-store' };
-    ['content-length', 'content-disposition'].forEach(k => { if (r.headers[k]) out[k] = r.headers[k]; });
+    const out = { 'content-type': r.headers['content-type'] || 'application/json', 'cache-control': r.headers.etag ? 'private, no-cache' : 'no-store' };
+    ['content-length', 'content-disposition', 'etag'].forEach(k => { if (r.headers[k]) out[k] = r.headers[k]; });
+    if (r.headers.etag) out.vary = 'X-Project, Cookie';
     res.writeHead(r.statusCode, out); r.pipe(res);
     // 올리기·지우기·추출은 감사 기록
     const path = u.pathname, act = req.method === 'POST' && path === '/files' ? 'tunnel_upload' : req.method === 'DELETE' && path === '/files' ? 'tunnel_delete_all' : req.method === 'DELETE' && /^\/files\/[^/]+$/.test(path) ? 'tunnel_delete'

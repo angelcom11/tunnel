@@ -9,6 +9,7 @@
 merge_struct(): 모든 도면 결과를 모아 본선 측점 범위 안만 → model['acc'] 줄 덧붙임 + model['structSec'] (갱 단면 모양)
 """
 import re, math, collections
+from dx_base import lw_xy
 
 KW = [('기재갱', r'(통합\s*)?기재갱'), ('경사갱', r'경사\s*갱'), ('연결통로', r'연결\s*(통로|터널)|횡\s*갱'), ('연직갱', r'연직\s*갱'),
       ('수직구', r'수직구|작업구'), ('환기구', r'환기구'), ('정거장', r'정거장'), ('가시설', r'가시설|흙막이'),
@@ -144,7 +145,7 @@ def _plan_marks(doc):
                 s = re.sub(r'\s+', ' ', e.dxf.text or '').strip()
                 if s: txt.append((e.dxf.insert.x, e.dxf.insert.y, s, e.dxf.height or 0, e.dxf.get('rotation', 0) or 0, e.dxf.layer))
             elif t == 'LWPOLYLINE':
-                P = [(p[0], p[1]) for p in e.get_points('xy')]
+                P = lw_xy(e)
                 if e.closed and P: P.append(P[0])
                 if len(P) >= 2: seg.append((e.dxf.layer, P))
             elif t == 'LINE':
@@ -152,7 +153,55 @@ def _plan_marks(doc):
         except Exception:
             pass
 
-    def expand(ins, depth):
+    # ⚡ 블록 풀기: '보통' 삽입(회전·같은 배율·이동)은 블록마다 한 번 읽은 로컬 글자·꼭짓점 × 변환 행렬 (virtual_entities 깊은 복사 없이)
+    from ezdxf.math import Matrix44
+    LOC = {}
+
+    def local(bn):
+        if bn in LOC: return LOC[bn]
+        L = []
+        for x in doc.blocks.get(bn):
+            t = x.dxftype()
+            try:
+                if t == 'INSERT': L.append(('I', x))
+                elif t == 'TEXT':
+                    if not _ocs_up(x): L.append(('X', x)); continue
+                    L.append(('T', x.dxf.layer, (x.dxf.text, tuple(x.dxf.insert), x.dxf.height or 0, x.dxf.get('rotation', 0) or 0)))
+                elif t == 'LWPOLYLINE':
+                    if not _ocs_up(x): L.append(('X', x)); continue
+                    z = x.dxf.get('elevation', 0) or 0
+                    L.append(('P', x.dxf.layer, ([(a, b, z) for a, b in lw_xy(x)], bool(x.closed))))
+                elif t == 'LINE': L.append(('P', x.dxf.layer, ([tuple(x.dxf.start), tuple(x.dxf.end)], False)))
+            except Exception:
+                L.append(('X', x))
+        LOC[bn] = L
+        return L
+
+    def fast(ins, M, depth):
+        try:
+            if (ins.dxf.get('column_count', 1) or 1) > 1 or (ins.dxf.get('row_count', 1) or 1) > 1 or not _ocs_up(ins): return False
+            m = ins.matrix44() if M is None else Matrix44.chain(ins.matrix44(), M)
+            sc = _plain(m)
+            if not sc: return False
+            L = local(ins.dxf.name)
+            if any(k[0] == 'X' for k in L): return False
+            rot = math.degrees(math.atan2(m.transform_direction((1, 0, 0)).y, m.transform_direction((1, 0, 0)).x))
+            for k in L:
+                if k[0] == 'I':
+                    if depth < 3 and has_kw(k[1].dxf.name) and not fast(k[1], m, depth + 1):
+                        v = k[1].copy(); v.transform(m); slow(v, depth + 1)
+                elif k[0] == 'T':
+                    tx, p, h, r = k[2]; s2 = re.sub(r'\s+', ' ', tx or '').strip()
+                    if s2: q = m.transform(p); txt.append((q.x, q.y, s2, h * sc, (r + rot) % 360, k[1]))
+                else:
+                    P = [(q.x, q.y) for q in m.transform_vertices(k[2][0])]
+                    if k[2][1] and P: P.append(P[0])
+                    if len(P) >= 2: seg.append((k[1], P))
+            return True
+        except Exception:
+            return False
+
+    def slow(ins, depth):
         if not has_kw(ins.dxf.name): return
         try:
             for v in ins.virtual_entities():
@@ -161,6 +210,11 @@ def _plan_marks(doc):
                 else: add(v)
         except Exception:
             pass
+
+    def expand(ins, depth):
+        if not has_kw(ins.dxf.name): return
+        if fast(ins, None, depth): return
+        slow(ins, depth)
     for e in msp:
         if e.dxftype() == 'INSERT': expand(e, 0)
         else: add(e)
@@ -209,6 +263,20 @@ def _plan_marks(doc):
     return marks
 
 
+def _ocs_up(e):
+    ex = e.dxf.get('extrusion', (0, 0, 1))
+    return abs(ex[0]) < 1e-12 and abs(ex[1]) < 1e-12 and ex[2] > 0
+
+
+def _plain(m):
+    """회전·같은 배율·이동만 있는 변환이면 그 배율, 아니면 0 (거울·다른 배율·기울어짐)"""
+    ux, uy, uz = m.transform_direction((1, 0, 0)), m.transform_direction((0, 1, 0)), m.transform_direction((0, 0, 1))
+    a, b = math.hypot(ux.x, ux.y), math.hypot(uy.x, uy.y)
+    ok = abs(ux.z) < 1e-9 and abs(uy.z) < 1e-9 and abs(uz.x) < 1e-9 and abs(uz.y) < 1e-9 and uz.z > 0 and a > 0 and abs(a - b) < 1e-9 * max(a, 1) \
+        and abs(ux.x * uy.x + ux.y * uy.y) < 1e-9 * a * a and ux.x * uy.y - ux.y * uy.x > 0
+    return a if ok else 0
+
+
 WALL_RE = re.compile(r'CONC|EXCV|본선|터널|TUNL|LINING|라이닝|굴착', re.I)
 
 
@@ -242,7 +310,7 @@ def _walls(doc, cap=150000):
         t = e.dxftype(); l = e.dxf.layer
         if t not in ('LWPOLYLINE', 'LINE') or not WALL_RE.search(l) or LEA_RE.search(l): return
         try:
-            P = [(p[0], p[1]) for p in e.get_points('xy')] if t == 'LWPOLYLINE' else [(e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y)]
+            P = lw_xy(e) if t == 'LWPOLYLINE' else [(e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y)]
         except Exception:
             return
         for x, y in P:
@@ -254,9 +322,65 @@ def _walls(doc, cap=150000):
         for e in ents:
             if e.dxftype() == 'INSERT':
                 if depth < 2 and blk_ok(e.dxf.name):
+                    if fast(e, None, depth): continue
                     try: walk(e.virtual_entities(), depth + 1)
                     except Exception: pass
             else: add(e)
+
+    # ⚡ 블록 안 벽 선을 깊은 복사 없이: 블록마다 한 번 로컬 꼭짓점을 읽고 변환 행렬만 곱함 (virtual_entities 깊은 복사가 정거장 현황도 분석의 90%).
+    #    회전·같은 배율·이동만 있는 '보통' 삽입만 — 거울·다른 배율·기울어진 면이면 예전처럼 virtual_entities (결과가 같게)
+    from ezdxf.math import Matrix44
+    LOC = {}
+
+    def plain(m):
+        ux, uy, uz = m.transform_direction((1, 0, 0)), m.transform_direction((0, 1, 0)), m.transform_direction((0, 0, 1))
+        a, b = math.hypot(ux.x, ux.y), math.hypot(uy.x, uy.y)
+        return abs(ux.z) < 1e-9 and abs(uy.z) < 1e-9 and abs(uz.x) < 1e-9 and abs(uz.y) < 1e-9 and uz.z > 0 and a > 0 and abs(a - b) < 1e-9 * max(a, 1) and abs(ux.x * uy.x + ux.y * uy.y) < 1e-9 * a * a and ux.x * uy.y - ux.y * uy.x > 0
+
+    def local(bn):
+        if bn in LOC: return LOC[bn]
+        L = []
+        for x in doc.blocks.get(bn):
+            t = x.dxftype()
+            if t == 'INSERT': L.append(('I', x)); continue
+            if t not in ('LWPOLYLINE', 'LINE') or not WALL_RE.search(x.dxf.layer) or LEA_RE.search(x.dxf.layer): continue
+            try:
+                if t == 'LINE': L.append(('L', x.dxf.layer, [tuple(x.dxf.start), tuple(x.dxf.end)])); continue
+                ex = x.dxf.get('extrusion', (0, 0, 1))
+                if abs(ex[0]) > 1e-12 or abs(ex[1]) > 1e-12 or ex[2] <= 0: L.append(('X', x)); continue   # 기울어진 면 — 이 블록은 예전 방식
+                z = x.dxf.get('elevation', 0) or 0
+                L.append(('L', x.dxf.layer, [(a, b, z) for a, b in lw_xy(x)]))
+            except Exception:
+                L.append(('X', x))
+        LOC[bn] = L
+        return L
+
+    def fast(ins, M, depth):
+        try:
+            if (ins.dxf.get('column_count', 1) or 1) > 1 or (ins.dxf.get('row_count', 1) or 1) > 1: return False
+            ie = ins.dxf.get('extrusion', (0, 0, 1))
+            if abs(ie[0]) > 1e-12 or abs(ie[1]) > 1e-12 or ie[2] <= 0: return False
+            m = ins.matrix44() if M is None else Matrix44.chain(ins.matrix44(), M)
+            if not plain(m): return False
+            L = local(ins.dxf.name)
+            if any(k[0] == 'X' for k in L): return False
+            for k in L:   # 블록 안 차례 그대로 (중복 점 거르기·상한이 예전과 같게)
+                if k[0] == 'I':
+                    if depth + 1 < 2 and blk_ok(k[1].dxf.name):
+                        if not fast(k[1], m, depth + 1):
+                            v = k[1].copy(); v.transform(m)   # 안쪽 삽입만 예전 방식
+                            try: walk(v.virtual_entities(), depth + 2)
+                            except Exception: pass
+                    continue
+                if n[0] >= cap: continue
+                l = k[1]
+                for q in m.transform_vertices(k[2]):
+                    kk = (l, round(q.x * 4), round(q.y * 4))
+                    if kk in seen: continue
+                    seen.add(kk); out[l].append((q.y, q.x)); n[0] += 1
+            return True
+        except Exception:
+            return False
     walk(msp, 0)
     W = {}
     for l, V in out.items():

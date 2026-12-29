@@ -7,7 +7,7 @@
   · GeoJSON(pyproj): 중심선 10m 간격 + 부대 구조물 자리(측점 위) — 좌표계는 사용자가 고른 것
   · 빠르게: 고리 꼭짓점·면 번호를 numpy 로 한 번에, 측점 평가는 구간마다 한 번, 같은 모델·같은 값이면 만든 파일을 다시 씀(파일 폴더 export/)
 만들 수 없는 경우(표준단면도 없음·선형 없음)는 이유를 담아 ValueError."""
-import hashlib, io, json, math, os, re, time
+import hashlib, json, math, os, time
 import alignpy, sec_geom
 
 VER = 2
@@ -143,7 +143,6 @@ def _seg_mesh(seg, P, tol):
 
 
 def build(M, s_from=None, s_to=None, step=5.0, tol=0.002):
-    import trimesh
     t0 = time.time()
     G = plan_model(M, s_from, s_to, step)
     pl, pr, base = G['plan'], G['prof'], G['base']

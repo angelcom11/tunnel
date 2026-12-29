@@ -15,7 +15,7 @@
 도면 종류별 모듈(dx_*.py)로 나눔 — 이 파일은 analyze()와, 바깥(server.py·generic.py·structs.py)이 쓰는 옛 이름(extract.xxx)을 모두 다시 내보냄.
 """
 import math, re, statistics, collections
-from dx_base import PAT_RE, _generic, fmt_sta, poly_pts
+from dx_base import PAT_RE, _generic, fmt_sta, num, poly_pts
 from dx_plan import _plan_from_cl, extract_lines, extract_plan
 from dx_profile import _prof_from_graphic, extract_profile, extract_profile_table, profile_legend
 from dx_pattern import _pattern_from_band, _rock_from_band, extract_facility, extract_pattern, extract_zone

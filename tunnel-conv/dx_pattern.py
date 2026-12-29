@@ -4,7 +4,7 @@
 (extract.py에서 나눈 도면 변환 모듈 — 바깥에서는 `import extract`로 모두 씀)
 """
 import math, re, statistics, collections
-from dx_base import PAT_RE, fmt_sta, parse_km, poly_pts, texts
+from dx_base import PAT_RE, fmt_sta, parse_km, poly_pts
 
 
 # ------------------------------------------------------------------ 지보패턴 · 적용단면
