@@ -11,7 +11,8 @@ import * as A from './align.js';
 import * as SVY from './survey.js';
 import { RAD, tmFwd, tmInv, tileXY, tileLL } from './geo.js';
 import { createProgress } from './progress.js';
-import * as JNC from './junction.js';   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
+import * as JNC from './junction.js';
+import * as STN from './station.js';   // 🚉 정거장(터널 정거장 층·외부 수직구·상부·연결통로) 도면   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
 
 const $ = id => document.getElementById(id);
 const KEY = 'tunnel.v1';
@@ -616,7 +617,7 @@ async function build0() {
   M = { plan, prof, fine, at, acc, dig, W, H: HH, shape, PAT, STY, r0, r1, base, isStd, vc, profx: d.profx || null, accSrc: d.accSrc || null, stdAux: d.stdAux || null, rock: d.rock || [], digAuto, tpfB, lsel: lselDrawn(), tpfBr: TB };
   const CLC = tpfB ? TPF_COL : 0xff1744;   // 중심선 색: 도면 기준 = 빨강, TPF 기준 = 청록
   RGRADE = rockGrades(d.rock || []);
-  M.accGeo = accGeo; M.extra = []; M.ZON = ZON; M.SSEC = d.structSec || {}; M.JN = d.junc || {}; M.BLAST = BLAST; M.XR = XR;
+  M.accGeo = accGeo; M.extra = []; M.ZON = ZON; M.SSEC = d.structSec || {}; M.JN = d.junc || {}; M.ST = d.stations || []; M.BLAST = BLAST; M.XR = XR;
   renderLegend();
 
   clearWorld();
@@ -722,6 +723,7 @@ async function build0() {
     const f = document.createElement('span'); f.className = 'flag ' + cls; f.innerHTML = html; d.append(document.createElement('i'), f);
     const o = new CSS2DObject(d); o.position.copy(P3(N, E, z0)); o.userData.lbl = cls.startsWith('fa') ? 'acc' : 'flag'; o.userData.sflag = cls.includes('km') ? 3 : cls.startsWith('fa') ? 2 : 1; Object.assign(o.userData, ud || {}); world.add(o); return o; };
   acc.forEach((a, ai) => { if (a.s < r0 || a.s > r1) return; if (!onAcc(ai)) return;
+    if (STN.ownShaft(M.ST, a)) return;   // 🚉 정거장 도면이 그리는 수직구(같은 이름·측점) — 겹쳐 그리지 않음
     // 본선 접속 측점에 경사갱·연결통로(갈래)가 붙은 수직구·환기구는 그 갈래 끝에 있는 것 — 본선 위에 원통을 세우지 않고 갈래 끝에 이름표 (예: 환기구 #10 = 경사갱 25+176.95)
     const shaftK = /수직구|환기구|연직갱|작업구/.test(a.kind + a.name) && !(a.Lh > 0);
     const via = BR.find(b => b.J && Math.abs(b.J.s - a.s) < 20 && (/경사갱/.test(a.name) || shaftK ? b.kind === '경사갱' || shaftK && b.kind === '연결통로' : /연결통로|횡갱/.test(a.name) && b.kind === '연결통로'));
@@ -1019,7 +1021,11 @@ function drawStruct(a, ai, g, mat, col, hsel, fine, dev) {
     for (let i = 0; i < P.count; i++) { const u = P.getX(i), v = P.getY(i), w = P3(B0.N + lN * u, B0.E + lE * u, B0.Z + v); P.setXYZ(i, w.x, w.y, w.z); }
     eg.computeVertexNormals(); const em = new THREE.Mesh(eg, mat(col)); em.userData.acc = ai; world.add(em);
     return true; }
-  if (k === '정거장') {   // 정거장 = 적용단면 '정거장' 구간(도면) 띠. 구간이 없으면 측점에 자리 띠만 (폭·높이는 지어내지 않음)
+  if (k === '정거장') {   // 🚉 정거장 도면(dx_station)이 있으면 대공동·층·수직구·상부·연결통로, 없으면 적용단면 '정거장' 구간 띠 (폭·높이는 지어내지 않음)
+    const so = STN.stOf(M.ST, a.s);
+    if (so) { const mine = (M.acc || []).map((b, j) => [b, j]).filter(([b]) => structKind(b) === '정거장' && STN.stOf(M.ST, b.s) === so).sort((x, y) => Math.abs(x[0].s - (so.s ?? x[0].s)) - Math.abs(y[0].s - (so.s ?? y[0].s)))[0];
+      if (mine && mine[1] === ai) STN.draw3D(so, { THREE, world, P3, at: M.at, label, extrude, SMat, r0: M.r0, r1: M.r1, ai, hsel });
+      return true; }
     const st = (M.STY || []).find(x => /정거장/.test(x.p) && a.s >= x.a - 50 && a.s <= x.b + 50);
     return structBand(a, ai, st ? st.a : a.s - 3, st ? st.b : a.s + 3, col, hsel); }
   const host = (M.acc || []).find(b => b !== a && /수직구|연직갱|환기구|작업구/.test(b.kind + b.name) && Math.abs(b.s - a.s) < 60);   // 장비·가시설이 붙는 수직구
@@ -1201,7 +1207,7 @@ const accSide = a => a.unk && a.unk.side || !a.side ? '?' : a.side > 0 ? '우측
 function wsSummary(cur) {   // 머리 요약: 보기 구간의 구조물 종류별 개수 · 그리는 정도 + 고르기 목록
   const L = M.acc.map((a, i) => [a, i]).filter(([a, i]) => a.s >= M.r0 && a.s <= M.r1 && onAcc(i));
   const by = new Map(); L.forEach(([a]) => { const k = a.kind || '부속'; const o = by.get(k) || { n: 0, full: 0, part: 0 }; o.n++;
-    const full = a.D > 0 ? !(a.unk && (a.unk.side && a.Lh > 0)) : GALK.test(a.kind) ? !!(a.side && a.Lh > 0 && !(a.unk && a.unk.L)) : false; if (full) o.full++; else o.part++; by.set(k, o); });
+    const full = structKind(a) === '정거장' ? !!STN.stOf(M.ST, a.s) : a.D > 0 ? !(a.unk && (a.unk.side && a.Lh > 0)) : GALK.test(a.kind) ? !!(a.side && a.Lh > 0 && !(a.unk && a.unk.L)) : false; if (full) o.full++; else o.part++; by.set(k, o); });
   $('wsSum').innerHTML = `<span class="hint">보기 구간 ${fmtS(M.r0, 0)} ~ ${fmtS(M.r1, 0)} · 구조물 ${L.length}곳</span>` + [...by].map(([k, o]) => `<span class="kb">${esc(k)} <b>${o.n}</b>${o.part ? ` <small title="도면에 없는 값이 있어 자리만 표시">(자리만 ${o.part})</small>` : ''}</span>`).join('');
   $('wsPick').innerHTML = L.map(([a, i]) => `<option value="${i}" ${i === cur ? 'selected' : ''}>${esc(a.name)} · ${esc(fmtS(a.s, 0))} · ${esc(a.kind)}</option>`).join('');
 }
@@ -1211,6 +1217,8 @@ function drawWs(i) {
   if (!onAcc(i)) { $('wsCard').hidden = true; $('wsTbl').innerHTML = ''; return; }
   $('wsCard').hidden = false; $('wsTitle').textContent = `${a.name} · ${fmtS(a.s, 2)}`; wsSummary(i);
   if (GALK.test(a.kind || '') && !(a.D > 0)) return drawGal(a);
+  if (structKind(a) === '정거장' && STN.stOf(M.ST, a.s)) return drawStation(a, STN.stOf(M.ST, a.s));
+  if (STN.ownShaft(M.ST, a)) return drawStation(a, STN.ownShaft(M.ST, a));
   if (!(a.D > 0)) return drawOther(a);
   $('wsNote').textContent = a.Lh > 0 && !(a.unk && a.unk.side) ? '평면은 실제 방위(위 = 북), 단면은 횡갱을 따라 자른 A-A' : '단면 A-A (평면은 방향을 몰라 생략)';
   const g = accGeo(a), q = g.q, Rin = a.D / 2, Rex = Rin, hwM = q.sec ? Math.max(...q.sec.ex.map(p => Math.abs(p[0]))) : M.W / 2;
@@ -1287,6 +1295,12 @@ function drawWs(i) {
     (Lh ? row('횡갱', `${f3(Lh, 3)}m (본선 C.L ~ 작업구 C.L${JW && JW.P.length > 2 ? ', 꺾인 경로 길이' : ''}) · 순길이 ${f3(clear, 3)}m · 내공 ${f3(aw, 1)} × ${f3(a.ah, 2)}m`) +
       row('횡갱 내공 단면적 · 부피', `${f3(aArea, 2)}m² · ${f3(aArea * clear, 0)} m³ (내공 기준 — 굴착 두께는 지보패턴마다 달라 넣지 않음)`) : '') +
     auxRows(row) + (g.jn && (g.jn.ev || []).length ? row('🔗 접속부 도면 근거', g.jn.ev.map(esc).join('<br>') + ((g.jn.warn || []).length ? '<br>⚠️ ' + g.jn.warn.map(esc).join('<br>⚠️ ') : '') + (g.jn.file ? `<br><span class="hint">${esc(g.jn.file)}</span>` : '')) : '') + row('출처', accSrcTxt(a));
+}
+function drawStation(a, st) {   // 🚉 정거장 도면: 평면(측점 →, 위 = 진행 방향 왼쪽) · 단면(층) · 요약 표
+  const r = STN.wsHTML(st, { at: M.at, esc, f3, fmtS });
+  $('wsNote').textContent = '평면은 측점 방향(→)으로 편 그림 · 위 = 진행 방향 왼쪽, 단면은 정거장 단면도(층)';
+  $('wsPlan').innerHTML = r.plan || '<p class="hint">정거장 평면(일반도)이 없음</p>'; $('wsSec').innerHTML = r.sec || '<p class="hint">정거장 단면도가 없음</p>';
+  $('wsTbl').innerHTML = r.rows; wsFitAll();
 }
 function drawOther(a) {   // 정거장·크기 모르는 수직구 등: 그림 없이 요약 표
   const q = M.at(a.s), u = a.unk || {};

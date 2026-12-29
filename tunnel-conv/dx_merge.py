@@ -119,6 +119,11 @@ def merge(files):
         pass
     except Exception as e:
         rep.append(('구조물', '-', '구조물 합치기 실패: ' + str(e)[:200], 'warn'))
+    try:   # 🚉 정거장 (dx_station): 터널 정거장 층·수직구·연결통로·상부
+        import dx_station
+        dx_station.merge(files, out, rep, fmt_sta)
+    except Exception as e:
+        rep.append(('정거장', '-', '정거장 합치기 실패: ' + str(e)[:200], 'warn'))
     out.pop('_prng', None)
     return out, rep
 

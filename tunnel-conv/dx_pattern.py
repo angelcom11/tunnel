@@ -8,22 +8,35 @@ from dx_base import PAT_RE, fmt_sta, parse_km, poly_pts, texts
 
 
 # ------------------------------------------------------------------ 지보패턴 · 적용단면
+import weakref
+_VS = weakref.WeakKeyDictionary()   # 도면(doc)마다 — 도면이 사라지면 같이 사라짐 (id 재사용으로 남의 도면 값을 쓰는 일 없음)
+
+
+def _vsegs(msp):
+    """⚡ 세로 선 조각 (x, 아래, 위, 레이어) — 도면마다 한 번만 (전에는 부를 때마다 모든 선을 다시 풀었음)"""
+    k = msp.doc
+    if k not in _VS:
+        out = []
+        for e in msp.query('LINE LWPOLYLINE'):
+            L = e.dxf.layer; P = poly_pts(e)
+            for a, b in zip(P, P[1:]):
+                if abs(a[0] - b[0]) < 1e-6: out.append((a[0], min(a[1], b[1]), max(a[1], b[1]), L))
+        _VS[k] = out
+    return _VS[k]
+
+
 def _verticals(msp, y_lo, y_hi, strict=True):
     """y_lo~y_hi 를 지나는 세로선 x 목록.
     strict: 비출력(NPLT)·범위 레이어와 긴 선 제외 (지보패턴 띠)
     아니면 도곽(일정 간격으로 되풀이되는 NPLT 세로선)만 제외 (적용단면 줄)"""
     xs, npl = {}, []
-    for e in msp.query('LINE LWPOLYLINE'):
-        L = e.dxf.layer
-        P = poly_pts(e)
-        for a, b in zip(P, P[1:]):
-            if abs(a[0] - b[0]) < 1e-6 and min(a[1], b[1]) < y_lo and max(a[1], b[1]) > y_hi:
-                x = round(a[0], 2)
-                if strict and ('NPLT' in L.upper() or '범위' in L or abs(b[1] - a[1]) >= 130):
-                    continue
-                xs[x] = L
-                if 'NPLT' in L.upper():
-                    npl.append(a[0])
+    for ax, lo, hi, L in _vsegs(msp):
+        if lo < y_lo and hi > y_hi:
+            if strict and ('NPLT' in L.upper() or '범위' in L or hi - lo >= 130):
+                continue
+            xs[round(ax, 2)] = L
+            if 'NPLT' in L.upper():
+                npl.append(ax)
     if not strict and len(npl) > 3:
         npl.sort()
         d = collections.Counter(round(b - a) for a, b in zip(npl, npl[1:]) if b - a > 50).most_common(1)

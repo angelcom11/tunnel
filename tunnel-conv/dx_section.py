@@ -9,7 +9,8 @@ from dx_base import AUX_KEYS, PAT_RE, _flrl, _generic, _leader_texts, _ray_shape
 
 def extract_patsec(doc, T, log):
     msp = doc.modelspace()
-    tit = [(x, y, t.strip()) for lay, x, y, t, r in T if PAT_RE.fullmatch(t.strip()) and any(re.match(r'S\s*=\s*1\s*:', t2) and 0 < y - y2 < 900 and abs(x2 - x) < 2500 for _, x2, y2, t2, _ in T)]
+    SC = [(x2, y2) for _, x2, y2, t2, _ in T if re.match(r'S\s*=\s*1\s*:', t2)]   # ⚡ 축척 글자만 먼저 (제목 × 글자 전부 → 제목 × 축척 글자)
+    tit = [(x, y, t.strip()) for lay, x, y, t, r in T if PAT_RE.fullmatch(t.strip()) and any(0 < y - y2 < 900 and abs(x2 - x) < 2500 for x2, y2 in SC)]
     if not tit:
         return None
     arcs = [(e.dxf.center.x, e.dxf.center.y, e.dxf.radius) for e in msp.query('ARC CIRCLE') if e.dxf.layer == 'CS-CONC-MAJR' and 3000 < e.dxf.radius < 9000]

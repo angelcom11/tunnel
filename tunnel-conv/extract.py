@@ -131,6 +131,12 @@ def analyze(doc, log=print, name=''):
         pass
     except Exception as e:
         log('구조물 읽기 실패: ' + str(e)[:200])
+    try:   # 🚉 정거장 (dx_station)
+        import dx_station
+        sn = dx_station.scan(doc, T, log, name)
+        if sn: res['station'] = sn; kinds.append('station')
+    except Exception as e:
+        log('정거장 읽기 실패: ' + str(e)[:200])
     if 'lines' in res and 'lines' not in kinds: kinds.append('lines')
     if 'rock' in res and 'rock' not in kinds: kinds.append('rock')
     res['kinds'] = [k for k in kinds if k in res] + (['section'] if 'section' in res else []) + (['spec'] if 'spec' in res else []) + (['patsec'] if 'patsec' in res else [])

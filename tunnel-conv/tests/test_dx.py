@@ -53,3 +53,16 @@ assert JN._dimval({'t': 'PHT-1 (69.103)', 'm': 27000})[0] == 69.103 and JN._dimv
 assert JN._dimval({'t': 'SHA-2 (45.4m)', 'm': 45400})[0] == 45.4 and JN._dimval({'t': 'PHT-2 (<>)', 'm': 13900}) == (13.9, 'measure')
 assert JN.SHEET_RE.search('작업구 #3 일반도')[1] == '작업구 #3'
 print('dx_junction 점검 통과')
+
+# 🚉 정거장 (dx_station) — 측점 글자 · 원 판정 · 광선 단면 · 층 합치기
+import dx_station as STA, math as _m
+assert STA._sta('23km023.11') == 23023.11 and STA._sta('22 km 923.20') == 22923.2 and STA._sta('EL.54') is None
+_c = [(_m.cos(t / 20 * _m.pi * 2) * 11000 + 5, _m.sin(t / 20 * _m.pi * 2) * 11000 - 7) for t in range(21)]
+assert abs(STA._circle_of(_c)[1] - 11000) < 1 and STA._circle_of([(0, 0), (10, 0), (10, 3), (0, 3)] * 4) is None
+_box = [((-10000, 0), (10000, 0)), ((10000, 0), (10000, 8000)), ((10000, 8000), (-10000, 8000)), ((-10000, 8000), (-10000, 0))]
+_r = STA._rays(_box, 0, 3000); assert _r and abs(max(p[0] for p in _r) - 10000) < 1 and abs(min(p[1] for p in _r) + 3000) < 1
+_o, _rep = {}, []
+STA.merge([dict(name='일반도', res={'station': dict(meta=dict(name='가정거장', s=1100, s0=1000, s1=1200), secs=[dict(name='단면A-A', ex=[[-10, 0], [10, 0], [10, 8], [-10, 8]], W=20, H=8, slabs=[[2.8, 3.0], [5.0, 5.0], [5.4, 6.0]], railTop=1.2)], long=dict(els=[], floors=['승강장층', '대합실층'], Lchk=200))})], _o, _rep, lambda s, d=0: f'{s:.{d}f}')
+_f = _o['stations'][0]['floors']
+assert [f['name'] for f in _f] == ['승강장층', '대합실층'] and _f[0]['v'] == 3.0 and _f[1]['v'] == 6.0 and _rep[0][3] == 'warn', (_f, _rep)   # 두께 없는 선(5.0)은 층 아님 · 평면 없음 = warn
+print('dx_station 점검 통과')

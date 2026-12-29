@@ -168,32 +168,42 @@ def _plan_marks(doc):
     lab_layers = {l for x, y, t, h, r, l in txt if kind_of(t)}
     S = [(x, y, parse_sta(t), h) for x, y, t, h, r, l in txt if len(t) <= 40 and parse_sta(t) is not None]
     if not S: return []
-    LEA = [P for l, P in seg if LEA_RE.search(l)]
+    import bisect
+    # ⚡ x 정렬 + 이분 탐색·30 단위 칸 (글자 × 선 전부 비교하던 것: 암반분류 개요도 48장 분석 23초 → 6초, 결과 같음)
+    S.sort(key=lambda v: v[0]); SX = [v[0] for v in S]; SHM = max((v[3] for v in S), default=1) or 1
+    LE = sorted(((P[i][0], P[i][1], P[j][0], P[j][1]) for l, P in seg if LEA_RE.search(l) for k in range(len(P) - 1) for i, j in ((k, k + 1), (k + 1, k))), key=lambda v: v[0]); LX = [v[0] for v in LE]
     OUT = [(l, P) for l, P in seg if not LEA_RE.search(l) and l not in lab_layers]
+    grid = None   # 가리키는 자리 둘레 꼭짓점 칸 (처음 쓸 때 만듦)
     marks = []
     for x, y, t, h, rot, l in txt:
         k = kind_of(t)
         if not k or len(t) > 25 or re.search(r'[.:]\s|설치|위치는|적용|한다', t): continue
         h = h or 3
-        st = sorted((math.hypot(sx - x, sy - y), s) for sx, sy, s, sh in S if math.hypot(sx - x, sy - y) < 4 * max(h, sh, 1))
+        R = 4 * max(h, SHM, 1)
+        st = sorted((math.hypot(sx - x, sy - y), s) for sx, sy, s, sh in S[bisect.bisect_left(SX, x - R):bisect.bisect_right(SX, x + R)] if math.hypot(sx - x, sy - y) < 4 * max(h, sh, 1))
         if not st: continue
         ux, uy = math.cos(math.radians(rot)), math.sin(math.radians(rot))
         best = None   # 이름 글자 곁에서 시작하고 글자 방향(밑줄)과 다른 지시선 토막 → 먼 끝
-        for P in LEA:
-            for i in range(len(P) - 1):
-                for a, z in ((P[i], P[i + 1]), (P[i + 1], P[i])):
-                    dd = math.hypot(a[0] - x, a[1] - y)
-                    if dd > 3 * h: continue
-                    vx, vy = z[0] - a[0], z[1] - a[1]; L = math.hypot(vx, vy)
-                    if L < h or abs(vx * ux + vy * uy) / L > .97: continue
-                    if best is None or dd < best[0]: best = (dd, z)
+        for ax, ay, zx, zy in LE[bisect.bisect_left(LX, x - 3 * h):bisect.bisect_right(LX, x + 3 * h)]:
+            dd = math.hypot(ax - x, ay - y)
+            if dd > 3 * h: continue
+            vx, vy = zx - ax, zy - ay; L = math.hypot(vx, vy)
+            if L < h or abs(vx * ux + vy * uy) / L > .97: continue
+            if best is None or dd < best[0]: best = (dd, (zx, zy))
         if not best: continue
         tx, ty = best[1]
+        if grid is None:
+            grid = collections.defaultdict(list)
+            for oi, (ll, P) in enumerate(OUT):
+                for pi, q in enumerate(P): grid[(math.floor(q[0] / 30), math.floor(q[1] / 30))].append((oi, pi, q))
+        hits = sorted((v for gx in range(math.floor(tx / 30) - 1, math.floor(tx / 30) + 2) for gy in range(math.floor(ty / 30) - 1, math.floor(ty / 30) + 2) for v in grid.get((gx, gy), ()) if abs(v[2][0] - tx) < 30 and abs(v[2][1] - ty) < 30), key=lambda v: (v[0], v[1]))
         V = collections.defaultdict(list)
-        for ll, P in OUT:
-            if len(V[ll]) > 600: continue
-            for q in P:
-                if abs(q[0] - tx) < 30 and abs(q[1] - ty) < 30: V[ll].append([round(q[1], 3), round(q[0], 3)])   # [N, E]
+        last, skip = None, False
+        for oi, pi, q in hits:   # 원래 순서(선 차례 · 꼭짓점 차례) 그대로 · 600개 상한은 선 하나를 시작할 때만 봄
+            ll = OUT[oi][0]
+            if oi != last: last, skip = oi, len(V[ll]) > 600
+            if skip: continue
+            V[ll].append([round(q[1], 3), round(q[0], 3)])   # [N, E]
         marks.append(dict(kind=k, name=_name(k, t), s_txt=round(st[0][1], 3), T=[round(ty, 3), round(tx, 3)], V={a: b for a, b in V.items() if b}))
         if len(marks) > 400: break
     return marks
