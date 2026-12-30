@@ -6,7 +6,7 @@
 const LSK = 'tunnel.v1.gpu';
 const lsSnap = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('tunnel.') && k !== LSK) o[k] = localStorage.getItem(k); } } catch (e) { } return o; };
 function ctlSnap() {
-  const o = {}; document.querySelectorAll('main .vbar input[id], main .vbar select[id], aside input[id], aside select[id]').forEach(el => {
+  const o = {}; document.querySelectorAll('#vbar input[id], #vbar select[id], aside input[id], aside select[id]').forEach(el => {
     if (el.type === 'file' || el.type === 'password' || el.type === 'button') return; o[el.id] = el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value; });
   return o;
 }

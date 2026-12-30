@@ -3291,7 +3291,7 @@ QTY.mount(MODC);
 GDR.mount(MODC);
 XLI.mount(MODC);
 
-TB.mount(document.querySelector('main .vbar'));
+TB.mount(document.querySelector('#vbar'));
 // ⚙️ 보기 설정 창 (예전 🗂 단면층 드롭메뉴) — 모달이 아니라 띄워 둔 채 보기 화면을 보며 바꿀 수 있음, 다시 누르면 닫힘
 // 📐 좌표 및 선형 창 — 선형 자료 · 좌표확인 · 좌표 추출 (띄워 둔 채 표 줄을 누르면 보기 화면이 그 구간으로)
 const CA = { open(k) { const d = $('caDlg'); if (k) CA.tab(k); if (!d.open) d.show(); $('caBtn').classList.add('on'); },

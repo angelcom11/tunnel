@@ -160,7 +160,7 @@ table.sel tr[data-i]{cursor:pointer}table.sel tr[data-i]:hover td{background:var
 dialog.dlg{width:min(1100px,96vw);max-height:90vh;border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 20px 60px #0004}dialog.dlg::backdrop{background:#0006}
 .dlgH{display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:sticky;top:-12px;background:var(--card);padding:4px 0;z-index:2}
 footer{text-align:center;color:var(--mut);font-size:12px;padding:6px 0 18px}
-main .vbar{flex-wrap:wrap}#pbOut{margin-top:10px}#pbOut h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#pbWrap{overflow-x:auto;overflow-y:hidden}
+#vbar{flex-wrap:wrap}#pbOut{margin-top:10px}#pbOut h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}#pbWrap{overflow-x:auto;overflow-y:hidden}
 #pbTbl{border-collapse:separate;border-spacing:0;font-size:12px}#pbTbl th,#pbTbl td{white-space:nowrap;padding:3px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 #pbTbl th{position:sticky;left:0;z-index:1;background:var(--th);text-align:left}#pbTbl td{text-align:center}#pbTbl tr.sta td{font-weight:700;position:sticky;top:0;background:var(--card2)}#pbTbl tr.sta th{top:0;z-index:2}
 #pbTbl td.cur{background:rgba(255,193,7,.28)}#pbTbl tr.sta td.cur{background:#ffe08a;color:#5a4300}#pbTbl .g{color:#4c7d3c}#pbTbl .r{color:#c62828}#pbTbl .k{color:#8d5a3b}#pbTbl .pt{display:inline-block;min-width:44px;border-radius:4px;color:#fff;font-weight:700;text-shadow:0 0 2px #0008;padding:0 4px}
@@ -318,7 +318,7 @@ html.rmode body{overflow:hidden}
 .vbar .tg-h{cursor:grab;user-select:none;touch-action:none;color:var(--mut);font-size:14px;line-height:28px;width:16px;text-align:center;border-radius:5px;flex:none}
 .vbar .tg-h:hover,.vbar .tg-h:focus-visible{background:var(--line);color:var(--ink);outline:none}
 .vbar.tg-on{cursor:grabbing}.vbar.tg-on .tg-h{cursor:grabbing}.vbar .tgrp.tg-drag{opacity:.65;outline:2px dashed var(--pri);outline-offset:1px}
-main .vbar{gap:6px}
+#vbar{gap:6px}
 
 /* ⚙️ 보기 설정 창 (띄워 둔 채로 보기 화면을 보며 바꿈) */
 dialog.vs-dlg{position:fixed;inset:auto 16px auto auto;top:120px;margin:0;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 140px);overflow:auto;z-index:90}
@@ -354,3 +354,7 @@ header .ttabs button{padding:0 14px;display:flex;align-items:center;border-top:3
 /* 제목 = 🚇 터널관리 탭 (하나로) */
 header h1{align-self:stretch}header h1 .ttl{border:0;border-top:3px solid transparent;border-bottom:3px solid transparent;background:none;font:inherit;color:var(--ink);padding:0 6px 0 2px;cursor:pointer;display:flex;align-items:center}
 header h1 .ttl.on{border-bottom-color:var(--pri)}header h1 .ttl:not(.on){color:var(--mut)}header h1 .ttl:hover{color:var(--pri)}
+/* 도구막을 머리줄(굴착관리 연동 옆)로 */
+header .hbar{flex:1 1 auto;min-width:0;flex-wrap:wrap;background:none;border:0;border-radius:0;padding:6px 0 6px 8px;white-space:normal}header .hbar[hidden]{display:none}
+header{flex-wrap:nowrap;align-items:stretch}header>h1,header>#hdR{align-self:center}
+@media (max-width:760px){header .hbar{order:4;flex:0 0 100%;padding:6px 0}}
