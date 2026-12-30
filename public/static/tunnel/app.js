@@ -374,9 +374,9 @@ $('exLink').onclick = () => exBusy($('exLink'), async () => { const code = $('ex
   const j = await exApi('PUT', '/api/exc/link', { code }); $('exMsg').textContent = j.error ? '⚠️ ' + j.error : (code ? '✅ 연결하고 가져왔습니다.' : '연결을 끊었습니다.'); await excRender(true); build(); });
 $('exSync').onclick = () => exBusy($('exSync'), async () => { $('exMsg').textContent = '⏳ 가져오는 중…'; await exApi('POST', '/api/exc/sync'); $('exMsg').textContent = '✅ 가져왔습니다 ' + new Date().toLocaleTimeString('ko-KR'); await excRender(true); build(); });
 $('digLink2').onchange = () => { $('digLink').checked = $('digLink2').checked; $('digLink').onchange(); };
-const ttab = t => { document.querySelectorAll('.ttabs [data-tt]').forEach(b => b.classList.toggle('on', b.dataset.tt === t)); document.querySelectorAll('[data-tp]').forEach(x => x.hidden = x.dataset.tp !== t);
+const ttab = t => { document.querySelectorAll('header [data-tt]').forEach(b => b.classList.toggle('on', b.dataset.tt === t)); document.querySelectorAll('[data-tp]').forEach(x => x.hidden = x.dataset.tp !== t);
   localStorage.setItem(KEY + '.tab', t); if (t === 'exc') { $('exMsg').textContent = ''; try { renderLegend(); } catch (e) { } excRender().catch(e => $('exState').textContent = '⚠️ ' + e.message); } else if (typeof resize === 'function') try { resize(); } catch (e) { } };
-document.querySelectorAll('.ttabs [data-tt]').forEach(b => b.onclick = () => ttab(b.dataset.tt));
+document.querySelectorAll('header [data-tt]').forEach(b => b.onclick = () => ttab(b.dataset.tt));
 $('digSave').onclick = async () => { const dirs = {}; $('digTbl').querySelectorAll('tr[data-k]').forEach(tr => { const g = f => tr.querySelector(`[data-f=${f}]`); dirs[tr.dataset.k] = { use: g('use').checked, sta: g('sta').value.trim(), inc: g('inc').value === '1' }; });
   const bad = Object.values(dirs).filter(d => d.use && !isFinite(parseS(d.sta))); if (bad.length) { $('digMsg').textContent = '⚠️ 사용하는 방향의 터널 시작 STA를 넣으세요 (예: 24+580).'; return; }
   try { await extraSave({ dig: { dirs } }); if (!$('digLink').checked) { $('digLink').checked = true; localStorage.setItem(KEY + '.digLink', '1'); } await excRender(); build(); $('digMsg').textContent = '✅ 저장했습니다 — 🚇 터널관리 탭의 3D에 굴착 완료(주황)로 그립니다.'; } catch (e) { $('digMsg').textContent = '⚠️ ' + e.message; } };
