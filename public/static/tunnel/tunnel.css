@@ -319,3 +319,12 @@ html.rmode body{overflow:hidden}
 .vbar .tg-h:hover,.vbar .tg-h:focus-visible{background:var(--line);color:var(--ink);outline:none}
 .vbar.tg-on{cursor:grabbing}.vbar.tg-on .tg-h{cursor:grabbing}.vbar .tgrp.tg-drag{opacity:.65;outline:2px dashed var(--pri);outline-offset:1px}
 main .vbar{gap:6px}
+
+/* ⚙️ 보기 설정 창 (띄워 둔 채로 보기 화면을 보며 바꿈) */
+dialog.vs-dlg{position:fixed;inset:auto 16px auto auto;top:120px;margin:0;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 140px);overflow:auto;z-index:90}
+.vs-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.vs-sec{border:1px solid var(--line);border-radius:9px;padding:6px 10px 8px;margin:0;min-width:0}.vs-sec legend{font-weight:700;font-size:13px;padding:0 4px}
+.vs-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 0;font-size:13px}.vs-row label.f{gap:6px}.vs-row label.f>span{min-width:0}
+.vs-row .btn{height:26px;padding:0 8px;font-size:12px}.vs-row input[type=range]{width:110px}
+#demInfo{flex-basis:100%;font-size:11.5px;color:var(--mut)}
+@media (max-width:640px){dialog.vs-dlg{inset:auto 8px 8px 8px;top:auto;width:auto;max-height:70vh}.vs-grid{grid-template-columns:1fr}}

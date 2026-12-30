@@ -152,7 +152,7 @@ const inkOn = c => { const m = String(c).match(/^#?([0-9a-f]{6})$/i); if (!m) re
 /* ---------- 3D 기본 ---------- */
 let M = null, ex = 1, camMode = '3d', rows = [], sel = null;   // sel = 선형 자료 표에서 고른 줄 {k: ip|vip|acc, i}
 const view = $('view');
-/* ⚡ 빠른 보기(저사양): CPU 4개 이하 또는 메모리 4GB 이하면 자동으로 켬 — 🗂 단면층 메뉴에서 바꿀 수 있음
+/* ⚡ 빠른 보기(저사양): CPU 4개 이하 또는 메모리 4GB 이하면 자동으로 켬 — ⚙️ 보기 설정에서 바꿀 수 있음
    켜면: 화면 해상도 1배(움직이는 동안 0.6배) · 계단 다듬기(MSAA) 끔 · 빛 계산이 가벼운 재질 · 측점 간격 넓게 · 지도 조각 수 절반 */
 const GPU_NAME = (() => { try { const g = document.createElement('canvas').getContext('webgl'); const x = g && g.getExtension('WEBGL_debug_renderer_info'); const n = x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; const l = g && g.getExtension('WEBGL_lose_context'); if (l) l.loseContext(); return String(n || ''); } catch (e) { return ''; } })();
 const SOFT_GL = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(GPU_NAME);   // 그래픽 카드 없이 CPU로 그리는 PC
@@ -377,7 +377,7 @@ $('digLink2').onchange = () => { $('digLink').checked = $('digLink2').checked; $
 const ttab = t => { document.querySelectorAll('.ttabs [data-tt]').forEach(b => b.classList.toggle('on', b.dataset.tt === t)); document.querySelectorAll('[data-tp]').forEach(x => x.hidden = x.dataset.tp !== t);
   localStorage.setItem(KEY + '.tab', t); if (t === 'exc') { $('exMsg').textContent = ''; try { renderLegend(); } catch (e) { } excRender().catch(e => $('exState').textContent = '⚠️ ' + e.message); } else if (typeof resize === 'function') try { resize(); } catch (e) { } };
 document.querySelectorAll('.ttabs [data-tt]').forEach(b => b.onclick = () => ttab(b.dataset.tt));
-$('digBtn').onclick = () => { $('layerMenu').open = false; ttab('exc'); };
+$('digBtn').onclick = () => { $('vsDlg').close(); ttab('exc'); };
 $('digSave').onclick = async () => { const dirs = {}; $('digTbl').querySelectorAll('tr[data-k]').forEach(tr => { const g = f => tr.querySelector(`[data-f=${f}]`); dirs[tr.dataset.k] = { use: g('use').checked, sta: g('sta').value.trim(), inc: g('inc').value === '1' }; });
   const bad = Object.values(dirs).filter(d => d.use && !isFinite(parseS(d.sta))); if (bad.length) { $('digMsg').textContent = '⚠️ 사용하는 방향의 터널 시작 STA를 넣으세요 (예: 24+580).'; return; }
   try { await extraSave({ dig: { dirs } }); if (!$('digLink').checked) { $('digLink').checked = true; localStorage.setItem(KEY + '.digLink', '1'); } await excRender(); build(); $('digMsg').textContent = '✅ 저장했습니다 — 🚇 터널관리 탭의 3D에 굴착 완료(주황)로 그립니다.'; } catch (e) { $('digMsg').textContent = '⚠️ ' + e.message; } };
@@ -1483,8 +1483,8 @@ function lyFlRender() {   // 🧱 단면층(표준) 메뉴 아래: 이름·깃�
   const A0 = M && M.acc ? M.acc.map((a, i) => [a, i]).filter(([a]) => a.s >= M.r0 - 1 && a.s <= M.r1 + 1) : [];
   el.innerHTML = `<b style="font-size:12px;padding:4px 6px 0">🏷 이름·깃발</b>
     <label title="보기 화면의 모든 이름표·깃발(측점·부속·지보패턴·기준점·공구 경계 등)"><input type="checkbox" data-fl="all" ${LBL_ALL ? 'checked' : ''}>전체 이름·깃발</label>
-    <label title="측점 이름표·측점 깃발 (🗂 단면층의 '측점'과 같음)"><input type="checkbox" data-fl="sta" ${$('showLbl').checked ? 'checked' : ''}>측점</label>
-    <label title="작업구·환기구·정거장 등 부속 이름표·종단 깃발 (🗂 단면층의 '부속 이름'과 같음)"><input type="checkbox" data-fl="acc" ${$('showAcc').checked ? 'checked' : ''}>부속 이름·깃발 전체</label>` +
+    <label title="측점 이름표·측점 깃발 (⚙️ 보기 설정의 '측점'과 같음)"><input type="checkbox" data-fl="sta" ${$('showLbl').checked ? 'checked' : ''}>측점</label>
+    <label title="작업구·환기구·정거장 등 부속 이름표·종단 깃발 (⚙️ 보기 설정의 '부속 이름'과 같음)"><input type="checkbox" data-fl="acc" ${$('showAcc').checked ? 'checked' : ''}>부속 이름·깃발 전체</label>` +
     (A0.length ? `<span class="hint" style="font-size:11px;padding:2px 6px">부속 하나씩 (보기 구간 ${A0.length}곳 · 3D 물체는 그대로)</span><div class="flL">` + A0.map(([a, i]) => `<label><input type="checkbox" data-fla="${esc(a.name)}" ${FLOFF.has(a.name) ? '' : 'checked'}>${esc(a.name)} <small class="hint">${esc(fmtS(a.s, 0))}</small></label>`).join('') +
       `</div><span style="display:flex;gap:4px;padding:2px 6px"><button type="button" class="btn" data-flb="on" style="height:22px;font-size:11px">모두 켜기</button><button type="button" class="btn" data-flb="off" style="height:22px;font-size:11px">모두 끄기</button></span>` : '');
 }
@@ -2009,7 +2009,7 @@ function gdetUpdate() {
 }
 function gmapShow() { const prov = $('gmap').value, vis = !!(M && M.gmap) && !!prov && (camMode === 'top' || camMode === '3d');
   if (M && M.gmap) M.gmap.visible = vis; if (M && M.gdet) M.gdet.visible = vis; if (vis) gdetSoon(); if (M && M.gcad) M.gcad.visible = camMode === 'top' || camMode === '3d'; try { terrApply(); } catch (e) { } $('gmAttr').hidden = !vis; $('gmAttr').textContent = prov && MAPS[prov] ? MAPS[prov].attr : '';
-  $('gmapL').title = M && M.gmapErr ? '⚠️ ' + M.gmapErr : M && M.gmap ? `${MAPS[prov].name} 조각 ${M.gmap.userData.gmap.n}개 (${MAPS[prov].tm ? '레벨' : '줌'} ${M.gmap.userData.gmap.z}) · 평면·3D 보기에서 보임 · 종류·좌표계는 🗂 단면층 메뉴` : '도면 위치를 지도에서 찾아 평면·3D 보기 바닥에 깝니다'; }
+  $('gmapL').title = M && M.gmapErr ? '⚠️ ' + M.gmapErr : M && M.gmap ? `${MAPS[prov].name} 조각 ${M.gmap.userData.gmap.n}개 (${MAPS[prov].tm ? '레벨' : '줌'} ${M.gmap.userData.gmap.z}) · 평면·3D 보기에서 보임 · 종류·좌표계는 ⚙️ 보기 설정` : '도면 위치를 지도에서 찾아 평면·3D 보기 바닥에 깝니다'; }
 $('gmType').value = localStorage.getItem(KEY + '.gmType') || 'y';
 $('gmCrs').value = localStorage.getItem(KEY + '.gmCrs') || '5186';
 try { XP.mount($('xpBtn'), { esc, API: (...a) => API(...a), proj: () => PROJ, from: () => $('vFrom').value, to: () => $('vTo').value, crs: () => $('gmCrs').value }); } catch (e) { console.warn('export3d', e); }
@@ -2824,7 +2824,7 @@ function tpfBranches(plan, prof, mainX, msg, half = 5.5) {
       shape: A.sectionShape('horse', W, H), vcB: H / 2, color: TPF_COL, join, userLine: true, same: false });
   }
   return out; }
-// 겹쳐 그리기: 올린 TPF 중심선을 청록색 선으로 (기준으로 쓰는 TPF는 이미 터널로 그렸으므로 뺌) — 🗂 단면층 '🛤 TPF 선형'
+// 겹쳐 그리기: 올린 TPF 중심선을 청록색 선으로 (기준으로 쓰는 TPF는 이미 터널로 그렸으므로 뺌) — ⚙️ 보기 설정 '🛤 TPF 선형'
 function tpfDraw() {
   if (!M) return; if (M.tpfG) { world.remove(M.tpfG); M.tpfG.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); M.tpfG = null; }
   const brIds = new Set((M.tpfBr || []).filter(b => !b.same).map(b => b.id));
@@ -3288,6 +3288,11 @@ GDR.mount(MODC);
 XLI.mount(MODC);
 
 TB.mount(document.querySelector('main .vbar'));
+// ⚙️ 보기 설정 창 (예전 🗂 단면층 드롭메뉴) — 모달이 아니라 띄워 둔 채 보기 화면을 보며 바꿀 수 있음, 다시 누르면 닫힘
+$('vsBtn').onclick = () => { const d = $('vsDlg'); if (d.open) d.close(); else d.show(); $('vsBtn').classList.toggle('on', d.open); };
+$('vsX').onclick = () => $('vsDlg').close();
+$('vsDlg').addEventListener('close', () => $('vsBtn').classList.remove('on'));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('vsDlg').open && !document.querySelector('dialog[open]:modal')) $('vsDlg').close(); });
 
 // 📲 앱 설치(서비스 워커) — 웹·Windows·Android·iOS 에서 홈 화면/시작 메뉴 앱으로. 앱 껍데기(apps/tauri)에서도 같은 화면을 씀
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => 0);
