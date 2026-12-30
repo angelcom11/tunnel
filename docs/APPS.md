@@ -28,7 +28,7 @@ GitHub에서 **Actions → apps → Run workflow**(또는 `v*` 태그 push) → 
 | 결과물 | 서명 |
 |---|---|
 | `tunnel-windows` (.exe NSIS — MSI는 한글 이름을 못 써서 만들지 않음) | 서명 없음 — 처음 실행 때 SmartScreen 경고가 뜰 수 있음 (코드 서명 인증서가 있으면 추가) |
-| `tunnel-android` (.apk) | 디버그 키 — 사내 배포용. Play 스토어는 업로드 키로 서명 |
+| `tunnel-android` (.apk, arm64·armv7 릴리스) | 저장소 비밀값 `ANDROID_KEYSTORE`(.jks를 base64)·`ANDROID_KEY_PASS`(키 별칭 `tunnel`)가 있으면 그 키 — 앱 업데이트가 이어짐. 없으면 빌드마다 임시 키(새 판은 지우고 다시 설치) |
 | `tunnel-ios` | 저장소 비밀값 `APPLE_DEVELOPMENT_TEAM`이 있으면 기기용 IPA, 없으면 시뮬레이터용 |
 
 로컬에서 만들 때 (Rust · Node 22 필요):

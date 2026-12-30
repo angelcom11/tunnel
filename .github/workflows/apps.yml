@@ -2,7 +2,7 @@
 # 앱은 껍데기(apps/tauri): 처음 한 번 서버 주소를 넣으면 그 서버의 /tunnel 화면을 그대로 엶 → 기기마다 분석 결과가 같음
 # 결과물은 실행(run) 페이지의 Artifacts 에서 받음. 서명:
 #  · Windows: 서명 없이 NSIS 설치 파일(.exe, 한글 이름 지원 — MSI(WiX)는 코드페이지 1252라 한글 이름을 못 씀) — 처음 실행 때 SmartScreen 경고가 뜰 수 있음
-#  · Android: 디버그 키로 서명한 APK (사내 배포용). Play 스토어용은 저장소 비밀값 ANDROID_KEYSTORE 등으로 서명 단계 추가
+#  · Android: 릴리스 APK(arm64·armv7) — 비밀값 ANDROID_KEYSTORE·ANDROID_KEY_PASS 가 있으면 그 키로, 없으면 임시 키로 서명
 #  · iOS: Apple 개발자 계정(팀 ID·인증서)이 있어야 기기용 IPA — 없으면 시뮬레이터용 앱만 만듦
 name: apps
 
@@ -52,11 +52,23 @@ jobs:
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           echo "ANDROID_HOME=$ANDROID_HOME NDK_HOME=$NDK_HOME"
           npx tauri android init --ci
-          npx tauri android build --apk --debug --target aarch64 --target armv7
+          npx tauri android build --apk --target aarch64 --target armv7
+      # 서명: 저장소 비밀값 ANDROID_KEYSTORE(base64 .jks)·ANDROID_KEY_PASS 가 있으면 그 키(앱 업데이트가 이어짐),
+      #       없으면 이번 빌드용 임시 키(설치는 되지만 다음 판을 덮어 설치하려면 지우고 다시 깔아야 함)
+      - name: sign
+        env: { KS: "${{ secrets.ANDROID_KEYSTORE }}", KP: "${{ secrets.ANDROID_KEY_PASS }}" }
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > /tmp/k.jks; else KP=tmp-$RANDOM$RANDOM; keytool -genkeypair -keystore /tmp/k.jks -storepass "$KP" -keypass "$KP" -alias tunnel -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=tunnel"; fi
+          A=$(find src-tauri/gen/android -name "*release-unsigned.apk" | head -1)
+          "$BT/zipalign" -f 4 "$A" /tmp/a.apk
+          "$BT/apksigner" sign --ks /tmp/k.jks --ks-pass "pass:$KP" --out "src-tauri/gen/android/tunnel-${GITHUB_REF_NAME}.apk" /tmp/a.apk
+          "$BT/apksigner" verify "src-tauri/gen/android/tunnel-${GITHUB_REF_NAME}.apk"
+          rm -f /tmp/k.jks
       - uses: actions/upload-artifact@v5
         with:
           name: tunnel-android
-          path: apps/tauri/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          path: apps/tauri/src-tauri/gen/android/tunnel-*.apk
 
   ios:
     runs-on: macos-latest
