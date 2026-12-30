@@ -85,8 +85,11 @@ def _scan(base, sig):
         with LOCK: RUN.discard(base)
 
 
+FMT = 'v2'   # 도곽 결과 모양이 바뀌면 올림 → 다음 목록 요청 때 다시 찾음 (v2 = 글자 칸 물음 글·같은 값)
+
+
 def _sig(base):
-    return str(len(_drawings(base)))
+    return FMT + ':' + str(len(_drawings(base)))
 
 
 def _kick(base, force=False):

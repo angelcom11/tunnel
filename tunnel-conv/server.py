@@ -1039,7 +1039,9 @@ class H(BaseHTTPRequestHandler):
         try:
             with open(p, encoding='utf-8') as f: cur = json.load(f)
         except FileNotFoundError: cur = {}
-        for k in ('dig', 'bound', 'cp'):
+        if 'lnDel' in b and not (isinstance(b['lnDel'], list) and len(b['lnDel']) <= 500 and all(isinstance(x, str) and len(x) <= 300 for x in b['lnDel'])):
+            raise Bad(400, '지운 선형 목록이 잘못되었습니다.')
+        for k in ('dig', 'bound', 'cp', 'lnDel'):   # lnDel = 🗑 지운 선형 이름 ('br:이름'·'ln:이름')
             if k in b: cur[k] = b[k]
         cur['by'] = me.get('uname', ''); cur['at'] = time.time()
         with open(p + '.tmp', 'w', encoding='utf-8') as f: json.dump(cur, f, ensure_ascii=False)

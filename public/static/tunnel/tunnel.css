@@ -67,10 +67,18 @@ details.pmenu{position:relative}details.pmenu>summary{list-style:none;cursor:poi
 .pv #prtPb .g{color:#2e6b22}.pv #prtPb .r{color:#c62828}.pv #prtPb .k{color:#8d5a3b}.pv #prtPb .pt{display:block;border-radius:2px;color:#fff;font-weight:700;text-shadow:0 0 2px #0008}
 .pv #prtHead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:12px;border-bottom:1.5px solid #333;padding:0 0 4px;margin-bottom:6px}.pv #prtHead b{font-size:15px}
 .pv #prtFoot{font-size:10px;color:#555;margin-top:4px;display:flex;justify-content:space-between}
-/* 🖼️ 인쇄 도곽 창 (frame.js) */
-dialog.fr-dlg{width:min(1000px,96vw)}.fr-dlg form{display:grid;gap:8px}.fr-bar,.fr-area,.fr-foot{display:flex;gap:6px;align-items:end;flex-wrap:wrap}.fr-bar select{min-width:260px;max-width:100%}
-.fr-prev{overflow:hidden;border:1px solid var(--line);border-radius:8px;background:#8a8f96;padding:3px}.fr-prev iframe{border:0;transform-origin:0 0;display:block;background:#8a8f96}
-#frSt{margin:0;min-height:1.3em}
+/* 🖼️ 인쇄 도곽 창 (frame.js) — 위 메뉴 고정 · 미리 보기는 남은 자리에 맞춤(스크롤 없음) · 오른쪽 ✏️ 도곽 글자 */
+dialog.fr-dlg{width:min(1320px,97vw);height:94vh;max-height:94vh;overflow:hidden;padding:10px 12px}dialog.fr-dlg[open]{display:flex}
+.fr-dlg form{display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;width:100%}.fr-dlg h3{margin:0}
+.fr-top{flex:none;display:grid;gap:4px}.fr-bar,.fr-area,.fr-foot{display:flex;gap:6px;align-items:end;flex-wrap:wrap}.fr-foot{align-items:center;flex:none}.fr-bar select{min-width:240px;max-width:100%}
+#frSt{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr-body{flex:1;min-height:0;display:flex;gap:8px}
+.fr-prev{flex:1;min-width:0;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:#8a8f96}.fr-prev iframe{position:absolute;border:0;transform-origin:0 0;display:block;background:transparent}
+.fr-side{width:300px;flex:none;display:flex;flex-direction:column;gap:4px;min-height:0;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--card2)}.fr-side[hidden]{display:none}
+.fr-sh{display:flex;align-items:center;justify-content:space-between;gap:6px}.fr-side>.hint{margin:0;font-size:11px}
+#frFl{flex:1;min-height:0;overflow:auto;display:grid;gap:3px;align-content:start}.fr-g{font-weight:700;font-size:12px;margin:6px 0 1px;color:var(--mut)}
+.fr-fi{display:grid;gap:1px;font-size:11.5px}.fr-fi>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fr-fi i{color:var(--mut);font-style:normal;font-size:10px}.fr-fi input{height:26px;width:100%}
+@media (max-width:820px){.fr-body{flex-direction:column}.fr-side{width:auto;height:34%}}
 #lead{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible}#lead line{stroke:var(--ink);stroke-opacity:.55;stroke-width:1}#lead circle{fill:var(--card);stroke:var(--ink);stroke-opacity:.7;stroke-width:1}.loff{visibility:hidden!important}
 .flagw{pointer-events:none}.flag{position:relative;left:50%;top:-50%;display:inline-flex;flex-direction:column;line-height:1.15;color:#fff;text-shadow:0 0 2px #0009;border-radius:0 5px 5px 0;padding:2px 7px 2px 5px;border-left:2px solid #37474f;font-size:11.5px;white-space:nowrap;box-shadow:0 1px 3px #0003}.flag small{font-size:10px;font-weight:600;opacity:.95}.flag small.st{font-weight:700}.lbl.cap{background:#fffde8;border-color:#e0c860;color:#4e3d00;font-size:11.5px;font-weight:600}.vbar .sep{width:1px;height:20px;background:var(--line);margin:0 2px}.vbar .btn{height:30px;padding:0 7px;font-size:12px}
 @media (max-width:1500px){.vbar .lab{display:none}.vbar .btn{padding:0 5px}}
@@ -383,3 +391,12 @@ dialog .dlgH :is(button,a,input,select,label),dialog .ca-top :is(button,a,input,
 .desk #authBtn,.desk #hdWho,.desk #admLink,.desk header .ttabs [data-tt=exc]{display:none!important}
 table.dk-t{width:100%;border-collapse:collapse;font-size:13px}.dk-t th,.dk-t td{padding:6px 8px;border-bottom:1px solid var(--line2);text-align:center}.dk-t td.l{text-align:left;word-break:break-all}
 #dkBtn.busy::after{content:' …';animation:dkb 1s steps(3) infinite}@keyframes dkb{50%{opacity:.3}}
+
+/* 🛤️ 선형 창 (예전 드롭다운) */
+dialog.ln-dlg{width:min(640px,calc(100vw - 24px))}.ln-list{display:grid;gap:2px;max-height:min(56vh,520px);overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px;background:var(--card)}.ln-list label{display:flex;gap:6px;align-items:center;font-size:12.5px;cursor:pointer}
+.ln-row{display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:6px}.ln-row:hover{background:var(--th)}.ln-row>label,label.ln-row{display:flex;align-items:center;gap:6px;flex:1;min-width:0;cursor:pointer;font-size:12.5px}
+.ln-row i{width:14px;height:10px;border-radius:2px;display:inline-block;flex:none}.ln-row b{white-space:nowrap}.ln-row .hint{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ln-row .btn{height:26px;padding:0 8px;flex:none}
+.ln-gone{display:flex;flex-wrap:wrap;gap:4px;align-items:center;border-top:1px solid var(--line);margin-top:6px;padding-top:6px;font-size:12px}.ln-chip{display:inline-flex;align-items:center;gap:3px;border:1px dashed var(--line);border-radius:6px;padding:1px 2px 1px 6px;color:var(--mut)}.ln-chip .btn{height:22px;padding:0 5px}
+/* ⚠️ 오류 메시지 한 줄 + 창 */
+#msg .msg-more{cursor:pointer;text-decoration:underline;text-underline-offset:3px;font-weight:600}#msg .msg-more:hover{opacity:.8}
+dialog.msg-dlg{width:min(760px,calc(100vw - 24px))}.msg-list{max-height:min(64vh,640px);overflow:auto;font-size:12.5px;line-height:1.55;display:grid;gap:3px}.msg-list>div{padding:4px 8px;border-radius:6px;background:var(--card2);border:1px solid var(--line)}.msg-list .e{color:var(--bad)}.msg-list>div::before{content:attr(data-i) ". ";color:var(--mut);font-weight:600}

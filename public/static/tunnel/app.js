@@ -19,7 +19,8 @@ import * as SDW from './sdraw.js';   // 🏗️ 구조물 도면 (중심선형 �
 import * as UR from './unrec.js';   // 🚫 인식불가도면 (못 읽은 도면만 골라 재인식·삭제)
 import * as PRT from './printview.js';   // 🖨️ 보기 화면 그대로 인쇄
 import * as FRM from './frame.js';
-import * as LF from './listfit.js';   // 📋 도면 파일·측량데이터 목록 = 2개씩 보이는 높이   // 🖼️ 인쇄 도곽 (모든 인쇄: 도곽 고르기·미리 보기)
+import * as LF from './listfit.js';
+import * as MSG from './msgbox.js';   // ⚠️ 긴 오류 목록 → '오류 메시지를 확인하세요' 한 줄 + 창   // 📋 도면 파일·측량데이터 목록 = 2개씩 보이는 높이   // 🖼️ 인쇄 도곽 (모든 인쇄: 도곽 고르기·미리 보기)
 import * as ICO from './iconpick.js';   // 🎨 터널관리 아이콘 고르기
 import * as QTY from './qty.js';   // 📊 구간별 지보 수량
 import * as GDR from './gendraw.js';   // 📄 터널 일반도 (시점~종점을 장마다 평면·종단·자료·구조물·표준단면)
@@ -32,6 +33,7 @@ import * as RG from './rgpu.js';   // 🖥️ 그리기 장치: 이 기기 그�
 import { toast } from './toast.js';
 
 const $ = id => document.getElementById(id);
+MSG.mount($('msg'));   // #msg 에 글을 넣기 전에
 const KEY = 'tunnel.v1';
 let PROJ = '', PJS = [], pjWant = localStorage.getItem('tunnel.v1.set') || '';   // 고른 프로젝트 id (비면 현장 도면) · 이 현장의 프로젝트 목록
 const isDrwSet = v => v === 'drw' || /^p:/.test(v || ''), drwVal = () => PROJ ? 'p:' + PROJ : 'drw';
@@ -526,18 +528,33 @@ function prepLines(defs, plan, prof, base, vc, msg) {
   return out;
 }
 function lnState() { try { return JSON.parse(localStorage.getItem(KEY + '.lnShow') || '{}'); } catch (e) { return {}; } }
-function lnOn(x) { const st = lnState(), k = x.key || 'br:' + x.name; return k in st ? st[k] : !x.same; }
+const lnDel = () => new Set(Array.isArray(EXTRA.lnDel) ? EXTRA.lnDel : []);   // 🗑 지운 선형 (현장·프로젝트 공유, extra.json) — 이름 기준 'br:이름' · 'ln:이름'
+const lnDk = x => x.key ? 'ln:' + x.name : 'br:' + x.name;
+function lnOn(x) { if (lnDel().has(lnDk(x))) return false; const st = lnState(), k = x.key || 'br:' + x.name; return k in st ? st[k] : !x.same; }
+let LNIT = [];
 function lnMenu(BR, XL) {
-  const it = [...BR.map(b => ({ k: 'br:' + b.name, on: lnOn(b), c: '#9fb7d6', t: `${b.name} · ${f3(b.len, 1)}m${b.J ? ` · 본선 ${fmtS(b.J.s, 1)} 접속` : ''}` })),
-    ...XL.map(l => ({ k: l.key, on: lnOn(l), c: l.color, t: `${l.name} · ${f3(l.len, 0)}m · ${fmtS(l.s0, 0)}~${fmtS(l.s1, 0)}${l.same ? ' · 본선과 같은 자리' : l.cont ? ' · 본선 끝에서 이어짐' : ''}` }))];
-  $('lnList').innerHTML = '<label><input type="checkbox" checked disabled><i style="background:#d32f2f"></i>본선</label>' + (it.length ? it.map(x => `<label title="${esc(x.t)}"><input type="checkbox" data-k="${esc(x.k)}" ${x.on ? 'checked' : ''}><i style="background:${x.c}"></i>${esc(x.t)}</label>`).join('') : '<span class="hint" style="font-size:11px;padding:2px 6px">다른 선형이 없습니다 — 도면의 상선·하선 같은 선이나 ⑤ 선형 추가</span>');
+  const it = [...BR.map(b => ({ k: 'br:' + b.name, d: 'br:' + b.name, on: lnOn(b), c: '#9fb7d6', n: b.name, t: `${f3(b.len, 1)}m${b.J ? ` · 본선 ${fmtS(b.J.s, 1)} 접속` : ' · 본선과 떨어져 있음'}` })),
+    ...XL.map(l => ({ k: l.key, d: 'ln:' + l.name, on: lnOn(l), c: l.color, n: l.name, t: `${f3(l.len, 0)}m · ${fmtS(l.s0, 0)}~${fmtS(l.s1, 0)}${l.same ? ' · 본선과 같은 자리' : l.cont ? ' · 본선 끝에서 이어짐' : ''}` }))];
+  LNIT = it; const mg = canMgr();
+  $('lnList').innerHTML = '<label class="ln-row"><input type="checkbox" checked disabled><i style="background:#d32f2f"></i><b>본선</b><span class="hint"></span></label>' + (it.length ? it.map(x => `<div class="ln-row"><label title="${esc(x.n + ' · ' + x.t)}"><input type="checkbox" data-k="${esc(x.k)}" ${x.on ? 'checked' : ''}><i style="background:${x.c}"></i><b>${esc(x.n)}</b><span class="hint">${esc(x.t)}</span></label>${mg ? `<button class="btn" type="button" data-lndel="${esc(x.d)}" title="이 선형을 지움 — 그리지 않고 경고도 띄우지 않음 (되돌릴 수 있음)">🗑</button>` : ''}</div>`).join('') : '<span class="hint" style="font-size:11px;padding:2px 6px">다른 선형이 없습니다 — 도면의 상선·하선 같은 선이나 ⑤ 선형 추가</span>');
   $('lnList').insertAdjacentHTML('beforeend', `<div style="border-top:1px solid var(--line2,#dde3ea);margin-top:4px;padding:6px 4px 2px;display:flex;flex-wrap:wrap;gap:4px;align-items:center" title="종단이 없는 상선·하선(단선병렬)을 본선 종단 높이에 터널로 그림 — 단선 터널 단면 폭·높이(m)를 넣어야 그립니다"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="lnTube" ${localStorage.getItem(KEY + '.lnTube') === '1' ? 'checked' : ''}> 🚇 상·하선 터널로</label><span style="font-size:11px">폭</span><input id="lnW" type="number" step="0.01" min="0" style="width:58px" placeholder="m" value="${esc(localStorage.getItem(KEY + '.lnW') || '')}"><span style="font-size:11px">높이</span><input id="lnH" type="number" step="0.01" min="0" style="width:58px" placeholder="m" value="${esc(localStorage.getItem(KEY + '.lnH') || '')}"></div>`);
-  $('lnMenu').querySelector('summary').textContent = `🛤️ 선형 ${1 + it.filter(x => x.on).length}/${1 + it.length} ▾`;
+  const gone = [...lnDel()];
+  $('lnGone').innerHTML = gone.length ? `<div class="ln-gone"><b>🗑 지운 선형 ${gone.length}개</b>${gone.map(k => `<span class="ln-chip">${esc(k.replace(/^(br|ln):/, ''))}${mg ? `<button class="btn" type="button" data-lnback="${esc(k)}" title="되돌리기">↩</button>` : ''}</span>`).join('')}${mg && gone.length > 1 ? '<button class="btn" type="button" data-lnback="*">↩ 모두 되돌리기</button>' : ''}</div>` : '';
+  const n = 1 + it.filter(x => x.on).length;
+  $('lnBtn').textContent = `🛤️ 선형 ${n}/${1 + it.length}`; $('lnSum').textContent = `그리는 선형 ${n}개 / 전체 ${1 + it.length}개${gone.length ? ` · 지운 것 ${gone.length}개` : ''}`;
 }
-$('lnList').addEventListener('change', e => { if (['lnTube', 'lnW', 'lnH'].includes(e.target.id)) { localStorage.setItem(KEY + '.lnTube', $('lnTube').checked ? '1' : '0'); localStorage.setItem(KEY + '.lnW', $('lnW').value); localStorage.setItem(KEY + '.lnH', $('lnH').value);
-    if ($('lnTube').checked && !(+$('lnW').value > 0 && +$('lnH').value > 0)) toastMsg('🚇 단선 터널 폭·높이(m)를 넣으면 상·하선을 터널로 그립니다'); build(); return; }
-  const k = e.target.dataset.k; if (!k) return; const st = lnState(); st[k] = e.target.checked; localStorage.setItem(KEY + '.lnShow', JSON.stringify(st)); build(); });
-document.addEventListener('click', e => { const d = $('lnMenu'); if (d.open && !d.contains(e.target)) d.open = false; });
+$('lnBtn').onclick = () => { const d = $('lnDlg'); if (d.open) d.close(); else d.show(); $('lnBtn').classList.toggle('on', d.open); };
+$('lnX').onclick = () => $('lnDlg').close();
+$('lnDlg').addEventListener('close', () => $('lnBtn').classList.remove('on'));
+$('lnDlg').addEventListener('click', async e => {
+  const del = e.target.closest('[data-lndel]'), back = e.target.closest('[data-lnback]'); if (!del && !back) return;
+  const cur = lnDel(); let next;
+  if (del) { const k = del.dataset.lndel, nm = k.replace(/^(br|ln):/, '');
+    if (!confirm(`'${nm}' 선형을 지울까요?\n\n그리지 않고 이 선형에 대한 경고도 띄우지 않습니다. 이 현장${PROJ ? '(프로젝트)' : ''}을 보는 모든 사람에게 적용되고, 선형 창 아래에서 되돌릴 수 있습니다.`)) return;
+    next = [...cur, k]; }
+  else next = back.dataset.lnback === '*' ? [] : [...cur].filter(k => k !== back.dataset.lnback);
+  try { await extraSave({ lnDel: next }); toastMsg(del ? `🗑 '${del.dataset.lndel.replace(/^(br|ln):/, '')}' 선형을 지웠습니다` : '↩ 선형을 되돌렸습니다'); build(); }
+  catch (err) { toastMsg('⚠️ ' + err.message); } });
 function drawLines(XL, vf, vt, dev, p00, plan, vc = 0) {
   M.lnPts = []; const tw = +$('lnW').value, th = +$('lnH').value, tube = $('lnTube').checked && tw > 0 && th > 0 && !dev, tsh = tube ? A.sectionShape('horse', tw, th) : null;
   for (const l of XL) {
@@ -632,9 +649,10 @@ async function build0() {
   // 갈래 구간(경사갱·연결통로): 시점(또는 종점)을 본선 중심선에 투영해 접속 측점
   let TB = []; try { TB = tpfBranches(plan, prof, tpfB, msg, W / 2); } catch (e) { console.warn('tpf 갈래', e); }
   const XLd = (d.lines || []).filter(l => (l.plan || '').trim()), brDefs = (d.branches || []).concat(XLd.filter(l => (l.prof || '').trim()).map(l => ({ ...l, kind: l.kind || '선형', userLine: true })), TB.filter(b => !b.same));
-  M0W = W; const BR0 = !dev && brDefs.length ? prepBranches(brDefs, plan, at, isStd, msg) : [];
+  const DELn = lnDel();   // 🗑 지운 선형은 계산·경고에서 뺌
+  M0W = W; const BR0 = !dev && brDefs.length ? prepBranches(brDefs.filter(b => !DELn.has('br:' + b.name)), plan, at, isStd, msg) : [];
   if (dev && TB.some(b => !b.same)) msg.push(`<div class="o">ℹ️ 📈 종단 보기는 본선만 폅니다 — 고른 다른 TPF 선형(${TB.filter(b => !b.same).map(b => esc(b.name)).join(', ')})은 🧊 3D·🗺️ 평면 보기에서 보입니다.</div>`);
-  const XL0 = prepLines(XLd.filter(l => !(l.prof || '').trim()), plan, prof, base, vc, msg);
+  const XL0 = prepLines(XLd.filter(l => !(l.prof || '').trim() && !DELn.has('ln:' + l.name)), plan, prof, base, vc, msg);
   lnMenu(BR0, XL0, !!(d.branches && d.branches.length));
   const BR = BR0.filter(b => lnOn(b)), XLs = XL0.filter(l => lnOn(l));
   if (BR.length && fromDrw && !drwView && !$('vFrom').value && !$('vTo').value) { const j = BR.find(b => b.J); if (j) { $('vFrom').value = fmtS(j.J.s - 400, 0); $('vTo').value = fmtS(j.J.s + 400, 0); } }

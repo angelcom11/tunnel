@@ -5,7 +5,7 @@
   ② 층 도곽: 도곽 층(같은 이름 규칙)의 닫힌 사각형 중 용지 비인 가장 큰 것 → 그 안의 도곽 층 개체
      글자는 도면마다 다를 수 있어 같은 도곽을 쓰는 도면 2장 이상에서 같은 자리에 같은 글자일 때만 남김 (1장뿐이면 선만)
 · 내용 자리 = 안쪽 테두리 안에서 도곽 선·글자가 지나지 않는 가장 큰 빈 사각형 (표제란·결재란 칸을 피함)
-· 블록 속성 자리(ATTDEF)는 글자 칸으로 넘김 → 인쇄 때 가장 큰 칸 = 제목, 다음 = 부제(현장·구간), 나머지는 비움
+· 블록 속성 자리(ATTDEF)는 글자 칸으로 넘김 → 인쇄 때 가장 큰 칸 = 제목, 다음 = 부제(현장·구간), 나머지는 도면 2장 이상에서 같은 속성값으로 채우고(공사명·회사 등) 인쇄 창에서 고쳐 씀
 · 그림이 똑같은 도곽(이름만 다른 블록)은 하나로 합침 · 현장마다 여러 도곽이 있으면 쓰인 도면 수가 많은 것이 기본
 따로 된 프로세스로 부름: python dx_frame.py job.json 출력폴더 → 출력폴더/frames.json + <id>.svg"""
 import hashlib, json, os, re, sys
@@ -165,8 +165,19 @@ def area(ents, box):
     return [round(float(v), 5) for v in ((x0 - box[0]) / W, (y0 - box[1]) / H, (x1 - box[0]) / W, (y1 - box[1]) / H)], why
 
 
-def fields(ents, box):
-    """블록 속성 자리 → [{tag, x, y, h(도곽 높이 비), a: start|middle|end, r(도)}] (도곽 아래쪽 y 가 0) — 큰 글자 순"""
+def attvals(doc, name):
+    """도면에 끼운 도곽 블록의 속성값 {tag: 글자} (첫 INSERT)"""
+    for sp in [doc.modelspace()] + [l for l in doc.layouts if not l.is_modelspace]:
+        for e in sp.query('INSERT'):
+            if e.dxf.name == name:
+                try: return {a.dxf.tag: (a.dxf.text or '').strip() for a in e.attribs}
+                except Exception: return {}
+    return {}
+
+
+def fields(ents, box, common=None, sample=None):
+    """블록 속성 자리 → [{tag, p(물음 글), x, y, h(도곽 높이 비), a: start|middle|end, v: base|bottom|middle|top, r(도), val(도면 2장 이상 같은 값), ex(한 장 예)}]
+    (도곽 아래쪽 y 가 0) — 큰 글자 순"""
     W, H = box[2] - box[0], box[3] - box[1]; out = []
     for e in ents:
         if e.dxftype() != 'ATTDEF': continue
@@ -174,7 +185,8 @@ def fields(ents, box):
             ha = e.dxf.get('halign', 0); va = e.dxf.get('valign', 0)
             p = e.dxf.align_point if (ha or va) and e.dxf.hasattr('align_point') else e.dxf.insert
             a = {1: 'middle', 2: 'end', 4: 'middle'}.get(ha, 'start')
-            out.append(dict(tag=e.dxf.tag, x=round((p.x - box[0]) / W, 5), y=round((p.y - box[1]) / H, 5), h=round(e.dxf.height / H, 5), a=a,
+            t = e.dxf.tag
+            out.append(dict(tag=t, p=(e.dxf.get('prompt') or '').strip(), val=(common or {}).get(t, ''), ex=(sample or {}).get(t, ''), x=round((p.x - box[0]) / W, 5), y=round((p.y - box[1]) / H, 5), h=round(e.dxf.height / H, 5), a=a,
                             v={0: 'base', 1: 'bottom', 2: 'middle', 3: 'top'}.get(va, 'base'), r=round(e.dxf.get('rotation', 0) or 0, 2)))
         except Exception:
             pass
@@ -222,6 +234,7 @@ def scan(files, out, log=print):
         if not fr: continue
         g = G.setdefault(fr['sig'], dict(fr, files=[], texts=None, doc=None, ents=None))
         g['files'].append(name)
+        if fr['kind'] == 'block': g.setdefault('attv', []).append(attvals(doc, fr['name']))
         ents = entities(doc, fr)
         if fr['kind'] == 'layer':
             T = _texts(ents, fr['box'])
@@ -237,6 +250,8 @@ def scan(files, out, log=print):
                 ents = [e for e in ents if e.dxftype() not in ('TEXT', 'MTEXT') or (_texts([e], box) and _texts([e], box) <= keep)]
                 note = '글자는 도면 2장 이상에서 같은 것만' if len(g['files']) >= 2 else '도면 1장뿐이라 선만 (글자는 도면마다 다를 수 있음)'
             ar, why = area(ents, box)
+            AV = g.get('attv') or []   # 속성값: 도면 2장 이상에서 같은 값만 채움 (도면번호처럼 장마다 다른 값은 비움)
+            common = {t: v for t, v in AV[0].items() if v and all(d.get(t) == v for d in AV[1:])} if len(AV) >= 2 else {}
             S = svg(g['doc'], [e for e in ents if e.dxftype() != 'ATTDEF'], box)
             fid = hashlib.md5(S.encode()).hexdigest()[:10]   # 그림이 같으면 같은 id → 이름만 다른 블록은 하나로
             same = next((r for r in res if r['id'] == fid), None)
@@ -247,7 +262,7 @@ def scan(files, out, log=print):
             with open(os.path.join(out, fid + '.svg'), 'w', encoding='utf-8') as f:
                 f.write(S)
             res.append(dict(id=fid, name=g['name'], names=[g['name']], kind=g['kind'], w=round(box[2] - box[0], 3), h=round(box[3] - box[1], 3), area=ar,
-                            fields=fields(ents, box), why=why + (' · ' + note if note else ''), count=len(g['files']), src=g['files'][:3]))
+                            fields=fields(ents, box, common, AV[0] if AV else None), why=why + (' · ' + note if note else ''), count=len(g['files']), src=g['files'][:3]))
         except Exception as e:
             log(f'도곽 그림 실패 {g["name"]}: {str(e)[:150]}')
     res.sort(key=lambda r: -r['count'])

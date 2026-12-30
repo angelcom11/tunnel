@@ -60,6 +60,21 @@ ck('내용 자리가 오른쪽 표제란(35000) 왼쪽', a2[2] <= 35000 / 42000 
 sv = open(os.path.join(out, R[0]['id'] + '.svg'), encoding='utf-8').read()
 ck('같은 글자(발주처)만 남고 도면마다 다른 글자(도면번호)는 빠짐', sv.count('<path') >= 4 and '도면 2장 이상' in R[0]['why'], R[0]['why'])
 
+# ④ 블록 속성값: 2장에서 같은 값(공사명)만 채우고 장마다 다른 값(도면번호)은 비움
+bp = []
+for k in range(2):
+    d4 = ezdxf.new(); b4 = d4.blocks.new('FRAME_A')
+    b4.add_lwpolyline([(0, 0), (420, 0), (420, 297), (0, 297)], close=True)
+    b4.add_attdef('PROJ', (300, 20), dxfattribs={'height': 3, 'prompt': '공사명'}); b4.add_attdef('DWGNO', (380, 20), dxfattribs={'height': 3})
+    r4 = d4.modelspace().add_blockref('FRAME_A', (0, 0)); r4.add_auto_attribs({'PROJ': 'GTX-B 2공구', 'DWGNO': f'C-{k + 1:03d}'})
+    q = os.path.join(tempfile.mkdtemp(), f'b{k}.dxf'); d4.saveas(q); bp.append(q)
+R4 = dx_frame.scan([('a', 'A.dxf', bp[0]), ('b', 'B.dxf', bp[1])], tempfile.mkdtemp())
+F4 = {f['tag']: f for f in R4[0]['fields']}
+ck('속성값: 같은 값(공사명)은 채움', F4['PROJ']['val'] == 'GTX-B 2공구' and F4['PROJ']['p'] == '공사명', F4['PROJ'])
+ck('속성값: 장마다 다른 값(도면번호)은 비움 · 예시로만', F4['DWGNO']['val'] == '' and F4['DWGNO']['ex'] == 'C-001', F4['DWGNO'])
+R5 = dx_frame.scan([('a', 'A.dxf', bp[0])], tempfile.mkdtemp())
+ck('도면 1장뿐이면 값을 채우지 않음 (근거 하나)', all(f['val'] == '' for f in R5[0]['fields']))
+
 # ③ 도곽 없는 도면
 d3 = ezdxf.new(); d3.modelspace().add_line((0, 0), (100, 50))
 ck('도곽 없는 도면 = 없음', dx_frame.find(d3) is None)
