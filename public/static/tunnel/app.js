@@ -3325,6 +3325,9 @@ $('stBtn').onclick = () => { ST.sync(); $('stDlg').showModal(); };
 $('stX').onclick = () => $('stDlg').close();
 $('stDlg').addEventListener('click', e => { if (e.target === $('stDlg')) $('stDlg').close(); });
 new MutationObserver(R => { if ($('stDlg').open && R.some(r => r.target.classList && r.target.classList.contains('card'))) ST.sync(); }).observe($('stView'), { attributes: true, attributeFilter: ['hidden'], subtree: true });   // 카드가 생기거나 없어질 때만
+$('ptBtn').onclick = () => $('ptDlg').showModal();   // 🧱 지보패턴 연장 (표는 build 때 늘 채워 둠)
+$('ptX').onclick = () => $('ptDlg').close();
+$('ptDlg').addEventListener('click', e => { if (e.target === $('ptDlg')) $('ptDlg').close(); });
 $('vsBtn').onclick = () => { const d = $('vsDlg'); if (d.open) d.close(); else d.show(); $('vsBtn').classList.toggle('on', d.open); };
 $('vsX').onclick = () => $('vsDlg').close();
 $('vsDlg').addEventListener('close', () => $('vsBtn').classList.remove('on'));

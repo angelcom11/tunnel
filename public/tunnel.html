@@ -22,7 +22,7 @@
       <div class="tgrp" data-g="map" aria-label="지도·단면층·선형"><span class="tg-h" title="끌어서 메뉴 묶음 옮기기 · 두 번 누르면 처음 순서로">⠿</span><label class="f" id="gmapL" title="도면 위치를 지도에서 찾아 평면·3D 보기 바닥에 깝니다 (지적도 도면이 없으면 처음부터 켬). 종류·좌표계는 🗂 단면층 메뉴">🛰️ <select id="gmap"><option value="">지도 끄기</option><option value="google">구글지도</option><option value="vworld">브이월드</option><option value="naver">네이버지도</option><option value="kakao">카카오지도</option><option value="ngii">국토정보플랫폼 항공사진</option></select></label>
       <button class="btn" id="vsBtn" type="button" title="보기 설정 — 측점·지표면·지도·지형·색·공구 경계·연동·빠른 보기 등을 한 화면에서 켜고 끔">⚙️ 보기 설정</button><details class="pmenu" id="lyMenu"><summary class="btn" title="터널 단면 층을 켜고 끔 (표준단면 자료일 때)">🧱 단면층(표준) ▾</summary><div class="pm-list" id="lyWrap"><div id="lyList"></div><div id="lyFl"></div></div></details><details class="pmenu" id="lnMenu"><summary class="btn" title="본선 말고 도면·입력에 있는 다른 선형(상선·하선·경사갱 등)을 켜고 끔">🛤️ 선형 ▾</summary><div class="pm-list" id="lnList"><span class="hint" style="font-size:11px;padding:2px 6px">다른 선형이 없습니다</span></div></details>
       </div>
-      <div class="tgrp" data-g="out" aria-label="지보 수량·일반도"><span class="tg-h" title="끌어서 메뉴 묶음 옮기기 · 두 번 누르면 처음 순서로">⠿</span><button class="btn" id="qtyBtn" title="구간(공구·보기 구간·갈래)별 지보패턴 종류·구간 수·연장과 굴진 횟수·강지보·록볼트 개수, 숏크리트·라이닝·굴착량">📊 지보 수량</button><button class="btn" id="gdBtn" title="시점·종점·분할 간격으로 나눈 터널 일반도(평면·종단·종단 자료·주요 구조물·터널 표준단면)">📄 일반도</button><button class="btn" id="stBtn" type="button" title="구조물 — 표준단면·지보패턴 · 구조물 일반도 · 부속 구조물 표준도 · 구조물 도면을 한 창에서">🏗️ 구조물</button>
+      <div class="tgrp" data-g="out" aria-label="지보 수량·일반도"><span class="tg-h" title="끌어서 메뉴 묶음 옮기기 · 두 번 누르면 처음 순서로">⠿</span><button class="btn" id="qtyBtn" title="구간(공구·보기 구간·갈래)별 지보패턴 종류·구간 수·연장과 굴진 횟수·강지보·록볼트 개수, 숏크리트·라이닝·굴착량">📊 지보 수량</button><button class="btn" id="gdBtn" title="시점·종점·분할 간격으로 나눈 터널 일반도(평면·종단·종단 자료·주요 구조물·터널 표준단면)">📄 일반도</button><button class="btn" id="stBtn" type="button" title="구조물 — 표준단면·지보패턴 · 구조물 일반도 · 부속 구조물 표준도 · 구조물 도면을 한 창에서">🏗️ 구조물</button><button class="btn" id="ptBtn" type="button" title="보기 구간의 지보패턴별 연장 표">🧱 지보패턴 연장</button>
       </div>
       <div class="tgrp" data-g="range" aria-label="바로 가기·구간"><span class="tg-h" title="끌어서 메뉴 묶음 옮기기 · 두 번 누르면 처음 순서로">⠿</span><select id="jump" title="바로 가기" style="max-width:118px"><option value="">전체</option></select>
       <span class="lab">구간</span><input type="text" id="vFrom" placeholder="처음" style="width:70px"><span>~</span><input type="text" id="vTo" placeholder="끝" style="width:70px"><button class="btn" id="vApply">적용</button>
@@ -95,9 +95,6 @@
   <div class="card"><h2>📐 선형 범례 · 암반분류 <span class="sp"></span><span class="hint" id="lgCap">🚇 터널관리 보기 구간 기준 · 지보패턴·적용단면·암반이 바뀌는 곳에서 끊음 (같은 값이 이어지면 한 줄)</span></h2><div class="tw" style="max-height:340px"><table id="lgTbl"></table></div><p class="hint" id="lgNote" style="margin:6px 0 0"></p></div>
 </section>
 
-<div class="out">
-  <div class="card"><h2>🧱 지보패턴 연장 <span class="sp"></span><span class="hint">보기 구간 기준</span></h2><div class="tw" style="max-height:300px"><table id="patTbl"></table></div></div>
-</div>
 <footer>터널관리 시험판 · 만든이 : 박순환</footer>
 
 <script type="module" src="/static/tunnel/app.js"></script>
@@ -203,6 +200,9 @@
     <div class="sd-wrap"><div><div id="sdInfo" class="tw sd-info" style="max-height:none"></div></div><div><div id="sdViews" class="sd-views"></div></div></div><div id="sdTabs"></div></div>
   </div>
   <p class="hint" id="stNone" hidden>도면에서 읽은 구조물·표준단면 자료가 없습니다.</p></div></dialog>
+<dialog id="ptDlg" class="dlg" style="width:min(1100px,98vw)">
+  <div class="dlgH"><b>🧱 지보패턴 연장</b><span class="hint">🚇 보기 구간 기준</span><span style="flex:1"></span><button class="btn" id="ptX" type="button">✖ 닫기</button></div>
+  <div id="ptView"><div class="tw"><table id="patTbl"></table></div></div></dialog>
 <dialog id="gdDlg" class="dlg" style="width:min(1500px,98vw)">
   <div class="dlgH"><b>📄 터널 일반도</b><span class="hint" id="gdNo"></span><span style="flex:1"></span>
     <button class="btn pri" id="gdPrint" title="체크한 장을 인쇄 창으로 (PDF로 저장 가능)">🖨️ 인쇄·PDF</button><button class="btn" id="gdSvg" title="지금 보는 장을 SVG 파일로">⬇️ SVG</button><button class="btn" id="gdGeo" title="필지 좌표 GeoJSON 파일">⬇️ GeoJSON</button><button class="btn" id="gdX">✖ 닫기</button></div>
