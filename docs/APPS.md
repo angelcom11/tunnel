@@ -6,8 +6,8 @@
 |---|---|---|
 | 🌐 웹 | 브라우저로 `https://서버/tunnel` | 바로 (서비스 워커 `public/sw.js` — 다시 열 때 화면 파일을 보관본에서) |
 | 🌐 웹 앱 설치 | 크롬·엣지 주소창의 설치 버튼, 안드로이드 '홈 화면에 추가', 아이폰 사파리 '공유 → 홈 화면에 추가' | 바로 (`/tunnel/manifest.webmanifest`) |
-| 🪟 Windows | 설치 파일(.exe · .msi) | `apps/tauri` → GitHub Actions `apps` (windows-latest) |
-| 🤖 Android | APK | `apps/tauri` → GitHub Actions `apps` (Android SDK 35 · NDK 27) |
+| 🪟 Windows | 설치 파일(.exe) | `apps/tauri` → GitHub Actions `apps` (windows-latest) |
+| 🤖 Android | APK | `apps/tauri` → GitHub Actions `apps` (러너에 깔린 Android SDK · NDK) |
 | 🍎 iOS | IPA (Apple 개발자 계정 필요) | `apps/tauri` → GitHub Actions `apps` (macos-latest) |
 
 ## 앱 껍데기 (`apps/tauri`, Tauri 2)
@@ -27,7 +27,7 @@ GitHub에서 **Actions → apps → Run workflow**(또는 `v*` 태그 push) → 
 
 | 결과물 | 서명 |
 |---|---|
-| `tunnel-windows` (.exe NSIS · .msi) | 서명 없음 — 처음 실행 때 SmartScreen 경고가 뜰 수 있음 (코드 서명 인증서가 있으면 추가) |
+| `tunnel-windows` (.exe NSIS — MSI는 한글 이름을 못 써서 만들지 않음) | 서명 없음 — 처음 실행 때 SmartScreen 경고가 뜰 수 있음 (코드 서명 인증서가 있으면 추가) |
 | `tunnel-android` (.apk) | 디버그 키 — 사내 배포용. Play 스토어는 업로드 키로 서명 |
 | `tunnel-ios` | 저장소 비밀값 `APPLE_DEVELOPMENT_TEAM`이 있으면 기기용 IPA, 없으면 시뮬레이터용 |
 
