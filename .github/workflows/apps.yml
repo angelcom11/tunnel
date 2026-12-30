@@ -47,10 +47,12 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci || npm install
       - run: npx tauri icon ../../public/static/tunnel/icons/E/icon-512.png
-      - run: npx tauri android init --ci
-        env: { NDK_HOME: "${{ env.ANDROID_NDK_LATEST_HOME }}" }
-      - run: npx tauri android build --apk --debug --target aarch64 --target armv7
-        env: { NDK_HOME: "${{ env.ANDROID_NDK_LATEST_HOME }}" }
+      # NDK_HOME = 러너 환경 변수(ANDROID_NDK_LATEST_HOME) — ${{ env.* }} 로는 안 보여 셸에서 넘김
+      - run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          echo "ANDROID_HOME=$ANDROID_HOME NDK_HOME=$NDK_HOME"
+          npx tauri android init --ci
+          npx tauri android build --apk --debug --target aarch64 --target armv7
       - uses: actions/upload-artifact@v5
         with:
           name: tunnel-android
