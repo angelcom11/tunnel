@@ -27,7 +27,7 @@ services:
       start_period: 20s
 
   app:
-    image: ghcr.io/angelcom11/tunnel:${TUNNEL_VERSION:-1.0.2-beta}
+    image: ghcr.io/angelcom11/tunnel:${TUNNEL_VERSION:-1.0.0}
     build: .
     container_name: tunnel-app
     restart: unless-stopped
@@ -47,7 +47,7 @@ services:
 
   # 도면 서비스 — DWG→DXF 변환(LibreDWG) · 선형·데이터 추출(ezdxf). 밖으로 포트를 열지 않고 app 이 /api/tunnel 로 넘김
   tunnel-conv:
-    image: ghcr.io/angelcom11/tunnel-conv:${TUNNEL_VERSION:-1.0.2-beta}
+    image: ghcr.io/angelcom11/tunnel-conv:${TUNNEL_VERSION:-1.0.0}
     build: ./tunnel-conv
     container_name: tunnel-conv
     restart: unless-stopped
@@ -63,7 +63,7 @@ services:
   #    없으면 앱의 💻 GPU 창에 '서버 그래픽 카드 — 지금 쓸 수 없음'으로 나오고 이 기기 그래픽 카드로 그림
   tunnel-render:
     profiles: ["gpu"]
-    image: ghcr.io/angelcom11/tunnel-render:${TUNNEL_VERSION:-1.0.2-beta}
+    image: ghcr.io/angelcom11/tunnel-render:${TUNNEL_VERSION:-1.0.0}
     build:
       context: ./tunnel-render
       args:

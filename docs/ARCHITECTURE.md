@@ -1,6 +1,6 @@
 # 🚇 터널관리 — 전체 설명서
 
-만든이 : 박순환 · 판 1.0.2-beta · 모듈별 파일 지도는 [MODULES.md](MODULES.md), 앱 만들기는 [APPS.md](APPS.md)
+만든이 : 박순환 · 판 1.0.0 · 모듈별 파일 지도는 [MODULES.md](MODULES.md), 앱 만들기는 [APPS.md](APPS.md)
 
 ## 1. 원칙 — 정확도
 

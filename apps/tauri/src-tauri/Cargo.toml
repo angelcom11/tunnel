@@ -1,6 +1,6 @@
 [package]
 name = "tunnel-app"
-version = "1.0.2"
+version = "1.0.0"
 description = "터널관리 앱 껍데기 (Windows · Android · iOS) — 서버의 /tunnel 화면을 그대로 엶"
 authors = ["박순환"]
 edition = "2021"
