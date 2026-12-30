@@ -62,7 +62,7 @@ export function draw3D(st, H) {
       const prof = [[sp[0] + .05, f.v - (f.t || .2)], [sp[1] - .05, f.v - (f.t || .2)], [sp[1] - .05, f.v], [sp[0] + .05, f.v]];
       for (let i = 0; i < n; i++) tag(new THREE.Mesh(extrude(prof, P(S[i]), P(S[i + 1])), mat(FLC[k % FLC.length], .75, true)));
       const sm = (a0 + a1) / 2, q = at(sm), z = baseEL(st, sm, at).z + f.v;
-      tag(label(`${f.name || (k + 1) + '층'} · 바닥 EL ${z.toFixed(2)}`, 'acc', P3(q.N, q.E, z + 1.2))); });
+      tag(label(H.dev || H.hsel ? `${f.name || (k + 1) + '층'} · 바닥 EL ${z.toFixed(2)}` : (f.name || (k + 1) + '층'), 'acc', P3(q.N, q.E, z + 1.2))); });
     if (isFinite(sec.railTop)) { const pts = S.map(s => { const q = at(s); return P3(q.N, q.E, baseEL(st, s, at).z + sec.railTop); }); tag(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x555555 }))); }
   }
   const near = !(st.s1 < H.r0 - 200 || st.s0 > H.r1 + 200);
@@ -79,10 +79,10 @@ export function draw3D(st, H) {
       cyl(cut, sh.top, 0xa89f91, .5);
       if (sh.up && sh.up.z > sh.top + .05) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r + 1, r + 1, sh.up.z - sh.top, 48), mat(0x6d6d6d, .8, true)); m.position.copy(P3(C.N, C.E, (sh.top + sh.up.z) / 2)); tag(m); }
       const rg = new THREE.Mesh(new THREE.TorusGeometry(r, .35, 6, 48), SMat({ color: 0x8a6a3a })); rg.rotation.x = Math.PI / 2; rg.position.copy(P3(C.N, C.E, sh.top)); tag(rg);
-      tag(label(`${sh.name || sh.lab || '수직구'} · D ${sh.D}m · EL ${sh.bot.toFixed(2)} ~ ${sh.top.toFixed(2)}${isFinite(sh.cut) ? ` · 개착/터널 ${sh.cut.toFixed(2)}` : ''}`, 'acc', P3(C.N, C.E, (sh.up ? sh.up.z : sh.top) + 4)));
+      tag(label(!(H.dev || H.hsel) ? (sh.name || sh.lab || '수직구') : `${sh.name || sh.lab || '수직구'} · D ${sh.D}m · EL ${sh.bot.toFixed(2)} ~ ${sh.top.toFixed(2)}${isFinite(sh.cut) ? ` · 개착/터널 ${sh.cut.toFixed(2)}` : ''}`, 'acc', P3(C.N, C.E, (sh.up ? sh.up.z : sh.top) + 4)));
     } else if (pz) {   // 수직구 단면이 없음 → 평면 자리 원만 (높이 ?)
       const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 49 }, (_, i) => { const t = i / 48 * Math.PI * 2; return P3(C.N + Math.cos(t) * r, C.E + Math.sin(t) * r, pz.z); })), new THREE.LineBasicMaterial({ color: 0xe08a00 }));
-      tag(ring); tag(label(`${sh.name || sh.lab || '수직구'} · D ${sh.D}m · 높이 도면에 없음`, 'acc', P3(C.N, C.E, pz.z + 3)));
+      tag(ring); tag(label(!(H.dev || H.hsel) ? (sh.name || sh.lab || '수직구') : `${sh.name || sh.lab || '수직구'} · D ${sh.D}m · 높이 도면에 없음`, 'acc', P3(C.N, C.E, pz.z + 3)));
     }
   });
   // 🚶 연결통로: 평면 가운데 선 조각마다 그 이름(SPHx) 단면 모양 — 높이는 연결통로 EL
@@ -90,7 +90,7 @@ export function draw3D(st, H) {
     (st.plan.passages || []).forEach(p => { const A = so2ne(at, p.a[0], p.a[1]), B = so2ne(at, p.b[0], p.b[1]), ps = p.lab && passSec(st, p.lab, H.AX);
       const prof = ps ? ps.ex : [[-p.w / 2, 0], [p.w / 2, 0], [p.w / 2, .3], [-p.w / 2, .3]];
       tag(new THREE.Mesh(extrude(prof, { ...A, Z: pz.z }, { ...B, Z: pz.z }), mat(0x8a6ad0, ps ? .45 : .7, !ps)));
-      if (p.lab && !seen.has(p.lab)) { seen.add(p.lab); tag(label(`${p.lab}${ps ? ' ' + ps.name : ''}${ps ? '' : ' (단면 없음·자리만)'}`, 'acc', P3((A.N + B.N) / 2, (A.E + B.E) / 2, pz.z + (ps ? ps.H : 1) + 1.5))); } });
+      if (p.lab && !seen.has(p.lab)) { seen.add(p.lab); tag(label(!(H.dev || H.hsel) ? p.lab : `${p.lab}${ps ? ' ' + ps.name : ''}${ps ? '' : ' (단면 없음·자리만)'}`, 'acc', P3((A.N + B.N) / 2, (A.E + B.E) / 2, pz.z + (ps ? ps.H : 1) + 1.5))); } });
     // 평면 굴착선 (연결통로 높이에 얇은 선)
     const g = []; (st.plan.lines || []).forEach(L => { for (let i = 1; i < L.length; i++) { const a = so2ne(at, L[i - 1][0], L[i - 1][1]), b = so2ne(at, L[i][0], L[i][1]); g.push(P3(a.N, a.E, pz.z), P3(b.N, b.E, pz.z)); } });
     if (g.length) tag(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(g), new THREE.LineBasicMaterial({ color: 0x9a7ad8, transparent: true, opacity: .7 })));

@@ -441,6 +441,7 @@ $('demApi').onclick = async () => { if (demBusy) return; demBusy = true;
   } catch (e) { $('demInfo').textContent = '⚠️ ' + e.message; } finally { demBusy = false; } };
 function terrReset() { for (const g of terrGeos()) { delete g.userData.hz; } terrUpdate(); }
 function drawBranches(BR, r0, r1, LY, usePat, isStd) {
+  const dev = camMode === 'side';   // 3D·평면은 이름만
   M.brPts = [];
   for (const b of BR) {
     if (b.J && (b.J.s < r0 - 300 || b.J.s > r1 + 300)) continue;   // 보기 구간 밖
@@ -454,8 +455,8 @@ function drawBranches(BR, r0, r1, LY, usePat, isStd) {
       if (b.join) { const J = F.filter(q => b.join.end === 'end' ? q.s >= b.join.s : q.s <= b.join.s); if (J.length > 1) { const jg = new LineGeometry(); jg.setPositions(J.flatMap(q => { const v = P3(q.N, q.E, q.B + vc); return [v.x, v.y + .05, v.z]; }));
         const jm = new LineMaterial({ color: 0xffffff, linewidth: 2, dashed: true, dashSize: 2, gapSize: 1.5, depthTest: false, transparent: true }); jm.resolution.copy(lm.resolution); const jl = new Line2(jg, jm); jl.computeLineDistances(); jl.renderOrder = 22; jl.raycast = () => {}; world.add(jl); } }
       const top = q => q.B + vc * 2 + 2, j0 = b.at(b.J && b.J.end === 'end' ? b.z : b.a);
-      if (b.J) { const o = label(`🔗 ${b.name} 접속 · 본선 ${fmtS(b.J.s, 2)} · 교차각 ${f3(Math.abs(b.J.ang), 1)}° · 높이차 ${f3(b.J.dEL, 2)}m${b.join ? ` · 접속선 ${f3(b.join.L, 1)}m` : ''}`, 'tpf', P3(j0.N, j0.E, top(j0))); world.add(o); }
-      world.add(label(`🛤 ${b.name} ${A.fmtSta(b.far.s, 1)} (연장 ${f3(b.len, 1)}m)`, 'tpf', P3(b.far.N, b.far.E, top(b.far))));
+      if (b.J && dev) { const o = label(`🔗 ${b.name} 접속 · 본선 ${fmtS(b.J.s, 2)} · 교차각 ${f3(Math.abs(b.J.ang), 1)}° · 높이차 ${f3(b.J.dEL, 2)}m${b.join ? ` · 접속선 ${f3(b.join.L, 1)}m` : ''}`, 'tpf', P3(j0.N, j0.E, top(j0))); world.add(o); }
+      world.add(label(dev ? `🛤 ${b.name} ${A.fmtSta(b.far.s, 1)} (연장 ${f3(b.len, 1)}m)` : `🛤 ${b.name}`, 'tpf', P3(b.far.N, b.far.E, top(b.far))));
       if (b.J) F.forEach((q, i) => { if (i % 10 === 0 || i === F.length - 1) M.brPts.push(P3(q.N, q.E, q.B + vc)); });   // 본선에 안 닿는 먼 터널은 화면 맞추기에서 뺌
       continue; }
     if (!isStd) continue;
@@ -481,8 +482,8 @@ function drawBranches(BR, r0, r1, LY, usePat, isStd) {
       if (poleP.length) world.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(poleP), new THREE.LineBasicMaterial({ color: 0xd32f2f }))); }
     // 이름표: 접속부 · 끝
     const j0 = b.at(b.J && b.J.end === 'end' ? b.z : b.a), top = q => q.B + Math.max(...q.sec.ex.map(p => p[1]));
-    if (b.J) world.add(label(`${b.name} 접속 · 본선 ${fmtS(b.J.s, 2)} · 교차각 ${f3(Math.abs(b.J.ang), 1)}° · 높이차 ${f3(b.J.dEL, 2)}m`, 'acc', P3(j0.N, j0.E, top(j0) + 3)));
-    world.add(label(`${b.name} ${A.fmtSta(b.far.s, 1)} (연장 ${f3(b.len, 1)}m)`, 'acc', P3(b.far.N, b.far.E, top(b.far) + 3)));
+    if (b.J && dev) world.add(label(`${b.name} 접속 · 본선 ${fmtS(b.J.s, 2)} · 교차각 ${f3(Math.abs(b.J.ang), 1)}° · 높이차 ${f3(b.J.dEL, 2)}m`, 'acc', P3(j0.N, j0.E, top(j0) + 3)));
+    world.add(label(dev ? `${b.name} ${A.fmtSta(b.far.s, 1)} (연장 ${f3(b.len, 1)}m)` : b.name, 'acc', P3(b.far.N, b.far.E, top(b.far) + 3)));
     if (b.J) F.forEach((q, i) => { if (i % 10 === 0 || i === F.length - 1) M.brPts.push(P3(q.N, q.E, q.B + vc)); });   // 본선에 안 닿는 먼 터널은 화면 맞추기에서 뺌
   }
 }
@@ -543,8 +544,8 @@ function drawLines(XL, vf, vt, dev, p00, plan, vc = 0) {
     const V = P.map(q => dev ? P3(p00.N, p00.E + (q.s - plan.s0), q.Z) : P3(q.N, q.E, q.Z));
     const g = new THREE.Line(new THREE.BufferGeometry().setFromPoints(V), new THREE.LineBasicMaterial({ color: l.color })); g.renderOrder = 5; world.add(g);
     const tag = (q, v, t) => { const o = label(t, 'ln', v.clone().add(new THREE.Vector3(0, 3, 0))); o.element.style.background = l.color; world.add(o); };
-    tag(P[0], V[0], `${l.name} ${fmtS(P[0].s, 1)}${l.cont && P[0].s === l.s0 ? ' (본선 끝에서 이어짐)' : ''}`);
-    tag(P[P.length - 1], V[V.length - 1], `${l.name} ${fmtS(P[P.length - 1].s, 1)}`);
+    if (dev) { tag(P[0], V[0], `${l.name} ${fmtS(P[0].s, 1)}${l.cont && P[0].s === l.s0 ? ' (본선 끝에서 이어짐)' : ''}`); tag(P[P.length - 1], V[V.length - 1], `${l.name} ${fmtS(P[P.length - 1].s, 1)}`); }
+    else tag(P[P.length - 1], V[V.length - 1], l.name);   // 3D·평면은 이름만 한 번
     V.forEach((v, i) => { if (i % Math.max(1, Math.floor(V.length / 60)) === 0 || i === V.length - 1) M.lnPts.push(v); });
   }
 }
@@ -758,11 +759,12 @@ async function build0() {
     const f = document.createElement('span'); f.className = 'flag ' + cls; f.innerHTML = html; d.append(document.createElement('i'), f);
     const o = new CSS2DObject(d); o.position.copy(P3(N, E, z0)); o.userData.lbl = cls.startsWith('fa') ? 'acc' : 'flag'; o.userData.sflag = cls.includes('km') ? 3 : cls.startsWith('fa') ? 2 : 1; Object.assign(o.userData, ud || {}); world.add(o); return o; };
   acc.forEach((a, ai) => { if (a.s < r0 || a.s > r1) return; if (!onAcc(ai)) return;
+    if (!dev && /기재갱/.test(a.kind + a.name) && !(sel && sel.k === 'acc' && sel.i === ai)) return;   // 3D·평면 보기에는 기재갱을 그리지 않음 (표에서 고르면 보임 · 📈 종단은 그대로)
     if (STN.ownShaft(M.ST, a)) return;   // 🚉 정거장 도면이 그리는 수직구(같은 이름·측점) — 겹쳐 그리지 않음
     // 본선 접속 측점에 경사갱·연결통로(갈래)가 붙은 수직구·환기구는 그 갈래 끝에 있는 것 — 본선 위에 원통을 세우지 않고 갈래 끝에 이름표 (예: 환기구 #10 = 경사갱 25+176.95)
     const shaftK = /수직구|환기구|연직갱|작업구/.test(a.kind + a.name) && !(a.Lh > 0);
     const via = BR.find(b => b.J && Math.abs(b.J.s - a.s) < 20 && (/경사갱/.test(a.name) || shaftK ? b.kind === '경사갱' || shaftK && b.kind === '연결통로' : /연결통로|횡갱/.test(a.name) && b.kind === '연결통로'));
-    if (via) { const e = via.far; world.add(label(`${a.name} — ${via.name} ${f3(via.len, 1)}m로 연결`, 'acc', P3(e.N, e.E, (isFinite(e.GL) ? e.GL : e.B + 10) + 6))); return; }   // 수직 원통 대신 갈래 구간으로
+    if (via) { const e = via.far; world.add(label(dev ? `${a.name} — ${via.name} ${f3(via.len, 1)}m로 연결` : a.name, 'acc', P3(e.N, e.E, (isFinite(e.GL) ? e.GL : e.B + 10) + 6))); return; }   // 수직 원통 대신 갈래 구간으로
     const g = accGeo(a), q = g.q, top = g.top, hsel = sel && sel.k === 'acc' && sel.i === ai;
     const col = STRC[structKind(a)] || (a.kind.includes('정거장') ? 0x7a8a9a : a.kind.includes('환기') ? 0x3aa0c8 : a.kind.includes('횡갱') ? 0x8a6ad0 : 0xf0a020);
     const mat = c => SMat({ color: c, transparent: true, opacity: hsel ? .85 : .6, side: THREE.DoubleSide, depthWrite: false, emissive: hsel ? 0x550033 : 0 });
@@ -771,7 +773,7 @@ async function build0() {
     const parts = isFinite(a.bnd) && a.bnd > g.bot && a.bnd < top ? [[g.bot, a.bnd, col], [a.bnd, top, 0xa89f91]] : [[g.bot, top, col]];   // 터널경계 위 = 개착 구간(회색)
     if (hsel) M.extra = [P3(g.C.N, g.C.E, g.bot), P3(g.C.N, g.C.E, top), P3(q.N, q.E, g.bot)];
     const SR = g.jn ? JNC.shaftRanges(g.jn, top, a.bnd, g.bot) : [];   // 🔗 수직구 지보패턴 구간(도면 세로 치수)
-    const bandLbl = hsel || RL <= 1500;
+    const bandLbl = hsel || dev && RL <= 1500;   // 3D·평면은 이름만 (지보패턴 길이 글자는 고른 것만)
     if (SR.length) { if (isFinite(a.bnd) && a.bnd < top) parts.splice(0, parts.length, [a.bnd, top, 0xa89f91]); else parts.length = 0;
       SR.forEach((r, k) => { parts.push([r.z0, r.z1, JNC.shade(col, k)]);
         if (bandLbl) { const lb = label(`${r.pat} ${f3(r.len, 2)}m`, 'acc', P3(g.C.N + a.D / 2 * .72, g.C.E + a.D / 2 * .72, (r.z0 + r.z1) / 2)); lb.userData.acc = ai; world.add(lb); } }); }
@@ -812,7 +814,7 @@ async function build0() {
       const k = a.kind.includes('정거장') ? 'sta' : a.kind.includes('환기') ? 'vent' : a.kind.includes('횡갱') ? 'cross' : '';
       flagObj(`<b>${esc(RL > 6000 ? a.name.replace('본선 ', '') : a.name)}</b><small>${esc(fmtS(a.s, 0))}${RL <= 6000 ? esc(info) : ''}</small>`, 'fa ' + k + (hsel ? ' hl' : ''), g.C.N, g.C.E, z0, z1, 0xe65100, { acc: ai });
     } else {
-      const lb = label(RL > 6000 ? a.name.replace('본선 ', '') : `${a.name} · ${fmtS(a.s, 0)}${info}`, 'acc' + (hsel ? ' hl' : ''), P3(g.C.N, g.C.E, z0 + 4));
+      const lb = label(RL > 6000 || !hsel ? a.name.replace('본선 ', '') : `${a.name} · ${fmtS(a.s, 0)}${info}`, 'acc' + (hsel ? ' hl' : ''), P3(g.C.N, g.C.E, z0 + 4));
       lb.userData.acc = ai; world.add(lb); }
   }
   drawZones(ZON, r0, r1, RL);
@@ -834,7 +836,7 @@ async function build0() {
     const LBL = d.land.filter(l => l.label);   // 편입 필지 지번 (보기 구간이 짧을 때만)
     if (LBL.length && RL <= 3000) LBL.forEach(l => { const n = l.pts.length, N = l.pts.reduce((t, p) => t + p[0], 0) / n, E = l.pts.reduce((t, p) => t + p[1], 0) / n;
       if (FS.some(q => Math.hypot(q.N - N, q.E - E) < RL)) { const o = label(l.label, 'sm', P3(N, E, gz(N, E) + 1)); o.element.style.color = '#6a1b9a'; g.add(o); } });
-    LYS.forEach((n, i) => { const l = d.land.find(x => x.layer === n), b = l.pts[Math.floor(l.pts.length / 2)], lb = label(`${n.replace(/^.*\$0\$/, '').replace(/_/g, ' ')} (${M.landLayers[i].n}개 선)`, 'land', P3(b[0], b[1], gz(b[0], b[1]) + 2)); lb.element.style.cssText += `;background:${LC[i % LC.length]};color:#fff;border-color:${LC[i % LC.length]}`; g.add(lb); });
+    LYS.forEach((n, i) => { const l = d.land.find(x => x.layer === n), b = l.pts[Math.floor(l.pts.length / 2)], lb = label(`${n.replace(/^.*\$0\$/, '').replace(/_/g, ' ')}${camMode === 'side' ? ` (${M.landLayers[i].n}개 선)` : ''}`, 'land', P3(b[0], b[1], gz(b[0], b[1]) + 2)); lb.element.style.cssText += `;background:${LC[i % LC.length]};color:#fff;border-color:${LC[i % LC.length]}`; g.add(lb); });
     g.userData.land = true; world.add(g); M.land = g;
     // 지적도 전체 필지(닫힌 폴리선)를 지표면 위에 옅게 깐다
     const gf = new THREE.Group();
@@ -1060,7 +1062,7 @@ function drawStruct(a, ai, g, mat, col, hsel, fine, dev) {
   if (k === '정거장') {   // 🚉 정거장 도면(dx_station)이 있으면 대공동·층·수직구·상부·연결통로, 없으면 적용단면 '정거장' 구간 띠 (폭·높이는 지어내지 않음)
     const so = STN.stOf(M.ST, a.s);
     if (so) { const mine = (M.acc || []).map((b, j) => [b, j]).filter(([b]) => structKind(b) === '정거장' && STN.stOf(M.ST, b.s) === so).sort((x, y) => Math.abs(x[0].s - (so.s ?? x[0].s)) - Math.abs(y[0].s - (so.s ?? y[0].s)))[0];
-      if (mine && mine[1] === ai) STN.draw3D(so, { THREE, world, P3, at: M.at, label, extrude, SMat, r0: M.r0, r1: M.r1, ai, hsel, AX: M.AX });
+      if (mine && mine[1] === ai) STN.draw3D(so, { THREE, world, P3, at: M.at, label, extrude, SMat, r0: M.r0, r1: M.r1, ai, hsel, AX: M.AX, dev: camMode === 'side' });
       return true; }
     const st = (M.STY || []).find(x => /정거장/.test(x.p) && a.s >= x.a - 50 && a.s <= x.b + 50);
     return structBand(a, ai, st ? st.a : a.s - 3, st ? st.b : a.s + 3, col, hsel); }
@@ -2672,7 +2674,7 @@ function cpDraw() {
     const gl = camMode !== 'side' && M.gnd ? M.gnd(N, E) : q.GL, z = isFinite(gl) ? gl : isFinite(p.Z) ? p.Z - M.base : c.B + M.H + 5;   // 지표면 층(GL)과 같은 높이 — 표고 Z는 이름표 글자로
     const m = new THREE.Mesh(new THREE.ConeGeometry(sz * .55, sz * 1.3, 4), new THREE.MeshBasicMaterial({ color: p.trav ? 0x7b1fa2 : 0xd81b60, depthTest: false, transparent: true }));
     m.rotation.x = Math.PI; m.position.copy(P3(N, E, z + sz * .65)); m.renderOrder = 30; m.raycast = () => {}; g.add(m);
-    const o = label(`${p.trav ? '◆' : '▼'} ${p.n}${isFinite(p.Z) ? ' · ' + f3(p.Z, 2) : ''}`, 'cp', P3(N, E, z + sz * 1.6)); if (p.trav) o.element.style.borderColor = '#7b1fa2'; g.add(o);
+    const o = label(`${p.trav ? '◆' : '▼'} ${p.n}${isFinite(p.Z) && camMode === 'side' ? ' · ' + f3(p.Z, 2) : ''}`, 'cp', P3(N, E, z + sz * 1.6)); if (p.trav) o.element.style.borderColor = '#7b1fa2'; g.add(o);
   }
   M.cpG = g; world.add(g); try { applyShow(); } catch (e) { }
 }
