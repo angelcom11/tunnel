@@ -358,3 +358,4 @@ header h1 .ttl.on{border-bottom-color:var(--pri)}header h1 .ttl:not(.on){color:v
 header .hbar{flex:1 1 auto;min-width:0;flex-wrap:wrap;background:none;border:0;border-radius:0;padding:6px 0 6px 8px;white-space:normal}header .hbar[hidden]{display:none}
 header{flex-wrap:nowrap;align-items:stretch}header>h1,header>#hdR{align-self:center}
 @media (max-width:760px){header .hbar{order:4;flex:0 0 100%;padding:6px 0}}
+.acard .act[title]{cursor:help;text-decoration:underline dotted color-mix(in srgb,var(--mut) 60%,transparent);text-underline-offset:3px}
