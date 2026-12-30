@@ -23,17 +23,13 @@ export function mount(U) {
     if (N.k === 'co') { $('csv').click(); return; }   // 좌표 추출은 원래 CSV(숫자 자릿수 그대로)
     const out = []; T.forEach((t, i) => { if (i) out.push(''); [...t.rows].forEach(r => out.push([...r.cells].flatMap(c => [csvQ(cellTxt(c)), ...Array(Math.max(0, (c.colSpan || 1) - 1)).fill('')]).join(','))); });
     U.dl(`터널관리_${N.name}.csv`, '\ufeff' + out.join('\r\n'), 'text/csv'); };
-  $('caPrt').onclick = () => { const N = caNow(), T = N.tbls.filter(t => t && t.rows.length);
+  $('caPrt').onclick = () => { const N = caNow(), T = N.tbls.filter(t => t && t.rows.length);   // 🖼️ 도곽 창 — 표는 쪽마다 나눠 이어 찍음 (머리 되풀이)
     if (!T.length) { U.toast('인쇄할 표가 없습니다'); return; }
-    const { pj, site } = U.info(), now = new Date().toLocaleString('ko-KR');
-    const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; document.body.appendChild(f);
-    const d = f.contentDocument; d.open(); d.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${U.esc(N.title)}</title><style>
-      @page{size:A4 landscape;margin:10mm}body{font:11px/1.35 'Malgun Gothic','Noto Sans KR',sans-serif;color:#111;margin:0}h1{font-size:15px;margin:0 0 2px}.m{color:#555;margin:0 0 8px;font-size:10.5px}
-      table{border-collapse:collapse;width:100%;margin:0 0 10px;page-break-inside:auto}tr{page-break-inside:avoid}th,td{border:1px solid #999;padding:2px 4px;text-align:center;white-space:nowrap}th{background:#eef2f7}thead{display:table-header-group}
-      .f{margin-top:6px;color:#777;font-size:9.5px}</style></head><body><h1>${U.esc(N.title)}</h1><p class="m">${U.esc([site, pj].filter(Boolean).join(' · '))} · ${U.esc(now)}</p>
-      ${T.map(t => { const c = t.cloneNode(true); c.removeAttribute('id'); c.removeAttribute('class'); c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); return c.outerHTML; }).join('')}
-      <p class="f">터널관리 · 만든이 : 박순환</p></body></html>`); d.close();
-    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 1000); }, 300); };
+    const { pj, site } = U.info(), now = new Date().toLocaleString('ko-KR'), where = [site, pj].filter(Boolean).join(' · ');
+    const html = `<h1 style="font-size:15px;margin:0 0 2px">${U.esc(N.title)}</h1><p style="color:#555;margin:0 0 8px;font-size:10.5px">${U.esc(where)} · ${U.esc(now)}</p>` +
+      T.map(t => { const c = t.cloneNode(true); c.removeAttribute('id'); c.removeAttribute('class'); c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); return c.outerHTML; }).join('') +
+      '<p style="margin-top:6px;color:#777;font-size:9.5px">터널관리 · 만든이 : 박순환</p>';
+    U.print({ kind: 'ca', title: N.title, sub: where, paper: 'A4', pages: [{ html, fit: false }] }); };
   $('caDlg').addEventListener('close', () => $('caBtn').classList.remove('on'));
   // 🏗️ 구조물 창 (📄 일반도와 같은 모양) — 표준단면·지보패턴 · 구조물 일반도 · 부속 구조물 표준도 · 구조물 도면 (자료 없는 탭은 흐리게)
   const ST = { k: localStorage.getItem(U.KEY + '.stTab') || 'sec',

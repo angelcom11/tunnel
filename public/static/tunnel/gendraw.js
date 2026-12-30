@@ -1,4 +1,5 @@
 import { toast } from './toast.js';
+import { printJob } from './frame.js';
 /* 📄 터널 일반도: 시점~종점을 분할 간격으로 나눠 장마다 평면·종단·종단 자료·주요 구조물·터널 표준단면 */
 /* app.js 에서 떼어 낸 화면 모듈 — mount(C): C = app.js 가 넘기는 도구·상태 (상태는 C.이름 = getter/setter 라 늘 최신) */
 export function mount(C) {
@@ -136,7 +137,8 @@ export function mount(C) {
   $('gdNone').onclick = () => { GD.sel = Object.assign(new Set(), { n: GD.sheets.length }); gdListDraw(); };
   $('gdOnly').onclick = () => { GD.sel = Object.assign(new Set([GD.i]), { n: GD.sheets.length }); gdListDraw(); };
   $('gdSvg').onclick = () => { if (!GD.sheets.length) return; const [a, b] = GD.sheets[GD.i], t = gdSheet(a, b, GD.i + 1, GD.sheets.length, GD.LND, GD.showL), el = document.createElement('a'); el.href = URL.createObjectURL(new Blob([t], { type: 'image/svg+xml' })); el.download = `터널일반도_${GD.i + 1}_${fmtS(a, 0)}~${fmtS(b, 0)}.svg`; el.click(); };
-  $('gdPrint').onclick = () => { if (!GD.sheets.length) return; if (!GD.sel || !GD.sel.size) { toast('인쇄할 장을 하나 이상 체크해 주세요 (📑 장 고르기).'); return; } const w = window.open('', '_blank'); if (!w) { toast('팝업이 막혀 있습니다 — 이 사이트의 팝업을 허용해 주세요.'); return; }
-    w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>터널 일반도</title><style>@page{size:A3 landscape;margin:6mm}body{margin:0}svg{width:100%;height:auto;page-break-after:always;display:block}</style></head><body>${GD.sheets.map(([a, b], i) => GD.sel.has(i) ? gdSheet(a, b, i + 1, GD.sheets.length, GD.LND, GD.showL) : '').join('')}<script>onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close(); };
+  $('gdPrint').onclick = () => { if (!GD.sheets.length) return; if (!GD.sel || !GD.sel.size) { toast('인쇄할 장을 하나 이상 체크해 주세요 (📑 장 고르기).'); return; }   // 🖼️ 도곽 창 — 체크한 장마다 한 쪽
+    const P = GD.sheets.map(([a, b], i) => GD.sel.has(i) ? { svg: gdSheet(a, b, i + 1, GD.sheets.length, GD.LND, GD.showL), w: 1188, h: 840 } : null).filter(Boolean), f = GD.sheets.filter((_, i) => GD.sel.has(i));
+    printJob({ kind: 'gd', title: '터널 일반도', sub: `${fmtS(f[0][0], 0)} ~ ${fmtS(f[f.length - 1][1], 0)} · ${P.length}장`, paper: 'A3', pages: P }); };
 
 }

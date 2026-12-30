@@ -18,6 +18,8 @@ import * as XP from './export3d.js';
 import * as SDW from './sdraw.js';   // 🏗️ 구조물 도면 (중심선형 없이 읽은 일반도·구조도)
 import * as UR from './unrec.js';   // 🚫 인식불가도면 (못 읽은 도면만 골라 재인식·삭제)
 import * as PRT from './printview.js';   // 🖨️ 보기 화면 그대로 인쇄
+import * as FRM from './frame.js';
+import * as LF from './listfit.js';   // 📋 도면 파일·측량데이터 목록 = 2개씩 보이는 높이   // 🖼️ 인쇄 도곽 (모든 인쇄: 도곽 고르기·미리 보기)
 import * as ICO from './iconpick.js';   // 🎨 터널관리 아이콘 고르기
 import * as QTY from './qty.js';   // 📊 구간별 지보 수량
 import * as GDR from './gendraw.js';   // 📄 터널 일반도 (시점~종점을 장마다 평면·종단·자료·구조물·표준단면)
@@ -3094,12 +3096,10 @@ text{font-family:Arial,'Malgun Gothic','맑은 고딕','Noto Sans KR',sans-serif
 .h{font-family:'Malgun Gothic','맑은 고딕','Noto Sans KR',sans-serif;font-size:8px;font-weight:700}.hx{font-size:9.7px}.deg{font-size:15.8px}.no{font-family:'Times New Roman',serif;font-size:9.3px}</style>
 <rect width="841.92" height="595.32" fill="#fff"/>${g}</svg>`;
 }
-function svPrint() {
+function svPrint() {   // 📏 측량 성과표 → 🖼️ 도곽 창 (도곽 안에 성과표 한 장)
   const s = $('svView').querySelector('svg.svsheet'); if (!s) return;
-  const w = window.open('', '_blank'); if (!w) { toast('팝업이 막혀 인쇄 창을 열지 못했습니다. 이 사이트의 팝업을 허용해 주세요.'); return; }
   const nm = (SV.find(x => x.id === svSel) || {}).name || '측량성과표';
-  w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(nm)}</title><style>@page{size:A4 landscape;margin:0}html,body{margin:0;padding:0}svg{display:block;width:297mm;height:210mm}</style></head><body>${s.outerHTML}<script>window.onload=()=>{setTimeout(()=>{window.print()},150)}<\/script></body></html>`);
-  w.document.close();
+  FRM.printJob({ kind: 'sv', title: '터널 단면 측량 성과표', sub: [ME && ME.site ? ME.site.name : '', nm].filter(Boolean).join(' · '), paper: 'A4', pages: [{ svg: s.outerHTML, w: 841.92, h: 595.32 }] });
 }
 let svCur = null;
 async function showSv(id) {
@@ -3280,13 +3280,14 @@ const MODC = { $, A, API, area, bandOut, build, camera, controls, esc, f3, flagL
   get navKey() { return navKey; }, set navKey(v) { navKey = v; },
 };
 PRT.mount(MODC);
+LF.fit($('drwList'), 2); LF.fit($('svList'), 2);
 ICO.mount(MODC);
 QTY.mount(MODC);
 GDR.mount(MODC);
 XLI.mount(MODC);
 
 TB.mount(document.querySelector('#vbar'));
-PN.mount({ KEY, toast: toastMsg, dl, esc, info: () => ({ pj: PROJ ? pjName(PROJ) : '', site: ME && ME.site ? ME.site.name : '' }) });
+PN.mount({ KEY, toast: toastMsg, dl, esc, print: FRM.printJob, info: () => ({ pj: PROJ ? pjName(PROJ) : '', site: ME && ME.site ? ME.site.name : '' }) });
 DW.mount();   // 🖐 모든 창 머리를 끌어 옮기기
 
 // 📲 앱 설치(서비스 워커) — 웹·Windows·Android·iOS 에서 홈 화면/시작 메뉴 앱으로. 앱 껍데기(apps/tauri)에서도 같은 화면을 씀

@@ -110,10 +110,12 @@
 | `edit/tools/erase.js` | ✏️ 편집 도구 — 지우기 | ✅ | ✅ | edit/export/files.js · edit/plugins.js |
 | `edit/tools/measure.js` | ✏️ 편집 도구 — 거리 재기 | ✅ | ✅ | edit/plugins.js |
 | `export3d.js` | 🧊 3D·지도 파일 내보내기 — 도면 서비스 /export (Trimesh 메시 · pyproj 좌표계) | ✅ | ✅ | app.js |
+| `frame.js` | 🖼️ 인쇄 도곽 — 모든 🖨️ 인쇄가 이 모듈을 거침: 도곽 고르기 창(미리 보기 = 실제 인쇄 그대로) → 인쇄 | ✅ | ✅ | app.js · edit/export/files.js · gendraw.js · printview.js |
 | `gendraw.js` | 📄 터널 일반도: 시점~종점을 분할 간격으로 나눠 장마다 평면·종단·종단 자료·주요 구조물·터널 표준단면 | ✅ | ✅ | app.js |
 | `geo.js` | 좌표 변환(GRS80 TM ↔ 경위도)과 웹 지도 조각 번호. 의존성 없는 순수 함수 (pyproj와 1mm 안 일치) | ✅ | ✅ | app.js |
 | `iconpick.js` | 🎨 터널관리 아이콘 고르기 (서버에 저장 — 전체 관리자만 바꿈, 모든 사용자에게 같은 아이콘) | ✅ 전체 관리자만 바꿈 | ✅ 누구나 (자체 DB) | app.js |
 | `junction.js` | 🔗 접속부(수직구·작업구·연직갱 ↔ 횡갱 ↔ 본선) — 도면(tunnel-conv dx_junction)에서 읽은 평면 경로를 세계 좌표로 | ✅ | ✅ | app.js |
+| `listfit.js` | 📋 목록 높이 맞추기 — 메인 화면 📁 도면 파일 · 📏 측량데이터 목록을 '항목 n개'가 보이는 높이로 (나머지는 목록 안 스크롤) | ✅ | ✅ | app.js |
 | `panels.js` | 🪟 도구막 창들 — ⚙️ 보기 설정 · 📐 좌표 및 선형(탭·CSV·인쇄) · 🏗️ 구조물(탭) · 🧱 지보패턴 연장 | ✅ | ✅ | app.js |
 | `printview.js` | 🖨️ 보기 화면 그대로 인쇄 | ✅ | ✅ | app.js |
 | `progress.js` | ⏳ 진행률 창 — 도면 불러오기(올리기)와 ⚙️ 변환 및 추출 진행 상황 | ✅ 올리기 진행 | ✅ 폴더에서 불러온 뒤 변환 진행 | app.js |
@@ -123,7 +125,7 @@
 | `station.js` | 🚉 정거장 — 도면(tunnel-conv dx_station)에서 읽은 터널 정거장·층·수직구(외부 구조물)·상부·연결통로를 3D와 구조물 일반도로 | ✅ | ✅ | app.js |
 | `survey.js` | 현장측량좌표(기준점) 읽기와 트래버스 검산. 의존성 없음. | ✅ | ✅ | app.js |
 | `tbar.js` | 🧩 보기 도구막 묶음 옮기기 — 메뉴를 묶음(.tgrp)으로 나누고, ⠿ 손잡이를 끌어 순서를 바꿈 (마우스·터치 모두) | ✅ | ✅ | app.js |
-| `toast.js` | 🔔 알림 — 화면 아래 가운데에 잠깐 떴다 사라지는 글 (창을 막는 alert 대신) | ✅ | ✅ | app.js · gendraw.js · iconpick.js · printview.js · unrec.js · xlimport.js |
+| `toast.js` | 🔔 알림 — 화면 아래 가운데에 잠깐 떴다 사라지는 글 (창을 막는 alert 대신) | ✅ | ✅ | app.js · frame.js · gendraw.js · iconpick.js · printview.js · unrec.js · xlimport.js |
 | `unrec.js` | 🚫 인식불가도면 — 불러온 도면 중 3D·표에 쓰는 값을 하나도 못 읽은 도면(완료인데 종류 없음)과 변환·읽기 오류 난 도면만 모아 | ✅ | ✅ | app.js |
 | `xlimport.js` | ⑤ 선형 추가: 올린 도면·문서에서 가져오기 | ✅ | ✅ | app.js |
 
@@ -140,8 +142,9 @@
 | `dx_auxstd.py` | 🧱 부속 구조물 표준도 읽기 — 횡갱 · 수직구(작업구·연직갱) · 터널정거장 부대터널 · 정거장 환기구 · 경사갱 방향전환소 | ✅ | ✅ | dx_merge.py · extract.py |
 | `dx_base.py` | 공통 도구 — 측점 글자·숫자·글자 모으기·선 점·광선 단면·장 제목·패턴 이름 | ✅ | ✅ | dx_auxstd.py · dx_junction.py · dx_kinds.py · dx_land.py · dx_merge.py · dx_pattern.py · dx_plan.py · dx_profile.py · dx_section.py · extract.py · structs.py |
 | `dx_cache.py` | ⚡ 읽은 도면 보관 (tunnel-conv) — ezdxf 읽기(순수 파이썬)가 큰 DXF에서 처리 시간의 대부분(351MB 45초). | ✅ | ✅ | sd_render.py · server.py |
-| `dx_fast.py` | ⚡ 빠른 DXF 읽기 — ezdxf.readfile 과 결과가 같고, 글자 읽기·분해만 Rust(tunnel_core)로. | ✅ | ✅ | sd_render.py · server.py |
+| `dx_fast.py` | ⚡ 빠른 DXF 읽기 — ezdxf.readfile 과 결과가 같고, 글자 읽기·분해만 Rust(tunnel_core)로. | ✅ | ✅ | dx_frame.py · sd_render.py · server.py |
 | `dx_flat.py` | ⚡ 블록(INSERT) 빠르게 풀기 — ezdxf virtual_entities() 는 개체마다 깊은 복사(deepcopy)를 해서 | ✅ | ✅ | dx_station.py |
+| `dx_frame.py` | 🖼️ 인쇄 도곽 — 현장 도면에서 도곽(도면 테두리 + 표제란)을 찾아 인쇄용 그림(SVG)과 '내용이 들어갈 자리'를 만듦 | ✅ | ✅ | routes_frame.py |
 | `dx_junction.py` | 🔗 접속부(수직구·작업구·환기구 ↔ 횡갱 ↔ 본선) 일반도 읽기 — 도면 근거만 | ✅ | ✅ | dx_station.py · extract.py |
 | `dx_kinds.py` | 도면 종류 판별 — 레이어·글자 규칙(classify) + 파일 이름 종류표(무엇을 읽어야 하는 도면인지) | ✅ | ✅ | dx_merge.py · extract.py · server.py |
 | `dx_land.py` | 용지도·지적 편입 필지 | ✅ | ✅ | extract.py |
@@ -157,8 +160,9 @@
 | `geo_crs.py` | 🌐 좌표계 (pyproj) — 도면 TM 좌표(X = 북, Y = 동) ↔ 경위도(WGS84) | ✅ | ✅ | mesh_build.py |
 | `jobs.py` | ⚙️ 도면 처리 차례·일꾼 (tunnel-conv) — server.py 가 씀 | ✅ fork | ✅ spawn + 🔥 미리 띄운 자식 | server.py |
 | `mesh_build.py` | 🧊 3D 파일 작성 (Trimesh) — 도면에서 뽑은 선형(평면·종단)·적용단면·지보패턴·표준단면으로 본선 굴착 터널 솔리드를 만들어 내보냄 | ✅ | ✅ | server.py |
+| `routes_frame.py` | 🖼️ 인쇄 도곽 주소(라우트) 모듈 — server.py 의 요청 처리기(H)에 붙음 (routes_frame.attach) | ✅ | ✅ | server.py |
 | `routes_sdraw.py` | 🏗️ 구조물 도면 주소(라우트) 모듈 — server.py 의 요청 처리기(H)에 붙음 (routes_sdraw.attach) | ✅ nice | ✅ 낮은 우선순위 창 없는 프로세스 | server.py |
-| `sd_render.py` | 🖼️ 구조물 도면 원본 그림 — 보기(그림) 범위를 원래 도면 그대로(모든 층·글자·치수·해치, CAD 색) SVG 로 그림 | ✅ | ✅ | routes_sdraw.py |
+| `sd_render.py` | 🖼️ 구조물 도면 원본 그림 — 보기(그림) 범위를 원래 도면 그대로(모든 층·글자·치수·해치, CAD 색) SVG 로 그림 | ✅ | ✅ | dx_frame.py · routes_sdraw.py |
 | `sec_geom.py` | 📐 단면 기하 (Shapely) — 앱 3D(app.js stdSheet·offsetShape)와 같은 규칙으로 측점의 굴착 단면을 고르고, 면적·둘레를 잼 | ✅ | ✅ | mesh_build.py |
 | `server.py` | 터널관리 도면 서비스 (굴착관리도 server.js 가 로그인·현장 확인 뒤 /api/tunnel/* 로 넘겨 줌) | ✅ 0.0.0.0 (컨테이너 안) | ✅ 127.0.0.1 만 | desktop_engine.py · python server.py (Docker 이미지 tunnel-conv) |
 | `structs.py` | 구조물 도면 인식 — 기재갱 · 경사갱 · 연결통로(연결터널·횡갱) · 연직갱 · 수직구(작업구) · 환기구 · 정거장 · 가시설 · 호이스트 · 카리프트 | ✅ | ✅ | dx_merge.py · extract.py |

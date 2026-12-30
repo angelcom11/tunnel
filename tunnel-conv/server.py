@@ -1222,6 +1222,8 @@ def can_del(me, m):
 # 🧩 기능 모듈의 주소(라우트) 붙이기 — 뼈대(H: 요청 받기·권한·파일 관리)는 여기, 기능별 처리는 routes_*.py
 import routes_sdraw   # noqa: E402  🏗️ 구조물 도면 (요약·원본 그림·내려받기)
 routes_sdraw.attach(H, sys.modules[__name__])
+import routes_frame   # noqa: E402  🖼️ 인쇄 도곽 (현장 도면의 도곽 찾기·사용자 지정 도곽)
+routes_frame.attach(H, sys.modules[__name__])
 
 
 def main():

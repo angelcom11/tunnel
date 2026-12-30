@@ -138,7 +138,7 @@ app.use('/api/tunnel', auth(), needSite, async (req, res) => {
   const up = require('http').request(u, { method: req.method, headers: h, timeout: 30 * 60e3 }, r => {
     const out = { 'content-type': r.headers['content-type'] || 'application/json', 'cache-control': r.headers.etag ? 'private, no-cache' : 'no-store' };
     ['content-length', 'content-disposition', 'etag', 'content-encoding'].forEach(k => { if (r.headers[k]) out[k] = r.headers[k]; });
-    if (/^image\/(svg\+xml|png)$/.test(r.headers['content-type'] || '') && r.headers['cache-control']) out['cache-control'] = r.headers['cache-control'];   // 🖼️ 도면 그림은 브라우저가 보관
+    if (/^image\/(svg\+xml|png|jpeg)$/.test(r.headers['content-type'] || '') && r.headers['cache-control']) out['cache-control'] = r.headers['cache-control'];   // 🖼️ 도면 그림은 브라우저가 보관
     if (r.headers.etag) out.vary = 'X-Project, Cookie';
     res.writeHead(r.statusCode, out); r.pipe(res);
     // 올리기·지우기·추출은 감사 기록
@@ -146,8 +146,9 @@ app.use('/api/tunnel', auth(), needSite, async (req, res) => {
       : req.method === 'POST' && /\/pick$/.test(path) ? 'tunnel_pick' : req.method === 'POST' && path === '/extract' ? 'tunnel_extract' : req.method === 'POST' && path === '/convert' ? 'tunnel_convert'
       : req.method === 'POST' && path === '/survey' ? 'tunnel_survey_add' : req.method === 'DELETE' && /^\/survey\/[^/]+$/.test(path) ? 'tunnel_survey_delete'
       : req.method === 'POST' && path === '/projects' ? 'tunnel_project_add' : req.method === 'DELETE' && /^\/projects\/[^/]+$/.test(path) ? 'tunnel_project_delete'
-      : req.method === 'POST' && /^\/dem(\/build|\/vworld)?$/.test(path) ? 'tunnel_dem_add' : req.method === 'DELETE' && path === '/dem' ? 'tunnel_dem_delete' : req.method === 'PUT' && path === '/extra' ? 'tunnel_extra' : '';
-    if (act && r.statusCode < 300) audit(req, act, act === 'tunnel_upload' ? `${str(req.body?.name, 200)} (${Math.round((+req.body?.size || 0) / 1048576)}MB)${h['x-project'] ? ' · 프로젝트 ' + h['x-project'] : ''}` : act === 'tunnel_project_add' ? str(req.body?.name, 100) : act === 'tunnel_survey_add' ? String(u.searchParams.get('name') || '').slice(0, 200) : path, req.siteId);
+      : req.method === 'POST' && /^\/dem(\/build|\/vworld)?$/.test(path) ? 'tunnel_dem_add' : req.method === 'DELETE' && path === '/dem' ? 'tunnel_dem_delete' : req.method === 'PUT' && path === '/extra' ? 'tunnel_extra'
+      : req.method === 'POST' && path === '/frames/up' ? 'tunnel_frame_add' : req.method === 'DELETE' && path === '/frames' ? 'tunnel_frame_delete' : '';
+    if (act && r.statusCode < 300) audit(req, act, act === 'tunnel_upload' ? `${str(req.body?.name, 200)} (${Math.round((+req.body?.size || 0) / 1048576)}MB)${h['x-project'] ? ' · 프로젝트 ' + h['x-project'] : ''}` : act === 'tunnel_project_add' ? str(req.body?.name, 100) : act === 'tunnel_survey_add' || act === 'tunnel_frame_add' ? String(u.searchParams.get('name') || '').slice(0, 200) : path, req.siteId);
   });
   up.on('error', e => { if (!res.headersSent) res.status(502).json({ error: '도면 서비스에 연결하지 못했습니다: ' + e.code }); else res.end(); });
   if (json) up.end(json); else req.pipe(up);

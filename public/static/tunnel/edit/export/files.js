@@ -1,3 +1,4 @@
+import { printJob } from '../../frame.js';   // 🖼️ 인쇄 도곽
 /* ✏️ 편집 저장 — DXF(도면 파일) · PDF · PNG
    DXF: 레이어 그대로(선 = POLYLINE, 글자 = TEXT, 도형 = POLYLINE/CIRCLE·ELLIPSE 근사, 거리 = 선+글자).
         평면·종단은 실제 좌표(평면 X=동 E·Y=북 N, 종단 X=측점·Y=EL, m), 3D는 종이 좌표(mm, 화면 1px = 0.25mm).
@@ -93,8 +94,7 @@ export default [
     async run(ed) { ed.msg('📄 PDF(A3) 만드는 중…'); const b = await toPdf(ed, 'A3'); ed.download(b, ed.fileName('pdf')); ed.msg(`📄 PDF(A3) 저장 (${(b.size / 1048576).toFixed(1)}MB)`); } },
   { kind: 'export', id: 'png', icon: '🖼️', label: 'PNG', title: '보이는 그대로 그림 파일',
     async run(ed) { const c = await ed.toCanvas(2); c.toBlob(b => { ed.download(b, ed.fileName('png')); ed.msg('🖼️ PNG 저장'); }, 'image/png'); } },
-  { kind: 'export', id: 'print', icon: '🖨️', label: '인쇄', title: '편집한 그림 인쇄',
-    async run(ed) { const c = await ed.toCanvas(2), w = open('', '_blank'); if (!w) { ed.msg('팝업이 막혀 인쇄 창을 열지 못했습니다.'); return; }
-      const st = w.document.createElement('style'); st.textContent = '@page{margin:8mm}html,body{margin:0}img{width:100%;height:auto}'; w.document.head.appendChild(st); w.document.title = ed.fileName('png');
-      const img = w.document.createElement('img'); img.onload = () => setTimeout(() => w.print(), 150); img.src = c.toDataURL('image/png'); w.document.body.appendChild(img); } },
+  { kind: 'export', id: 'print', icon: '🖨️', label: '인쇄', title: '편집한 그림 인쇄 — 🖼️ 도곽 안에 맞춰 용지 가운데',
+    async run(ed) { const c = await ed.toCanvas(2);
+      printJob({ kind: 'edit', title: ed.fileName('png').replace(/\.png$/, ''), sub: '', paper: 'A4', pages: [{ img: c.toDataURL('image/png'), w: c.width, h: c.height }] }); } },
 ];
