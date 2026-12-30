@@ -114,7 +114,7 @@ def deps_rs(p, files):
 def node_deps(p, files):
     s = open(p, encoding='utf-8').read(); out = set()
     for m in re.finditer(r"require\(['\"]\./([\w./-]+)['\"]\)", s):
-        q = os.path.join(ROOT, m.group(1) if m.group(1).endswith('.js') else m.group(1) + '.js')
+        q = os.path.normpath(os.path.join(ROOT, m.group(1) if m.group(1).endswith('.js') else m.group(1) + '.js'))
         if q in files: out.add(q)
     return out
 
@@ -122,7 +122,8 @@ def node_deps(p, files):
 def collect():
     G = []; allf = set()
     for title, pat, lang in GROUPS:
-        F = sorted(f for f in glob.glob(os.path.join(ROOT, pat), recursive=True) if not any(rel(f).startswith(x) for x in SKIP))
+        # Windows: glob 결과는 / 와 \\ 가 섞임 → normpath 로 한 모양, 차례는 / 로 쓴 상대 경로로 (운영체제마다 같은 표)
+        F = sorted((os.path.normpath(f) for f in glob.glob(os.path.join(ROOT, pat), recursive=True) if not any(rel(f).startswith(x) for x in SKIP)), key=rel)
         if lang == 'node': F = [f for f in F if os.path.dirname(f) != os.path.join(ROOT, 'public') and not rel(f).startswith(('apps/', 'tests/', 'scripts/', 'public/', 'tunnel-conv/')) and 'eslint' not in f]
         G.append((title, lang, F)); allf |= set(F)
     used = {f: set() for f in allf}
