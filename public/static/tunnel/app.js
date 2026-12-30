@@ -22,6 +22,7 @@ import * as ICO from './iconpick.js';   // 🎨 터널관리 아이콘 고르기
 import * as QTY from './qty.js';   // 📊 구간별 지보 수량
 import * as GDR from './gendraw.js';   // 📄 터널 일반도 (시점~종점을 장마다 평면·종단·자료·구조물·표준단면)
 import * as XLI from './xlimport.js';   // ⑤ 선형 추가: 올린 도면·문서에서 가져오기
+import * as TB from './tbar.js';   // 🧩 보기 도구막 묶음 끌어 옮기기
 import * as RG from './rgpu.js';   // 🖥️ 그리기 장치: 이 기기 그래픽 카드(고성능·절전) · 서버 그래픽 카드(tunnel-render)   // ⬇️ 3D·지도 파일 내보내기 (도면 서비스 Trimesh·pyproj)   // 🧱 부속 구조물 표준도(횡갱·수직구·부대터널·정거장 환기구·방향전환소)   // 🚉 정거장(터널 정거장 층·외부 수직구·상부·연결통로) 도면   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
 
 const $ = id => document.getElementById(id);
@@ -3285,6 +3286,8 @@ ICO.mount(MODC);
 QTY.mount(MODC);
 GDR.mount(MODC);
 XLI.mount(MODC);
+
+TB.mount(document.querySelector('main .vbar'));
 
 // 📲 앱 설치(서비스 워커) — 웹·Windows·Android·iOS 에서 홈 화면/시작 메뉴 앱으로. 앱 껍데기(apps/tauri)에서도 같은 화면을 씀
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => 0);

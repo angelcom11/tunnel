@@ -306,10 +306,16 @@ html.rmode body{overflow:hidden}
 
 :root{--sd-bg:#f3f6f9}html[data-theme=dark]{--sd-bg:#101822}
 @media (prefers-color-scheme:dark){html:not([data-theme=light]){--sd-bg:#101822}html:not([data-theme=light]) .sd-pic{--sd-ink:#9fd0ff}}
-@media (max-width:600px){
 .sd-vd{width:min(1400px,96vw);height:min(940px,94vh);display:none;flex-direction:column}.sd-vd[open]{display:flex}
 .sd-vbox{flex:1;min-height:200px;position:relative;overflow:hidden;background:#0b1118;border-radius:8px;cursor:grab;touch-action:none;margin:6px 0}.sd-vbox:active{cursor:grabbing}
 .sd-vbox img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;-webkit-user-drag:none}.sd-vbox .sd-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9fb3c8}
 .sd-seg{display:inline-flex;gap:2px}
 .sd-pic{position:relative}.sd-pic .sd-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#8fa3b8;font-size:12px}.sd-pic img{position:relative}
 .sd-dl{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}.sd-dl .btn{font-size:12px;padding:0 8px;min-height:26px}
+
+/* 🧩 보기 도구막 묶음 (⠿ 끌어 옮기기) */
+.vbar .tgrp{display:inline-flex;align-items:center;gap:4px;flex:none;flex-wrap:wrap;max-width:100%;padding:2px 6px 2px 2px;border:1px solid var(--line);border-radius:9px;background:var(--card2)}
+.vbar .tg-h{cursor:grab;user-select:none;touch-action:none;color:var(--mut);font-size:14px;line-height:28px;width:16px;text-align:center;border-radius:5px;flex:none}
+.vbar .tg-h:hover,.vbar .tg-h:focus-visible{background:var(--line);color:var(--ink);outline:none}
+.vbar.tg-on{cursor:grabbing}.vbar.tg-on .tg-h{cursor:grabbing}.vbar .tgrp.tg-drag{opacity:.65;outline:2px dashed var(--pri);outline-offset:1px}
+main .vbar{gap:6px}

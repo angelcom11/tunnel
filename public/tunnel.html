@@ -63,10 +63,11 @@
 
   <main>
     <div class="vbar">
-      <span class="grp"><button class="btn on" data-cam="3d">🧊 3D</button><button class="btn" data-cam="top">🗺️ 평면</button><button class="btn" data-cam="side">📈 종단</button><button class="btn" data-cam="near" title="표준단면 카드의 측점 앞에서 터널 축 방향으로 봄 (높이 과장 ×1)">🔍 가까이</button></span><button class="btn" id="prtBtn" type="button" title="지금 보기 화면 그대로 인쇄 — 3D·평면은 보이는 그대로, 📈 종단은 보기 화면 + 그 구간 종단 자료 표 (A4 한 장 · PDF로 저장도 됨)">🖨️ 인쇄</button><button class="btn" id="gpuBtn" type="button" title="🖥️ 그리기 장치(렌더링) — 이 기기 그래픽 카드(고성능·절전) 또는 서버 그래픽 카드로 3D를 그림">💻 GPU</button><button class="btn" id="xpBtn" type="button" title="본선 굴착 터널을 3D 파일(GLB·STL·OBJ)로, 중심선·구조물 자리를 지도 파일(GeoJSON)로 내려받기 — 도면에서 뽑은 선형·표준단면으로 만듦">⬇️ 3D 파일</button><button class="btn" id="edBtn" type="button" title="지금 보기 화면을 편집 — 자르기 · 선·도형·글자 그리기 · 거리 재기 · 레이어 지우기 · 부분 지우기 → 도면(DXF)·PDF·PNG로 저장">✏️ 편집</button>
-      <span class="sep"></span><label class="f" title="화면 줌" style="gap:4px;align-items:center">🔍<input type="range" id="zoom" min="0.5" max="3" step="0.05" value="1"><span id="zoomV" style="font-size:11px;min-width:28px">1.0</span></label>
-      <span class="sep"></span><label class="f" id="gmapL" title="도면 위치를 지도에서 찾아 평면·3D 보기 바닥에 깝니다 (지적도 도면이 없으면 처음부터 켬). 종류·좌표계는 🗂 단면층 메뉴">🛰️ <select id="gmap"><option value="">지도 끄기</option><option value="google">구글지도</option><option value="vworld">브이월드</option><option value="naver">네이버지도</option><option value="kakao">카카오지도</option><option value="ngii">국토정보플랫폼 항공사진</option></select></label>
-      <span class="sep"></span>
+      <div class="tgrp" data-g="view" aria-label="보기·인쇄·편집"><span class="tg-h" title="끌어서 메뉴 묶음 옮기기 · 두 번 누르면 처음 순서로">⠿</span><span class="grp"><button class="btn on" data-cam="3d">🧊 3D</button><button class="btn" data-cam="top">🗺️ 평면</button><button class="btn" data-cam="side">📈 종단</button><button class="btn" data-cam="near" title="표준단면 카드의 측점 앞에서 터널 축 방향으로 봄 (높이 과장 ×1)">🔍 가까이</button></span><button class="btn" id="prtBtn" type="button" title="지금 보기 화면 그대로 인쇄 — 3D·평면은 보이는 그대로, 📈 종단은 보기 화면 + 그 구간 종단 자료 표 (A4 한 장 · PDF로 저장도 됨)">🖨️ 인쇄</button><button class="btn" id="gpuBtn" type="button" title="🖥️ 그리기 장치(렌더링) — 이 기기 그래픽 카드(고성능·절전) 또는 서버 그래픽 카드로 3D를 그림">💻 GPU</button><button class="btn" id="xpBtn" type="button" title="본선 굴착 터널을 3D 파일(GLB·STL·OBJ)로, 중심선·구조물 자리를 지도 파일(GeoJSON)로 내려받기 — 도면에서 뽑은 선형·표준단면으로 만듦">⬇️ 3D 파일</button><button class="btn" id="edBtn" type="button" title="지금 보기 화면을 편집 — 자르기 · 선·도형·글자 그리기 · 거리 재기 · 레이어 지우기 · 부분 지우기 → 도면(DXF)·PDF·PNG로 저장">✏️ 편집</button>
+      </div>
+      <div class="tgrp" data-g="zoom" aria-label="화면 줌"><span class="tg-h" title="끌어서 메뉴 묶음 옮기기 · 두 번 누르면 처음 순서로">⠿</span><label class="f" title="화면 줌" style="gap:4px;align-items:center">🔍<input type="range" id="zoom" min="0.5" max="3" step="0.05" value="1"><span id="zoomV" style="font-size:11px;min-width:28px">1.0</span></label>
+      </div>
+      <div class="tgrp" data-g="map" aria-label="지도·단면층·선형"><span class="tg-h" title="끌어서 메뉴 묶음 옮기기 · 두 번 누르면 처음 순서로">⠿</span><label class="f" id="gmapL" title="도면 위치를 지도에서 찾아 평면·3D 보기 바닥에 깝니다 (지적도 도면이 없으면 처음부터 켬). 종류·좌표계는 🗂 단면층 메뉴">🛰️ <select id="gmap"><option value="">지도 끄기</option><option value="google">구글지도</option><option value="vworld">브이월드</option><option value="naver">네이버지도</option><option value="kakao">카카오지도</option><option value="ngii">국토정보플랫폼 항공사진</option></select></label>
       <details class="pmenu" id="layerMenu"><summary class="btn" title="보기 레이어 — 측점·지표면·종단 자료·지적도 필지·그리드·지보패턴 색·범례 켜고 끄기">🗂 단면층 ▾</summary><div class="pm-list">
         <label class="f" title="측점 라벨"><input type="checkbox" id="showLbl" checked> 측점</label>
         <label class="f" title="작업구·환기구·정거장 등 부속 이름표(평면·3D 이름표와 종단 깃발)"><input type="checkbox" id="showAcc" checked> 부속 이름</label>
@@ -90,8 +91,12 @@
         <label class="f" title="🧭 그릴 선형에서 체크한 TPF 중 본선과 같은 자리의 것을 청록색 선으로 겹쳐 그림 — 도면 선형(빨강)과 비교"><input type="checkbox" id="showTpf" checked> <span style="color:#00acc1;font-weight:700">━</span> 🛤 TPF 선형</label>
         <label class="f" title="보기 창 오른쪽 위 범례 (📈 종단 보기에서는 숨김 — 지보패턴·암반등급 색은 밑 종단 자료 표에)"><input type="checkbox" id="showLeg" checked> 범례</label>
       </div></details><details class="pmenu" id="lyMenu"><summary class="btn" title="터널 단면 층을 켜고 끔 (표준단면 자료일 때)">🧱 단면층(표준) ▾</summary><div class="pm-list" id="lyWrap"><div id="lyList"></div><div id="lyFl"></div></div></details><details class="pmenu" id="lnMenu"><summary class="btn" title="본선 말고 도면·입력에 있는 다른 선형(상선·하선·경사갱 등)을 켜고 끔">🛤️ 선형 ▾</summary><div class="pm-list" id="lnList"><span class="hint" style="font-size:11px;padding:2px 6px">다른 선형이 없습니다</span></div></details>
-      <span class="sep"></span><button class="btn" id="qtyBtn" title="구간(공구·보기 구간·갈래)별 지보패턴 종류·구간 수·연장과 굴진 횟수·강지보·록볼트 개수, 숏크리트·라이닝·굴착량">📊 지보 수량</button><button class="btn" id="gdBtn" title="시점·종점·분할 간격으로 나눈 터널 일반도(평면·종단·종단 자료·주요 구조물·터널 표준단면)">📄 일반도</button><span class="sep"></span><select id="jump" title="바로 가기" style="max-width:118px"><option value="">전체</option></select>
+      </div>
+      <div class="tgrp" data-g="out" aria-label="지보 수량·일반도"><span class="tg-h" title="끌어서 메뉴 묶음 옮기기 · 두 번 누르면 처음 순서로">⠿</span><button class="btn" id="qtyBtn" title="구간(공구·보기 구간·갈래)별 지보패턴 종류·구간 수·연장과 굴진 횟수·강지보·록볼트 개수, 숏크리트·라이닝·굴착량">📊 지보 수량</button><button class="btn" id="gdBtn" title="시점·종점·분할 간격으로 나눈 터널 일반도(평면·종단·종단 자료·주요 구조물·터널 표준단면)">📄 일반도</button>
+      </div>
+      <div class="tgrp" data-g="range" aria-label="바로 가기·구간"><span class="tg-h" title="끌어서 메뉴 묶음 옮기기 · 두 번 누르면 처음 순서로">⠿</span><select id="jump" title="바로 가기" style="max-width:118px"><option value="">전체</option></select>
       <span class="lab">구간</span><input type="text" id="vFrom" placeholder="처음" style="width:70px"><span>~</span><input type="text" id="vTo" placeholder="끝" style="width:70px"><button class="btn" id="vApply">적용</button>
+      </div>
     </div>
     <div id="view">
       <div id="mouseInfo" hidden></div>
