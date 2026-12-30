@@ -1,6 +1,8 @@
 //! 터널관리 — 느린 부분만 Rust 로 (tunnel-conv 가 `import tunnel_core` 로 부름)
 //!
 //! `compile_tags` = ezdxf `ascii_tags_loader` + `tag_compiler` 를 한 번에 (DXF 글자 → DXFTag/DXFVertex 목록).
+//! `group_tags` = ezdxf `lldxf.tags.group_tags` (태그 줄 → 개체마다 Tags) · `ext_setup` = `ExtendedTags._setup`
+//! (개체 태그 → 하위 클래스·AppData·XDATA·내장 개체로 나누기) — 둘 다 같은 파이썬 태그 개체를 그대로 옮겨 담기만 함.
 //! 규칙은 ezdxf 1.4.5 와 한 글자씩 같게 맞춤. 조금이라도 애매하면(이상한 숫자·좌표 순서·잘린 파일 …)
 //! `None` 을 돌려주고 파이썬(ezdxf)이 원래대로 읽음 → 결과는 늘 ezdxf 와 같음 (빠르기만 다름).
 //!
@@ -313,6 +315,205 @@ fn compile_tags<'py>(
     Ok(Some(out))
 }
 
+const SUBCLASS: i64 = 100;
+const EMBEDDED: i64 = 101;
+const APPDATA: i64 = 102;
+const XDATA: i64 = 1001;
+const EMBEDDED_STR: &str = "Embedded Object";
+
+fn codes_of(py: Python<'_>, tags: &Bound<'_, PyList>) -> PyResult<Vec<i64>> {
+    let k = pyo3::intern!(py, "_code");
+    let mut v = Vec::with_capacity(tags.len());
+    for t in tags.iter() {
+        v.push(t.getattr(k)?.extract::<i64>()?);
+    }
+    Ok(v)
+}
+
+/// ezdxf `group_tags(tags, splitcode)` 와 같음 — splitcode 태그마다 새 Tags, 첫 splitcode 앞 태그는 버림
+#[pyfunction]
+fn group_tags<'py>(py: Python<'py>, tags: Bound<'py, PyList>, splitcode: i64, tags_cls: Bound<'py, PyAny>) -> PyResult<Bound<'py, PyList>> {
+    let codes = codes_of(py, &tags)?;
+    let out = PyList::empty(py);
+    let mut cur: Option<Bound<'py, PyList>> = None;
+    for (i, t) in tags.iter().enumerate() {
+        if codes[i] == splitcode {
+            if let Some(g) = cur.take() {
+                out.append(g)?;
+            }
+            let g = tags_cls.call0()?.downcast_into::<PyList>()?;
+            g.append(t)?;
+            cur = Some(g);
+        } else if let Some(g) = &cur {
+            g.append(t)?;
+        }
+    }
+    if let Some(g) = cur {
+        out.append(g)?;
+    }
+    Ok(out)
+}
+
+/// 문자열 값 (value 속성) — str 이 아니면 Ok(None), 짝 없는 대리 문자처럼 Rust 문자열로 못 바꾸면 Err(()) = 파이썬에 맡김
+fn str_val(py: Python<'_>, t: &Bound<'_, PyAny>) -> PyResult<Result<Option<String>, ()>> {
+    let v = t.getattr(pyo3::intern!(py, "value"))?;
+    match v.downcast::<PyString>() {
+        Ok(s) => Ok(match s.to_cow() {
+            Ok(x) => Ok(Some(x.into_owned())),
+            Err(_) => Err(()),
+        }),
+        Err(_) => Ok(Ok(None)),
+    }
+}
+
+/// ezdxf `ExtendedTags._setup` 과 같음. 돌려줌 (subclasses, appdata, xdata, embedded_objects|None, 오류, 오류 태그)
+/// 오류 0 = 없음 · 1 = AppData 닫는 (102, '}') 없음 · 2 = 개체 끝에 예상 밖 태그. None = 파이썬 원래 코드에 맡김
+#[pyfunction]
+fn ext_setup<'py>(
+    py: Python<'py>,
+    tags: Bound<'py, PyList>,
+    tags_cls: Bound<'py, PyAny>,
+    dxftag: Bound<'py, PyAny>,
+    app0: usize,
+) -> PyResult<Option<(Bound<'py, PyList>, Bound<'py, PyList>, Bound<'py, PyList>, Option<Bound<'py, PyList>>, i32, PyObject)>> {
+    let n = tags.len();
+    let codes = codes_of(py, &tags)?;
+    let item = |i: usize| tags.get_item(i);
+    let new_tags = || -> PyResult<Bound<'py, PyList>> { Ok(tags_cls.call0()?.downcast_into::<PyList>()?) };
+    // (101, 'Embedded Object') 인가 — 파이썬 tag.value == EMBEDDED_OBJ_STR (str 아니면 다름)
+    let is_emb = |i: usize| -> PyResult<Result<bool, ()>> {
+        if codes[i] != EMBEDDED {
+            return Ok(Ok(false));
+        }
+        Ok(str_val(py, &item(i)?)?.map(|v| v.as_deref() == Some(EMBEDDED_STR)))
+    };
+    let subclasses = PyList::empty(py);
+    let appdata = PyList::empty(py);
+    let xdata = PyList::empty(py);
+    let mut emb: Option<Bound<'py, PyList>> = None;
+    let none: PyObject = py.None();
+    macro_rules! tri {
+        ($e:expr) => {
+            match $e? {
+                Ok(v) => v,
+                Err(()) => return Ok(None),
+            }
+        };
+    }
+    let mut i = 0usize;
+    let mut cur: Option<usize> = None; // 앞 수집이 돌려준 태그 (None = NONE_TAG)
+
+    // 1) 이름 없는 첫 클래스 (AppData 포함)
+    let base = new_tags()?;
+    while i < n {
+        let c = codes[i];
+        if c == APPDATA {
+            let t = item(i)?;
+            let v = t.getattr(pyo3::intern!(py, "value"))?;
+            let Ok(vs) = v.downcast::<PyString>() else { return Ok(None) }; // str 아님 → 파이썬이 같은 오류(startswith)
+            let Ok(vs) = vs.to_cow() else { return Ok(None) };
+            if vs.starts_with('{') {
+                let pos = app0 + appdata.len();
+                base.append(dxftag.call1((APPDATA, pos))?)?;
+                let close2 = format!("{}}}", vs.chars().skip(1).collect::<String>());
+                let data = new_tags()?;
+                data.append(&t)?;
+                i += 1;
+                loop {
+                    if i >= n {
+                        return Ok(Some((subclasses, appdata, xdata, emb, 1, none)));
+                    }
+                    let u = item(i)?;
+                    data.append(&u)?;
+                    let c2 = codes[i];
+                    i += 1;
+                    if c2 == APPDATA {
+                        if let Some(x) = tri!(str_val(py, &u)) {
+                            if x == "}" || x == close2 {
+                                break;
+                            }
+                        }
+                    }
+                }
+                appdata.append(data)?;
+                continue;
+            }
+        }
+        if c == SUBCLASS || c == XDATA || tri!(is_emb(i)) {
+            cur = Some(i);
+            i += 1;
+            break;
+        }
+        base.append(item(i)?)?;
+        i += 1;
+    }
+    subclasses.append(base)?;
+
+    // 2) 하위 클래스 (100, 이름) …
+    while let Some(s) = cur {
+        if codes[s] != SUBCLASS {
+            break;
+        }
+        let data = new_tags()?;
+        data.append(item(s)?)?;
+        cur = None;
+        while i < n {
+            let c = codes[i];
+            if c == SUBCLASS || c == XDATA || tri!(is_emb(i)) {
+                cur = Some(i);
+                i += 1;
+                break;
+            }
+            data.append(item(i)?)?;
+            i += 1;
+        }
+        subclasses.append(data)?;
+    }
+    // 3) 내장 개체
+    while let Some(s) = cur {
+        if !tri!(is_emb(s)) {
+            break;
+        }
+        let e = emb.get_or_insert_with(|| PyList::empty(py)).clone();
+        let data = new_tags()?;
+        data.append(item(s)?)?;
+        cur = None;
+        while i < n {
+            if codes[i] == XDATA || tri!(is_emb(i)) {
+                cur = Some(i);
+                i += 1;
+                break;
+            }
+            data.append(item(i)?)?;
+            i += 1;
+        }
+        e.append(data)?;
+    }
+    // 4) XDATA (늘 끝)
+    while let Some(s) = cur {
+        if codes[s] != XDATA {
+            break;
+        }
+        let data = new_tags()?;
+        data.append(item(s)?)?;
+        cur = None;
+        while i < n {
+            if codes[i] == XDATA {
+                cur = Some(i);
+                i += 1;
+                break;
+            }
+            data.append(item(i)?)?;
+            i += 1;
+        }
+        xdata.append(data)?;
+    }
+    match cur {
+        Some(s) => Ok(Some((subclasses, appdata, xdata, emb, 2, item(s)?.unbind()))),
+        None => Ok(Some((subclasses, appdata, xdata, emb, 0, none))),
+    }
+}
+
 /// 판 확인용
 #[pyfunction]
 fn version() -> &'static str {
@@ -322,6 +523,8 @@ fn version() -> &'static str {
 #[pymodule]
 fn tunnel_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(compile_tags, m)?)?;
+    m.add_function(wrap_pyfunction!(group_tags, m)?)?;
+    m.add_function(wrap_pyfunction!(ext_setup, m)?)?;
     m.add_function(wrap_pyfunction!(version, m)?)?;
     Ok(())
 }
