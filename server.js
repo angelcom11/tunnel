@@ -76,7 +76,7 @@ app.use('/api', (req, res, next) => {
 });
 
 const APP_VERSION = require('./package.json').version;
-app.get('/healthz', wrap(async (req, res) => { await pool.query('SELECT 1'); res.json({ ok: true, version: APP_VERSION }); }));
+app.get('/healthz', wrap(async (req, res) => { await pool.query('SELECT 1'); res.set('Access-Control-Allow-Origin', '*'); res.json({ ok: true, version: APP_VERSION }); }));   // 📲 앱 껍데기가 서버 주소를 확인 (버전만 — 다른 자료는 없음)
 app.get('/api/version', (req, res) => res.json({ version: APP_VERSION }));
 
 /* ------------------------------------------------------------------ 인증 */
@@ -607,10 +607,12 @@ app.get('/tunnel/icon/:f', wrap(async (req, res) => {
   if (!TICON_FILES.has(req.params.f)) throw new HttpError(404, '없는 파일입니다.');
   res.set('Cache-Control', 'public, max-age=300'); res.sendFile(path.join(TICON_DIR, await ticonGet(), req.params.f));
 }));
+// 📲 서비스 워커 — 앱 설치·빠른 다시 열기 (범위 /: /tunnel 과 /static 을 맡음 · /api 는 손대지 않음)
+app.get('/sw.js', (req, res) => { res.set('Cache-Control', 'no-cache'); res.set('Service-Worker-Allowed', '/'); res.sendFile(path.join(__dirname, 'public', 'sw.js')); });
 app.get('/tunnel/manifest.webmanifest', wrap(async (req, res) => {
   res.set('Cache-Control', 'public, max-age=300'); res.type('application/manifest+json');
-  res.send(JSON.stringify({ name: '터널관리', short_name: '터널관리', start_url: '/tunnel', display: 'standalone', background_color: '#13294b', theme_color: '#13294b',
-    icons: [{ src: '/tunnel/icon/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/tunnel/icon/icon-512.png', sizes: '512x512', type: 'image/png' }] }));
+  res.send(JSON.stringify({ id: '/tunnel', name: '터널관리', short_name: '터널관리', description: '도면·측량자료에서 터널 선형·지보·구조물을 읽어 3D·일반도·표로 보여 줌', lang: 'ko', dir: 'ltr', scope: '/', start_url: '/tunnel', display: 'standalone', display_override: ['window-controls-overlay', 'standalone'], orientation: 'any', categories: ['productivity', 'utilities'], background_color: '#13294b', theme_color: '#13294b',
+    icons: [{ src: '/tunnel/icon/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/tunnel/icon/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/tunnel/icon/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }));
 }));
 // 🧾 지적도(연속지적도): 국토교통부 브이월드 WMS(국토정보플랫폼 지적도와 같은 자료) — 인증키는 전체 관리자가 넣고(app_settings), 우리 서버가 대신 받아 줌(키는 브라우저로 보내지 않음)
 let vwCache = null;

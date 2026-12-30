@@ -6,6 +6,14 @@
 
 만든이 : 박순환
 
+## 문서
+
+| 문서 | 내용 |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 전체 설명서 — 원칙(정확도), 구성, 도면 처리 길, 속도 측정, Rust 모듈, 시험, 배포 |
+| [docs/MODULES.md](docs/MODULES.md) | 모듈 지도 — 어느 파일을 고치면 무엇이 바뀌는지 |
+| [docs/APPS.md](docs/APPS.md) | 웹 · Windows · Android · iOS 앱 |
+
 ## 주요 기능
 
 | 기능 | 내용 |
@@ -57,6 +65,10 @@ tunnel-conv/    도면 서비스 (Python, HTTP :8790)
   sec_geom.py      📐 Shapely 단면: 앱 3D와 같은 단면 고르기 · 면적·숏크리트 면적·둘레
   geo_crs.py       🌐 pyproj 좌표계: TM ↔ 경위도, 한국 범위 확인
   mesh_build.py    🧊 Trimesh 3D 파일: 본선 굴착 솔리드 GLB·STL·OBJ · GeoJSON (/export)
+  dx_fast.py       ⚡ 빠른 DXF 읽기 — 글자 읽기만 Rust(rust/tunnel_core), 결과는 ezdxf 와 같음(660장 태그 비교)
+  rust/tunnel_core 🦀 Rust 모듈 (PyO3) — Dockerfile 의 rs 단계에서 빌드
+  routes_sdraw.py  🏗️ 구조물 도면 주소 · sd_render.py 원본 그림(자식 프로세스)
+apps/tauri/       📲 Windows · Android · iOS 앱 껍데기 (Tauri 2) — .github/workflows/apps.yml 로 빌드
   ../tunnel-render/ 🖥️ 서버 그래픽 카드 렌더링: 헤드리스 Chromium(ANGLE→EGL→NVIDIA) 화면을 MJPEG로 · 입력 전달 (compose --profile gpu)
   jobs.py          ⚙️ 처리 차례·일꾼: 우선순위(사용자 > 이어서 > 새 규칙) · 파일마다 자식 프로세스 · 메모리 예산
   dx_cache.py      ⚡ 읽은 도면 보관(pickle + HMAC 서명) — 다시 처리 때 DXF 읽기 건너뜀

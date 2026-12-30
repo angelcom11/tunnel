@@ -3285,3 +3285,6 @@ ICO.mount(MODC);
 QTY.mount(MODC);
 GDR.mount(MODC);
 XLI.mount(MODC);
+
+// 📲 앱 설치(서비스 워커) — 웹·Windows·Android·iOS 에서 홈 화면/시작 메뉴 앱으로. 앱 껍데기(apps/tauri)에서도 같은 화면을 씀
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => 0);

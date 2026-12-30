@@ -18,3 +18,6 @@ Thumbs.db
 *.xlsx
 *.xls
 __pycache__/
+
+# Rust 빌드 결과
+target/

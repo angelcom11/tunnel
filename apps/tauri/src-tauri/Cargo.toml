@@ -1,0 +1,23 @@
+[package]
+name = "tunnel-app"
+version = "1.0.2"
+description = "터널관리 앱 껍데기 (Windows · Android · iOS) — 서버의 /tunnel 화면을 그대로 엶"
+authors = ["박순환"]
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "tunnel_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

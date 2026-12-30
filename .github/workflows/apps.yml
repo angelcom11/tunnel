@@ -1,0 +1,85 @@
+# 📲 터널관리 앱(Windows · Android · iOS) 빌드 — v* 태그를 올리거나 손으로 실행(workflow_dispatch)
+# 앱은 껍데기(apps/tauri): 처음 한 번 서버 주소를 넣으면 그 서버의 /tunnel 화면을 그대로 엶 → 기기마다 분석 결과가 같음
+# 결과물은 실행(run) 페이지의 Artifacts 에서 받음. 서명:
+#  · Windows: 서명 없이 NSIS 설치 파일(.exe) · MSI — 처음 실행 때 SmartScreen 경고가 뜰 수 있음
+#  · Android: 디버그 키로 서명한 APK (사내 배포용). Play 스토어용은 저장소 비밀값 ANDROID_KEYSTORE 등으로 서명 단계 추가
+#  · iOS: Apple 개발자 계정(팀 ID·인증서)이 있어야 기기용 IPA — 없으면 시뮬레이터용 앱만 만듦
+name: apps
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/tauri
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci || npm install
+      - run: npx tauri icon ../../public/static/tunnel/icons/E/icon-512.png
+      - run: npx tauri build --bundles nsis,msi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tunnel-windows
+          path: |
+            apps/tauri/src-tauri/target/release/bundle/nsis/*.exe
+            apps/tauri/src-tauri/target/release/bundle/msi/*.msi
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+        working-directory: .
+      - run: npm ci || npm install
+      - run: npx tauri icon ../../public/static/tunnel/icons/E/icon-512.png
+      - run: npx tauri android init --ci
+        env: { NDK_HOME: "${{ env.ANDROID_HOME }}/ndk/27.2.12479018" }
+      - run: npx tauri android build --apk --debug
+        env: { NDK_HOME: "${{ env.ANDROID_HOME }}/ndk/27.2.12479018" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tunnel-android
+          path: apps/tauri/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-apple-ios,aarch64-apple-ios-sim" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci || npm install
+      - run: npx tauri icon ../../public/static/tunnel/icons/E/icon-512.png
+      - run: npx tauri ios init --ci
+      # 기기용 IPA: 저장소 비밀값 APPLE_DEVELOPMENT_TEAM 이 있으면 서명해 만들고, 없으면 시뮬레이터용만
+      - name: build
+        env: { APPLE_DEVELOPMENT_TEAM: "${{ secrets.APPLE_DEVELOPMENT_TEAM }}" }
+        run: |
+          if [ -n "$APPLE_DEVELOPMENT_TEAM" ]; then npx tauri ios build --export-method app-store-connect
+          else npx tauri ios build --target aarch64-sim --debug; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tunnel-ios
+          path: |
+            apps/tauri/src-tauri/gen/apple/build/**/*.ipa
+            apps/tauri/src-tauri/gen/apple/build/**/*.app

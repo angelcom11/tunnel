@@ -142,10 +142,10 @@ def render(doc, boxes, outdir, log=print):
 
 def _read(dxf, d):
     """보관본(서명 맞을 때) → DXF, 한글 깨지면 utf-8/cp949"""
-    import ezdxf, dx_cache
+    import dx_cache, dx_fast
     doc = dx_cache.load(d, dxf)
     if doc is not None: return doc
-    doc = ezdxf.readfile(dxf)
+    doc = dx_fast.readfile(dxf)
     SURR = re.compile('[\ud800-\udfff]')
     smp = [l.dxf.name for l in doc.layers] + [e.dxf.text for e in doc.modelspace().query('TEXT')][:3000]
     if any(SURR.search(x) for x in smp):
@@ -153,7 +153,7 @@ def _read(dxf, d):
             raw = f.read()
         try: raw.decode('utf-8'); enc = 'utf-8'
         except UnicodeDecodeError: enc = 'cp949'
-        doc = ezdxf.readfile(dxf, encoding=enc)
+        doc = dx_fast.readfile(dxf, encoding=enc)
     return doc
 
 

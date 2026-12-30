@@ -1,0 +1,20 @@
+[package]
+name = "tunnel_core"
+version = "1.0.0"
+edition = "2021"
+description = "터널관리 — 느린 부분만 Rust로 (DXF 글자 읽기·분해). 결과는 파이썬(ezdxf)과 같고, 다르면 파이썬으로 돌아감"
+authors = ["박순환"]
+license = "MIT"
+
+[lib]
+name = "tunnel_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.23", features = ["extension-module", "abi3-py39"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "unwind"

@@ -22,7 +22,6 @@
 import collections, sys, hashlib, json, math, os, re, shutil, tempfile, threading, time, uuid, queue, gc, traceback, urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-import ezdxf
 SURR = re.compile('[\udc80-\udcff]')
 from ezdxf import recover
 import extract
@@ -32,6 +31,7 @@ import alignpy
 import cad_convert   # 🔁 DWG → DXF: LibreDWG 먼저, 못 하면 ODA File Converter
 import dx_kinds   # 🚫 인식불가도면 이유 (도면 종류표)
 import dx_cache   # ⚡ 읽은 도면 보관(pickle) — 다시 처리 때 DXF 읽기를 건너뜀
+import dx_fast    # ⚡ DXF 글자 읽기만 Rust(tunnel_core) — 결과는 ezdxf 와 같음, 없으면 ezdxf 그대로
 import jobs as JOBSM   # ⚙️ 처리 차례·일꾼(우선순위·여러 프로세스·메모리 예산)
 import tpf
 import cpts
@@ -305,7 +305,7 @@ def process(sid, i):
 
     def rd():   # noqa
         try:
-            box['doc'] = ezdxf.readfile(dxf)
+            box['doc'] = dx_fast.readfile(dxf)
         except Exception:
             try:
                 box['doc'], aud = recover.readfile(dxf)
@@ -339,7 +339,7 @@ def process(sid, i):
         del raw
         if enc:
             update(sid, i, detail=f'한글 글자 코드를 {enc}(으)로 다시 읽는 중')
-            doc = ezdxf.readfile(dxf, encoding=enc)
+            doc = dx_fast.readfile(dxf, encoding=enc)
     else:
         enc = None
     box.clear()
@@ -420,7 +420,7 @@ def dedupe(sid, m, res):
 
 def _read_dxf_small(dxf):   # 작은 DXF 한 번에 읽기 (깨지면 복구 읽기, 한글 코드페이지 바로잡기)
     try:
-        doc = ezdxf.readfile(dxf)
+        doc = dx_fast.readfile(dxf)
     except Exception:
         doc, _ = recover.readfile(dxf)
     smp = [l.dxf.name for l in doc.layers] + [e.dxf.text for e in doc.modelspace().query('TEXT')][:3000]
@@ -429,7 +429,7 @@ def _read_dxf_small(dxf):   # 작은 DXF 한 번에 읽기 (깨지면 복구 읽
         if any(b > 127 for b in raw[:4000000]):
             try: raw.decode('utf-8'); enc = 'utf-8'
             except UnicodeDecodeError: enc = 'cp949'
-            doc = ezdxf.readfile(dxf, encoding=enc)
+            doc = dx_fast.readfile(dxf, encoding=enc)
     return doc
 
 

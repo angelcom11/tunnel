@@ -14,6 +14,14 @@ ARG ODA_URL=https://www.opendesign.com/guestfiles/get?filename=ODAFileConverter_
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/* && mkdir -p /opt/oda \
  && (curl -sfL -o /tmp/oda.deb "$ODA_URL" && dpkg-deb -x /tmp/oda.deb /tmp/x && cp -a /tmp/x/usr/bin/ODAFileConverter_*/. /opt/oda/ || echo 'ODA 없음 — LibreDWG 만 씀') && rm -rf /tmp/oda.deb /tmp/x
 
+# ⚡ Rust 모듈(tunnel_core: DXF 글자 읽기) — 같은 파이썬·glibc 로 빌드, 없어도 서비스는 ezdxf 로 돎
+FROM python:3.13-slim-trixie AS rs
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates gcc libc6-dev && rm -rf /var/lib/apt/lists/* \
+ && curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0
+COPY rust/tunnel_core /src/tunnel_core
+WORKDIR /src/tunnel_core
+RUN PYO3_PYTHON=python3 /root/.cargo/bin/cargo build --release && cp target/release/libtunnel_core.so /tunnel_core.abi3.so
+
 FROM python:3.13-slim-trixie
 LABEL org.opencontainers.image.title="터널관리 — 도면 서비스" org.opencontainers.image.authors="박순환"
 COPY --from=ldwg /opt/ldwg /opt/ldwg
@@ -24,6 +32,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends gdal-bin \
   && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir ezdxf==1.4.5 shapely==2.2.0 pyproj==3.8.0 trimesh==5.2.6 numpy==2.6.0 mapbox-earcut==2.1.0 openpyxl==3.1.5 xlrd==2.0.2 pdfplumber==0.11.11 olefile==0.47 defusedxml==0.7.1 && useradd -u 1000 -m app && mkdir /data && chown app /data
 WORKDIR /app
 COPY *.py ./
+COPY --from=rs /tunnel_core.abi3.so ./
 USER app
 RUN python -c "from ezdxf.fonts import fonts; fonts.build_font_manager_cache(fonts._get_font_manager_path())"   # 🖼️ 원본 그림 한글 글꼴(나눔고딕)을 ezdxf 가 알게
 EXPOSE 8790
