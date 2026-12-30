@@ -332,3 +332,11 @@ dialog.vs-dlg{position:fixed;inset:auto 16px auto auto;top:120px;margin:0;width:
 .vs-row label.f.vs-sel{gap:8px;width:100%}.vs-row label.f.vs-sel>span{flex:0 0 64px;font-size:12px;color:var(--mut)}.vs-row label.f.vs-sel select{flex:1;min-width:0;max-width:190px;height:28px}
 .vs-sub{padding-left:24px}.vs-btns{display:inline-flex;gap:6px;flex-wrap:nowrap}
 .vs-gpu>span{font-size:12px;color:var(--mut)}
+
+/* 📐 좌표 및 선형 창 (띄워 둔 채 보기 화면과 함께) — 모서리를 끌어 크기 바꾸기 */
+dialog.ca-dlg{position:fixed;inset:auto 16px 16px 16px;margin:0 auto;width:min(1200px,calc(100vw - 32px));height:min(62vh,640px);min-height:240px;max-height:calc(100vh - 80px);overflow:auto;resize:vertical;z-index:89}
+dialog.ca-dlg[open]{display:flex;flex-direction:column}.ca-dlg .ca-pane{flex:1;min-height:0;display:flex;flex-direction:column}.ca-dlg .ca-pane[hidden]{display:none}
+.ca-dlg .ca-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}.ca-dlg .tw{max-height:none!important;flex:1;min-height:120px}
+.ca-dlg #cpCard{display:flex;flex-direction:column;gap:4px;min-height:0;flex:1}.ca-dlg #cpCard[hidden]{display:none}
+@media (max-width:640px){dialog.ca-dlg{inset:auto 6px 6px 6px;width:auto;height:70vh}}
+.ca-tabs{display:inline-flex;gap:4px}.ca-tabs .btn.on{background:var(--pri);border-color:var(--pri);color:#fff}html[data-theme=dark] .ca-tabs .btn.on{background:#2f6fd0;border-color:#2f6fd0}

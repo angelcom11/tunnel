@@ -2630,7 +2630,7 @@ function cpSta(p) {   // 선형에서 가장 가까운 측점 · 편거(진행 �
 const dms = (r, d = 1) => isFinite(r) ? SVY.fmtDMS(r, d) : '';
 function renderCp() {
   const P = cpPts(), O = cpObs(), card = $('cpCard');
-  card.hidden = !(P.length || O.length); if (card.hidden) { CPR = null; return; }
+  card.hidden = !(P.length || O.length); $('cpNone').hidden = !card.hidden; if (card.hidden) { CPR = null; return; }
   const f4 = v => isFinite(v) ? f3(v, 4) : '', mm = v => isFinite(v) ? f3(Math.abs(v) < 5e-5 ? 0 : v * 1000, 1) : '', fs = v => isFinite(v) ? fmtS(v, 3) : '';
   const staCell = p => { const q = cpSta(p); return q ? `<td>${fs(q.s)}${q.inside ? '' : ' <span class="hint" title="선형 시점 앞이나 종점 뒤 — 가장 가까운 끝점까지">(선형 밖)</span>'}</td><td>${q.inside ? f3(q.o, 3) : '-'}</td>` : '<td>-</td><td>-</td>'; };
   // 트래버스
@@ -2678,7 +2678,7 @@ function cpOpen() { if (!ME || !ME.site) { alert(ME ? '현장을 먼저 고르�
   $('cpDlgWho').textContent = `현장 ${ME.site.name || ME.site.id}${PROJ ? ' · 프로젝트' : ''}`; $('cpDlgMsg').textContent = ''; $('cpDlg').showModal(); }
 const cpForm = () => ({ pts: $('cpPts').value, obs: $('cpObs').value, dir: $('cpDir').value, fmt: $('cpFmt').value, tolA: +$('cpTolA').value || 10, tolR: +$('cpTolR').value || 10000 });
 $('cpEdit').onclick = cpOpen; $('cpEdit2').onclick = cpOpen; $('cpX').onclick = () => $('cpDlg').close();
-$('cpGo').onclick = () => { if ($('cpCard').hidden) { $('cpMsg').textContent = '좌표가 없습니다 — 먼저 불러오거나 입력하세요.'; return; } $('cpCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+$('cpGo').onclick = () => { if ($('cpCard').hidden) { $('cpMsg').textContent = '좌표가 없습니다 — 먼저 불러오거나 입력하세요.'; return; } CA.open('cp'); };
 $('cpSave').onclick = async () => { const f = cpForm(), P = SVY.parsePts(f.pts), O = SVY.parseObs(f.obs, f.fmt);
   try { await cpStore(f, `✅ 저장했습니다 — 기준점 ${P.length}개 · 관측 ${O.length}줄`);
     const r = CPR; $('cpDlgMsg').innerHTML = !O.length ? `✅ 기준점 ${P.length}개를 저장했습니다.` : r && r.errs.length ? '⚠️ ' + esc(r.errs.join(' · ')) : `✅ 저장 · ${r.kind} 트래버스 ${r.kind === '개방' ? '(폐합 검산 없음)' : `각 폐합차 ${f3(r.wA * 648000 / Math.PI, 1)}″ ${r.okA ? '합격' : '⚠️ 허용 넘음'} · 폐합오차 ${f3(r.f * 1000, 1)}mm · 정밀도 1/${isFinite(r.ratio) ? Math.round(r.ratio).toLocaleString() : '∞'} ${r.okR ? '합격' : '⚠️ 허용 넘음'}`} — 아래 📍 좌표확인 표에 나옵니다.`;
@@ -3288,10 +3288,17 @@ XLI.mount(MODC);
 
 TB.mount(document.querySelector('main .vbar'));
 // ⚙️ 보기 설정 창 (예전 🗂 단면층 드롭메뉴) — 모달이 아니라 띄워 둔 채 보기 화면을 보며 바꿀 수 있음, 다시 누르면 닫힘
+// 📐 좌표 및 선형 창 — 선형 자료 · 좌표확인 · 좌표 추출 (띄워 둔 채 표 줄을 누르면 보기 화면이 그 구간으로)
+const CA = { open(k) { const d = $('caDlg'); if (k) CA.tab(k); if (!d.open) d.show(); $('caBtn').classList.add('on'); },
+  tab(k) { document.querySelectorAll('#caDlg .ca-tabs [data-ca]').forEach(b => b.classList.toggle('on', b.dataset.ca === k)); document.querySelectorAll('#caDlg .ca-pane').forEach(p => { p.hidden = p.dataset.ca !== k; }); } };
+document.querySelectorAll('#caDlg .ca-tabs [data-ca]').forEach(b => { b.onclick = () => CA.tab(b.dataset.ca); });
+$('caBtn').onclick = () => { if ($('caDlg').open) $('caDlg').close(); else CA.open(); };
+$('caX').onclick = () => $('caDlg').close();
+$('caDlg').addEventListener('close', () => $('caBtn').classList.remove('on'));
 $('vsBtn').onclick = () => { const d = $('vsDlg'); if (d.open) d.close(); else d.show(); $('vsBtn').classList.toggle('on', d.open); };
 $('vsX').onclick = () => $('vsDlg').close();
 $('vsDlg').addEventListener('close', () => $('vsBtn').classList.remove('on'));
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('vsDlg').open && !document.querySelector('dialog[open]:modal')) $('vsDlg').close(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]:modal')) { if ($('vsDlg').open) $('vsDlg').close(); else if ($('caDlg').open) $('caDlg').close(); } });
 
 // 📲 앱 설치(서비스 워커) — 웹·Windows·Android·iOS 에서 홈 화면/시작 메뉴 앱으로. 앱 껍데기(apps/tauri)에서도 같은 화면을 씀
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => 0);
