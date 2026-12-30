@@ -124,7 +124,8 @@
 <footer>터널관리 시험판 · 만든이 : 박순환</footer>
 
 <script type="module" src="/static/tunnel/app.js"></script>
-<dialog id="caDlg" class="dlg ca-dlg" aria-label="좌표 및 선형"><div class="dlgH"><b>📐 좌표 및 선형</b><span class="grp ca-tabs"><button class="btn on" type="button" data-ca="ln">📋 선형 자료</button><button class="btn" type="button" data-ca="cp">📍 좌표확인</button><button class="btn" type="button" data-ca="co">📍 좌표 추출</button></span><span style="flex:1"></span><button class="btn" id="caX" type="button">✖ 닫기</button></div>
+<dialog id="caDlg" class="dlg ca-dlg" aria-label="좌표 및 선형"><div class="ca-top"><b>📐 좌표 및 선형</b><span class="hint" id="caCap"></span><span style="flex:1"></span><button class="btn" id="caX" type="button">✖ 닫기</button></div>
+<div class="ca-bar"><span class="grp ca-tabs"><button class="btn on" type="button" data-ca="ln">📋 선형 자료</button><button class="btn" type="button" data-ca="cp">📍 좌표확인</button><button class="btn" type="button" data-ca="co">📍 좌표 추출</button></span><span style="flex:1"></span><button class="btn" id="caCsv" type="button" title="지금 보고 있는 페이지의 표를 CSV(엑셀)로 받기">⬇️ CSV 내보내기</button><button class="btn" id="caPrt" type="button" title="지금 보고 있는 페이지의 표를 인쇄 (PDF로 저장도 됨)">🖨️ 인쇄</button></div>
   <div class="ca-pane" data-ca="ln"><div class="ca-h"><span class="grp dtabs"><button class="btn on" data-d="ip">📐 평면선형</button><button class="btn" data-d="vip">📈 종단선형</button><button class="btn" data-d="acc">🏗️ 부속</button><button class="btn" data-d="zone">🗂️ 공구 · 도면</button></span>
     <button class="btn" id="selClr" hidden>✖ 선택 해제</button><span class="sp"></span><span class="hint" id="sum"></span></div>
     <p class="hint" style="margin:0 0 6px">줄을 누르면 위 3D 화면에 그 곡선·종단곡선·부속을 표시하고 그 구간으로 옮겨 갑니다.</p>
@@ -140,7 +141,7 @@
     <div class="tw" style="max-height:320px"><table id="cpPtTbl"></table></div></div></div>
   <div class="ca-pane" data-ca="co" hidden><div class="ca-h"><span class="sp"></span>
     <label class="f"><span style="min-width:0">간격</span><select id="step"><option>5</option><option>10</option><option selected>20</option><option>50</option><option>100</option></select></label>
-    <button class="btn" id="csv">⬇️ CSV 내보내기</button></div>
+    <button class="btn" id="csv" hidden>⬇️ CSV 내보내기</button></div>
     <div class="tw"><table id="coTbl"></table></div></div>
 </dialog>
 <dialog id="vsDlg" class="dlg vs-dlg" aria-label="보기 설정"><div class="dlgH"><b>⚙️ 보기 설정</b><span class="hint">바꾸면 보기 화면에 바로 반영됩니다</span><span style="flex:1"></span><button class="btn" id="vsX" type="button">✖ 닫기</button></div>
