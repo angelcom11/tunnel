@@ -759,7 +759,6 @@ async function build0() {
     const f = document.createElement('span'); f.className = 'flag ' + cls; f.innerHTML = html; d.append(document.createElement('i'), f);
     const o = new CSS2DObject(d); o.position.copy(P3(N, E, z0)); o.userData.lbl = cls.startsWith('fa') ? 'acc' : 'flag'; o.userData.sflag = cls.includes('km') ? 3 : cls.startsWith('fa') ? 2 : 1; Object.assign(o.userData, ud || {}); world.add(o); return o; };
   acc.forEach((a, ai) => { if (a.s < r0 || a.s > r1) return; if (!onAcc(ai)) return;
-    if (!dev && /기재갱/.test(a.kind + a.name) && !(sel && sel.k === 'acc' && sel.i === ai)) return;   // 3D·평면 보기에는 기재갱을 그리지 않음 (표에서 고르면 보임 · 📈 종단은 그대로)
     if (STN.ownShaft(M.ST, a)) return;   // 🚉 정거장 도면이 그리는 수직구(같은 이름·측점) — 겹쳐 그리지 않음
     // 본선 접속 측점에 경사갱·연결통로(갈래)가 붙은 수직구·환기구는 그 갈래 끝에 있는 것 — 본선 위에 원통을 세우지 않고 갈래 끝에 이름표 (예: 환기구 #10 = 경사갱 25+176.95)
     const shaftK = /수직구|환기구|연직갱|작업구/.test(a.kind + a.name) && !(a.Lh > 0);
@@ -803,6 +802,7 @@ async function build0() {
     accLbl(a, ai, g, hsel);
   });
   function accLbl(a, ai, g, hsel) {
+    if (!dev && !hsel && /기재갱/.test(a.kind + a.name)) return;   // 3D·평면: 기재갱은 그리되 이름표는 달지 않음 (표에서 고르면 보임 · 📈 종단은 그대로)
     const top = g.top, gal = structKind(a) && GALK.test(a.kind) && !(a.D > 0);
     const sk = structKind(a), u = a.unk || {}, sdT = a.side > 0 ? '우측' : a.side < 0 ? '좌측' : '';
     const z0 = gal ? g.bot + (isFinite(a.ah) ? a.ah : M.H * .6) : top;
