@@ -68,13 +68,24 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci || npm install
       - run: npx tauri icon ../../public/static/tunnel/icons/E/icon-512.png
-      - run: npx tauri ios init --ci
-      # 기기용 IPA: 저장소 비밀값 APPLE_DEVELOPMENT_TEAM 이 있으면 서명해 만들고, 없으면 시뮬레이터용만
+      # 기기용 IPA: 저장소 비밀값 APPLE_DEVELOPMENT_TEAM(팀 ID)이 있으면 서명해 만듦.
+      # 없으면 임시 팀 ID 로 프로젝트만 만들고 시뮬레이터용 앱을 서명 없이(CODE_SIGNING_ALLOWED=NO) 빌드 — 빌드가 되는지 확인용
       - name: build
-        env: { APPLE_DEVELOPMENT_TEAM: "${{ secrets.APPLE_DEVELOPMENT_TEAM }}" }
+        env: { TEAM: "${{ secrets.APPLE_DEVELOPMENT_TEAM }}" }
         run: |
-          if [ -n "$APPLE_DEVELOPMENT_TEAM" ]; then npx tauri ios build --export-method app-store-connect
-          else npx tauri ios build --target aarch64-sim --debug; fi
+          if [ -n "$TEAM" ]; then
+            export APPLE_DEVELOPMENT_TEAM="$TEAM"
+            npx tauri ios init --ci
+            npx tauri ios build --export-method app-store-connect
+          else
+            export APPLE_DEVELOPMENT_TEAM=0000000000
+            npx tauri ios init --ci
+            P=$(ls -d src-tauri/gen/apple/*.xcodeproj | head -1); S=$(xcodebuild -list -project "$P" | awk '/Schemes:/{f=1;next} f&&NF{print $1; exit}')
+            echo "project=$P scheme=$S"
+            xcodebuild -project "$P" -scheme "$S" -sdk iphonesimulator -configuration debug -arch arm64 \
+              -derivedDataPath src-tauri/gen/apple/build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tail -30
+            test ${PIPESTATUS[0]} -eq 0
+          fi
       - uses: actions/upload-artifact@v5
         with:
           name: tunnel-ios
