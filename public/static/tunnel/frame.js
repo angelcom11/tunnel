@@ -2,6 +2,7 @@
 // · 도곽 = 현장 도면에서 찾은 도곽(기본: 가장 많은 도면이 쓰는 것) · 사용자 지정(DXF·DWG·PNG·JPG·SVG 올림) · 도곽 없음
 // · 도곽은 용지 가운데에 비율 그대로 크게, 내용은 도곽의 '내용 자리'(표제란·결재란을 피한 빈 칸) 안에 비율 그대로 맞춰 가운데
 // · 도곽 블록의 글자 칸(속성)은 가장 큰 칸 = 제목, 다음 칸 = 부제(현장·구간)로 채움
+// 내용 상자 class = frc ('fl' 은 tunnel.css 파일 목록 class — max-height 128px 이라 보기 인쇄가 잘렸음)
 // 쓰는 법: printJob({ kind, title, sub, paper: 'A4'|'A3', pages: [{ svg } | { img, w, h } | { html, fit: true|false }], css, links })
 //   html + fit:true = 한 쪽에 통째로 줄여 맞춤 (보기 화면) · fit:false = 표를 쪽마다 나눠 이어 찍음 (표 머리 되풀이)
 import { toast } from './toast.js';
@@ -55,8 +56,8 @@ html,body{margin:0;padding:0}body{background:#8a8f96;font:11px/1.35 'Malgun Goth
 .pg>.fr{position:absolute;display:block}.pg>.fd{position:absolute;white-space:nowrap;line-height:1;font-weight:700;color:#000}
 .pg>.bx{position:absolute;overflow:hidden;display:flex;align-items:center;justify-content:center}
 .bx>svg,.bx>img{display:block;width:100%;height:100%;object-fit:contain}
-.bx>.fl{transform-origin:0 0;position:absolute;left:0;top:0}.bx.flow{align-items:flex-start;justify-content:flex-start}
-.fl table{border-collapse:collapse;margin:0 0 8px}.fl th,.fl td{border:1px solid #999;padding:2px 4px;text-align:center;white-space:nowrap}.fl th{background:#eef2f7}
+.bx>.frc{transform-origin:0 0;position:absolute;left:0;top:0;max-height:none!important;max-width:none!important;overflow:visible!important;display:block!important}.bx.flow{align-items:flex-start;justify-content:flex-start}
+.frc table{border-collapse:collapse;margin:0 0 8px}.frc th,.frc td{border:1px solid #999;padding:2px 4px;text-align:center;white-space:nowrap}.frc th{background:#eef2f7}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{body{background:#fff}.pg{margin:0;box-shadow:none}}`;
 
@@ -86,7 +87,7 @@ async function build(ifr, job, fr, paper) {
     if (p.img) { const bx = newPage(); const im = doc.createElement('img'); im.src = p.img; bx.appendChild(im); continue; }
     if (p.html == null) continue;
     if (p.fit) {   // 통째로 한 쪽에 줄여 맞춤 · 가운데
-      const bx = newPage(), fl = doc.createElement('div'); fl.className = 'fl'; fl.innerHTML = p.html; bx.appendChild(fl);
+      const bx = newPage(), fl = doc.createElement('div'); fl.className = 'frc'; fl.innerHTML = p.html; bx.appendChild(fl);
       await loaded(doc);
       const w = p.w || fl.scrollWidth, h = p.h || fl.scrollHeight, k = Math.min(bw / w, bh / h);
       fl.style.transform = `translate(${((bw - w * k) / 2).toFixed(1)}px,${((bh - h * k) / 2).toFixed(1)}px) scale(${k.toFixed(5)})`; continue;
@@ -94,10 +95,10 @@ async function build(ifr, job, fr, paper) {
     // 이어 찍기: 폭이 넘치면 줄이고, 높이가 넘치면 다음 쪽 (표는 줄 단위, 머리 되풀이)
     const src = doc.createElement('div'); src.innerHTML = p.html;
     let bx = newPage(); bx.classList.add('flow');
-    const probe = doc.createElement('div'); probe.className = 'fl'; probe.style.width = bw + 'px'; probe.style.visibility = 'hidden'; probe.innerHTML = p.html; bx.appendChild(probe);
+    const probe = doc.createElement('div'); probe.className = 'frc'; probe.style.width = bw + 'px'; probe.style.visibility = 'hidden'; probe.innerHTML = p.html; bx.appendChild(probe);
     const k = Math.min(1, bw / Math.max(1, probe.scrollWidth)); probe.remove();
     const W = bw / k, cap = bh / k;
-    const mkFl = b => { const fl = doc.createElement('div'); fl.className = 'fl'; fl.style.width = W + 'px'; fl.style.transform = `scale(${k.toFixed(5)})`; b.appendChild(fl); return fl; };
+    const mkFl = b => { const fl = doc.createElement('div'); fl.className = 'frc'; fl.style.width = W + 'px'; fl.style.transform = `scale(${k.toFixed(5)})`; b.appendChild(fl); return fl; };
     let fl = mkFl(bx);
     const fits = () => fl.scrollHeight <= cap + 0.5;
     const next = () => { bx = newPage(); bx.classList.add('flow'); fl = mkFl(bx); };
