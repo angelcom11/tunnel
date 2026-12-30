@@ -131,7 +131,7 @@ app.use('/api/tunnel', auth(), needSite, async (req, res) => {
     'x-site-id': String(req.siteId), 'x-user-id': String(req.user.id), 'x-user-role': req.user.role,
     'x-user-name': encodeURIComponent(req.user.display_name || req.user.username) };
   const pj = String(req.get('x-project') || '').toLowerCase(); if (/^[0-9a-f]{8}$/.test(pj)) h['x-project'] = pj;   // 터널관리 프로젝트(현장 안 도면 폴더)
-  if (req.get('if-none-match') && req.method === 'GET' && u.pathname === '/model') h['if-none-match'] = req.get('if-none-match');   // ⚡ 선형 모델은 바뀌었을 때만 다시 받음
+  if (req.get('if-none-match') && req.method === 'GET' && (u.pathname === '/model' || u.pathname === '/dem/bin')) h['if-none-match'] = req.get('if-none-match');   // ⚡ 선형 모델은 바뀌었을 때만 다시 받음
   if (u.pathname === '/dem/vworld') { const c = await vwGet(); if (c.key) { h['x-vw-key'] = c.key; h['x-vw-domain'] = c.domain || ''; } }   // 브이월드 DEM API — 키는 도면 서비스(내부)로만
   const json = req._body ? Buffer.from(JSON.stringify(req.body || {})) : null;   // express.json 이 이미 읽은 본문
   if (json) h['content-length'] = json.length; else if (req.get('content-length')) h['content-length'] = req.get('content-length');

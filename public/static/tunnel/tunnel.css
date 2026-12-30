@@ -306,12 +306,10 @@ html.rmode body{overflow:hidden}
 
 :root{--sd-bg:#f3f6f9}html[data-theme=dark]{--sd-bg:#101822}
 @media (prefers-color-scheme:dark){html:not([data-theme=light]){--sd-bg:#101822}html:not([data-theme=light]) .sd-pic{--sd-ink:#9fd0ff}}
-.sd3d-wrap{border:1px solid var(--line);border-radius:8px;padding:6px;margin-bottom:8px;background:var(--card2)}.sd3d-h{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px}.sd3d-h select{max-width:100%}
-.sd3d{height:380px;border-radius:6px;overflow:hidden;background:var(--sd-bg);display:flex;align-items:center;justify-content:center}.sd3d canvas{display:block}.sd3d-why{margin:4px 0 0;line-height:1.5}
-@media (max-width:600px){.sd3d{height:280px}}
-
+@media (max-width:600px){
 .sd-vd{width:min(1400px,96vw);height:min(940px,94vh);display:none;flex-direction:column}.sd-vd[open]{display:flex}
 .sd-vbox{flex:1;min-height:200px;position:relative;overflow:hidden;background:#0b1118;border-radius:8px;cursor:grab;touch-action:none;margin:6px 0}.sd-vbox:active{cursor:grabbing}
 .sd-vbox img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;-webkit-user-drag:none}.sd-vbox .sd-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9fb3c8}
 .sd-seg{display:inline-flex;gap:2px}
 .sd-pic{position:relative}.sd-pic .sd-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#8fa3b8;font-size:12px}.sd-pic img{position:relative}
+.sd-dl{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}.sd-dl .btn{font-size:12px;padding:0 8px;min-height:26px}

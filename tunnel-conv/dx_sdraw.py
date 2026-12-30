@@ -8,7 +8,7 @@
   · 높이   = 그 범위 안 'EL.123.456' 글자 (m)
   · 재료   = fck · SD · 철근(D13@200) · 형강(H-…) 글자 개수
   · 단위   = '단위 : mm' 글자가 있으면 그 값, 없으면 '?' (치수 숫자만 그대로 보임)
-  · 그림 선 = 범위 안 콘크리트·굴착·지반 층 선(미리 보기, 잘라 둠) — res.json 에만 (model 에는 요약만)
+  · 그림     = 범위(bb)만 — 원래 도면 그대로의 그림은 sd_render 가 부를 때 그림
 결과 res['sdraw'] = {name, place, struct, dtype, unit, sheets, views[…], els, mats, ev}
 """
 import collections, math, re
@@ -97,27 +97,6 @@ def _role(t):
     if '횡단' in t: return 'trans'
     if '단면' in t or 'SECTION' in t.upper(): return 'sec'
     return 'det'
-
-
-def _shape(S, b, fac):
-    """그림 선 → 바깥 윤곽 링 + 빈 칸 링들 (그림 왼쪽 아래 = 0, 단위 = 도면 치수 값). 면 두께(2·넓이/둘레)가 그림 짧은 변의 15% 넘고
-    넓이가 윤곽의 4% 넘는 면 = 빈 칸(방·통로), 나머지 = 콘크리트(벽·슬래브)"""
-    from shapely.geometry import LineString
-    from shapely.ops import unary_union, polygonize
-    if len(S) > 6000: return None
-    L = [LineString([a, c]) for a, c in S if math.dist(a, c) > 1e-6]
-    if len(L) < 3: return None
-    F = [f for f in polygonize(unary_union(L)) if f.area > 0]
-    if not F: return None
-    sil = unary_union([f.buffer(0) for f in F])
-    big = max(getattr(sil, 'geoms', [sil]), key=lambda g: g.area)
-    w, h = b[2] - b[0], b[3] - b[1]; tol = max(w, h) * 0.002
-    short = min(big.bounds[2] - big.bounds[0], big.bounds[3] - big.bounds[1])
-    voids = [f for f in F if big.contains(f.representative_point()) and 2 * f.area / max(f.length, 1e-9) > 0.15 * short and f.area > 0.04 * big.area and f.area < 0.9 * big.area]
-    tr = lambda g: [[round(float(x - b[0]) * fac, 1), round(float(y - b[1]) * fac, 1)] for x, y in g.simplify(tol).exterior.coords]
-    out = dict(out=tr(big), voids=[tr(f) for f in voids][:30], ext=[round(float(w) * fac, 1), round(float(h) * fac, 1)],
-               sil=[round(float(big.bounds[k] - b[k % 2]) * fac, 1) for k in range(4)])
-    return out
 
 
 def _segs(e):
@@ -279,26 +258,8 @@ def read(doc, T, log, name):
             R = sorted(d[2] / d[4] for d in D if d[4] > 1e-9)   # 화면 치수 값 ÷ 그린 길이 = 이 그림의 배율 (상세도는 크게 그림)
             o['fac'] = round(R[len(R) // 2], 4) if R and (R[-1] - R[0]) < 0.02 * R[len(R) // 2] + 1e-9 else (1.0 if not R else None)
         out_v.append(o)
-    # 그림 선 (미리 보기): 무리 선 중 그림 층(없으면 무리 전부), 그림 하나 1,500토막 · 파일 하나 12,000토막
-    total = 0
-    for o, v in zip(out_v, V):
-        if 'cls' not in v or total > 12000: continue
-        I = [i for r in v['cls'] for i in CB[r][4]]
-        S = [s for i in I if DRAW_L.search(G[i][0].dxf.layer) for s in G[i][1]] or [s for i in I for s in G[i][1]]
-        if len(S) > 1500: S = S[::math.ceil(len(S) / 1500)]
-        b = o['_bb']; q = max(b[2] - b[0], b[3] - b[1]) / 4000 or 1
-        o['seg'] = [[round((a[0] - b[0]) / q), round((a[1] - b[1]) / q), round((c[0] - b[0]) / q), round((c[1] - b[1]) / q)] for a, c in S]
-        o['q'] = float(q); total += len(S)
-    for o, v in zip(out_v, V):   # 🧊 입체용 모양: 바깥 윤곽(실루엣) + 빈 칸(방·통로 — 두께가 두꺼운 면)
-        if 'cls' not in v or not o.get('fac'): continue
-        I = [i for r in v['cls'] for i in CB[r][4]]
-        S = [s for i in I if DRAW_L.search(G[i][0].dxf.layer) for s in G[i][1]] or [s for i in I for s in G[i][1]]
-        try:
-            sh = _shape(S, o['_bb'], o['fac'])
-            if sh: o.update(sh)
-        except Exception as e:
-            log('구조물 도면 윤곽 실패: ' + str(e)[:120])
-        o['role'] = _role(o['title'])
+    # 그림은 원래 도면 그대로 서버에서 그림(sd_render) — 여기서는 범위만
+    for o in out_v: o['role'] = _role(o['title'])
     for o, v in zip(out_v, V):   # 원본 그림 범위 = 그림 + 제목 글자 (치수·글자가 잘리지 않게 둘레 3h)
         b = o.pop('_bb', None)
         if b is None: o['bb'] = None; continue

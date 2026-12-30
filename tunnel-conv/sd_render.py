@@ -1,7 +1,7 @@
 """🖼️ 구조물 도면 원본 그림 — 보기(그림) 범위를 원래 도면 그대로(모든 층·글자·치수·해치, CAD 색) SVG 로 그림
 ezdxf drawing(SVG 백엔드). 보기마다 범위에 걸친 개체만 그려 파일을 작게 함. 글자는 글꼴 모양(패스)으로 — 한글 글꼴이 있어야 함(Dockerfile fonts-nanum).
 결과는 파일 폴더 sdsvg/<i>.svg(.gz) 에 보관해 두 번째부터 바로 줌."""
-import gzip, math, os, re
+import gzip, os, re
 
 BG = '#0b1118'
 
@@ -22,7 +22,7 @@ def _boxes_of(msp):
         return BK[name]
     out = []
     for e in msp:
-        if re.search(r'\$0\$|\|', e.dxf.layer): continue
+        if e.dxftype() == 'VIEWPORT' or re.search(r'\$0\$|\|', e.dxf.layer): continue   # 모형 공간의 뷰포트는 그림을 겹겹이 다시 그려 몇 분씩 걸림
         try:
             t = e.dxftype()
             if t in ('INSERT', 'DIMENSION'):
@@ -138,3 +138,27 @@ def render(doc, boxes, outdir, log=print):
         except Exception as e:
             log(f'원본 그림 {key} 실패: {str(e)[:150]}')
     return n
+
+
+def _read(dxf, d):
+    """보관본(서명 맞을 때) → DXF, 한글 깨지면 utf-8/cp949"""
+    import ezdxf, dx_cache
+    doc = dx_cache.load(d, dxf)
+    if doc is not None: return doc
+    doc = ezdxf.readfile(dxf)
+    SURR = re.compile('[\ud800-\udfff]')
+    smp = [l.dxf.name for l in doc.layers] + [e.dxf.text for e in doc.modelspace().query('TEXT')][:3000]
+    if any(SURR.search(x) for x in smp):
+        with open(dxf, 'rb') as f:
+            raw = f.read()
+        try: raw.decode('utf-8'); enc = 'utf-8'
+        except UnicodeDecodeError: enc = 'cp949'
+        doc = ezdxf.readfile(dxf, encoding=enc)
+    return doc
+
+
+if __name__ == '__main__':   # 도면 서비스가 따로 된 프로세스로 부름: python sd_render.py job.json 출력폴더
+    import json, sys
+    sys.setrecursionlimit(100000)
+    J = json.load(open(sys.argv[1], encoding='utf-8'))
+    render(_read(J['dxf'], J['dir']), [(k, tuple(b)) for k, b in J['boxes']], sys.argv[2], log=lambda x: print(x, file=sys.stderr))
