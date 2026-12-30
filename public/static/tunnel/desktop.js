@@ -57,8 +57,22 @@ function watch() {
   poll = setInterval(tick, 1000); tick();
 }
 
+// 🚀 새 판 알림: 웹·PC 는 같은 태그(vX.Y.Z)로 같이 배포됨 → GitHub 최신 릴리스가 이 PC 판보다 새것이면 하루 한 번 알림
+const REL = 'https://api.github.com/repos/angelcom11/tunnel/releases/latest';
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+async function checkUpdate(cur) {
+  const K = 'tunnel.v1.updChk';
+  try { if (Date.now() - (+localStorage.getItem(K) || 0) < 864e5) return; localStorage.setItem(K, String(Date.now())); } catch { return; }
+  try {
+    const r = await fetch(REL, { headers: { Accept: 'application/vnd.github+json' } }); if (!r.ok) return;
+    const v = String((await r.json()).tag_name || '').replace(/^v/, '');
+    if (/^\d+\.\d+\.\d+$/.test(v) && newer(v, cur)) U.toast(`🚀 새 판 v${v} 이 나왔습니다 (지금 v${cur}) — github.com/angelcom11/tunnel/releases 에서 tunnel-pc-${v}-windows-x64-setup.exe 를 받아 설치하면 됩니다 (자료·폴더 연결은 그대로)`);
+  } catch { /* 인터넷 없음 */ }
+}
+
 export function mount(u) {
   U = u; if (done) return; done = true;
+  if (u.version) checkUpdate(u.version);
   const fb = $('folderBtn');
   if (fb) fb.insertAdjacentHTML('afterend', '<button class="btn" id="dkBtn" type="button" title="이 PC 폴더를 연결해 도면을 바로 읽기 (하위 폴더 포함 · 바뀐 것만)">🔗 폴더 연결</button>');
   $('dkBtn').onclick = () => { dialog().showModal(); list(); };

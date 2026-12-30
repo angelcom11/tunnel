@@ -11,6 +11,14 @@
 | 데이터 위치 | `%LOCALAPPDATA%\io.github.angelcom11.tunnel.desktop\` (`tunnel.db`, `engine\`, `engine.log`) |
 | 없는 것 | 로그인·관리자·현장 고르기, 🔗 굴착관리 연동, 서버 그래픽 카드 렌더링, 정밀 지형(GDAL 필요). 지도·지적도·공공 DEM 은 인터넷이 있으면 됩니다. |
 
+## 속도 (리눅스 같은 조건 시험 · 실제 현장 도면 5장 + 측량 2개)
+
+| 단계 | 처음 판 (f98e0cf) | 지금 | 무엇을 바꿨나 |
+|---|---|---|---|
+| 추출(합치기) | 73.7초 | **0.5초** | `alignpy.plan_at`·`align.js planAt` 이 측점마다 선형 요소를 처음부터 훑던 것을 이분 탐색으로 (점 1.8만 개 선형에서 n² → n log n, 결과 바이트 동일). 웹판도 같이 빨라짐 |
+| 도면마다 처리 프로세스 | 파이썬 새로 켜고 모듈 읽기(Windows 1~2초 어림) | 🔥 미리 띄워 둔 프로세스에 바로 넘김 | `jobs.py` spawn 일 때 쉬는 동안 1개 · 차례가 있으면 일꾼 수만큼 미리 (끝나면 메모리는 그대로 돌려줌) |
+| 켜기 | .py 를 처음마다 컴파일 | .pyc 를 설치 파일에 넣음 | `build-win.sh` ⑤ |
+
 ## 만들기
 
 ```bash
@@ -18,6 +26,8 @@
 bash apps/desktop/build-win.sh
 # → target/x86_64-pc-windows-msvc/release/bundle/nsis/터널관리 PC_1.0.0_x64-setup.exe (약 51MB)
 ```
+
+Windows 컴퓨터(또는 GitHub Actions windows-latest)의 Git Bash 에서도 같은 명령으로 그대로 빌드합니다(교차 빌드 도구 없이). `v*` 태그를 올리면 CI(`apps.yml` desktop)가 실제 Windows 에서 빌드 → `tests/desktop_e2e.py` 끝까지 시험 → 릴리스에 `tunnel-pc-X.Y.Z-windows-x64-setup.exe` 로 붙입니다.
 
 창 없는 시험판: `cargo build --release --no-default-features` → `tunnel-desktop --headless --www public --engine <engine> --data <dir>` (첫 줄에 `READY http://127.0.0.1:<port>/tunnel`).
 

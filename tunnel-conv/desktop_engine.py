@@ -45,6 +45,8 @@ def _watch(pid):
 
 
 if sys.platform == 'win32': _win_fix()   # spawn 자식도 이 파일을 다시 읽으므로 맨 위에서
+if mp.current_process().name != 'MainProcess' and os.environ.get('TUNNEL_PARENT_PID'):   # 도면 처리 자식: 엔진이 꺼지면 같이 끝냄 (Windows 는 자식을 같이 안 죽임)
+    threading.Thread(target=_watch, args=(os.getppid(),), daemon=True).start()
 
 if __name__ == '__main__':
     mp.freeze_support()

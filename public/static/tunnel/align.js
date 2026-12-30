@@ -103,9 +103,18 @@ function parabX(R, X, sLen) {   // 곡선 길이 → x (뉴턴)
   for (let k = 0; k < 8; k++) { const d = parabLen(R, X, x) - sLen; x -= d / Math.sqrt(1 + (x * x / (2 * R * X)) ** 2); if (Math.abs(d) < 1e-10) break; }
   return x;
 }
-export function planAt(plan, s) {
-  const els = plan.els; let e = els[0];
+// 측점 s 가 들어가는 요소 — 예전 앞에서부터 훑기와 같은 답. 시작 측점이 차례로 늘면 이분 탐색(⚡ 점 수만 개 선형), 아니면 훑음
+const ELK = new WeakMap();
+function elAt(els, s) {
+  let k = ELK.get(els);
+  if (k === undefined) { k = els.map(x => x.s0 - 1e-9); for (let i = 1; i < k.length; i++) if (!(k[i - 1] <= k[i])) { k = null; break; } ELK.set(els, k); }
+  if (k && s === s) { let lo = 0, hi = k.length; while (lo < hi) { const m = (lo + hi) >> 1; if (s < k[m]) hi = m; else lo = m + 1; } return els[Math.max(0, lo - 1)]; }
+  let e = els[0];
   for (const x of els) { if (s >= x.s0 - 1e-9) e = x; else break; }
+  return e;
+}
+export function planAt(plan, s) {
+  const els = plan.els, e = elAt(els, s);
   const ds = s - e.s0;
   if (e.type === 'seg') { const f = e.L ? ds / e.L : 0, az = Math.atan2(e.E1 - e.E0, e.N1 - e.N0); return { N: e.N0 + (e.N1 - e.N0) * f, E: e.E0 + (e.E1 - e.E0) * f, az, R: 0 }; }
   if (e.type === 'line') return { N: e.N0 + ds * Math.cos(e.az0), E: e.E0 + ds * Math.sin(e.az0), az: e.az0, R: 0 };

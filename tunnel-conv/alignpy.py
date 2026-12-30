@@ -1,6 +1,6 @@
 """평면 선형 계산 (align.js buildPlan·planAt 그대로 옮김) + 점 → 측점·이격 투영
 좌표: X = 북(N), Y = 동(E). 방위각은 북에서 시계방향. off > 0 = 진행 방향 오른쪽."""
-import math, re
+import bisect, math, re
 
 R2D = 180 / math.pi
 
@@ -119,11 +119,25 @@ def build_plan(mode, rows, sta0=0.0):
     return dict(els=els, s0=sta0, s1=st['s'])
 
 
-def plan_at(pl, s):
-    els = pl['els']; e = els[0]
+def _el_at(pl, s):
+    """s 가 들어가는 요소 — 예전 앞에서부터 훑기와 같은 답 (마지막으로 s ≥ s0 인 요소, 처음 어긋나면 멈춤)
+    요소 시작 측점이 차례로 늘면 이분 탐색(⚡ 점 1.8만 개 선형에서 72초 → 1초 안), 아니면 예전처럼 훑음"""
+    els = pl['els']; k = pl.get('_k')
+    if k is None:
+        k = [x['s0'] - 1e-9 for x in els]
+        k = k if all(a <= b for a, b in zip(k, k[1:])) else False
+        pl['_k'] = k
+    if k is not False and s == s:   # NaN 은 예전처럼 첫 요소
+        return els[max(0, bisect.bisect_right(k, s) - 1)]
+    e = els[0]
     for x in els:
         if s >= x['s0'] - 1e-9: e = x
         else: break
+    return e
+
+
+def plan_at(pl, s):
+    e = _el_at(pl, s)
     ds = s - e['s0']; t = e['type']
     if t == 'seg':
         f = ds / e['L'] if e['L'] else 0

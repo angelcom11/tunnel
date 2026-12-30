@@ -52,6 +52,13 @@ def _child(run, sid, i):   # 자식 프로세스 (모듈 함수 = spawn 에서�
         os._exit(3)
 
 
+def _warm(run, conn):   # 🔥 미리 띄워 둔 자식 (spawn = Windows): 모듈을 다 읽어 두고 (sid, i) 를 기다림 → 하나 처리하고 끝 (메모리는 그대로 돌려줌)
+    try: k = conn.recv()
+    except (EOFError, OSError): os._exit(0)   # 부모가 꺼짐
+    if not k: os._exit(0)
+    _child(run, *k)
+
+
 class Jobs:
     """put(sid, i, prio) · has(sid) · position(sid, i) · status()
     run(sid, i)  — 자식 프로세스에서 (예외는 자식 안에서 meta 에 오류로 적음)
@@ -66,7 +73,9 @@ class Jobs:
         self.active = {}   # (sid, i) → dict(p, est, t, prio)
         self.cv = threading.Condition()
         self.ctx = mp.get_context(os.environ.get('CONV_MP') or ('fork' if 'fork' in mp.get_all_start_methods() else 'spawn'))   # Windows(자체실행판) = spawn · CONV_MP=spawn 으로 리눅스에서도 시험
-        self.stats = dict(done=0, sec=0.0, crashed=0)
+        self.stats = dict(done=0, sec=0.0, crashed=0, warm=0)
+        self.spare = []   # spawn 일 때만: [(Process, 보낼 쪽 연결)] — 파이썬 시작·모듈 읽기(Windows 1~2초)를 미리 해 둠
+        self.warm = self.ctx.get_start_method() == 'spawn' and os.environ.get('CONV_WARM', '1') != '0'
 
     # ---- 차례
     def put(self, sid, i, prio=USER):
@@ -96,6 +105,7 @@ class Jobs:
 
     def status(self):
         with self.cv:
+            self.stats['spare'] = len(self.spare)
             run = [dict(sid=k[0], id=k[1], t=v['t'], estMb=v['est'] >> 20, prio=v['prio']) for k, v in self.active.items()]
             cnt = {PRIO_KO[p]: sum(1 for v in self.want.values() if v == p) for p in PRIO_KO}
         return dict(workers=self.workers, memMb=self.mem >> 20, running=run, waiting=cnt, **self.stats)
@@ -121,10 +131,29 @@ class Jobs:
                     if self.active and self._used() + e > self.mem: break   # 메모리 예산 — 앞 파일이 끝날 때까지 (순서는 지킴)
                     self.want.pop((sid, i), None)
                     self.h = [x for x in self.h if (x[2], x[3]) != (sid, i)]; heapq.heapify(self.h)
-                    pr = self.ctx.Process(target=_child, args=(self.run, sid, i), daemon=True)
-                    pr.start()
+                    pr = self._take(sid, i)
                     self.active[(sid, i)] = dict(p=pr, est=e, t=time.time(), prio=p); started = True
+                self._fill()
                 if not started: self.cv.wait(0.5)
+
+    def _take(self, sid, i):
+        while self.spare:
+            pr, c = self.spare.pop(0)
+            try:
+                if pr.is_alive(): c.send((sid, i)); c.close(); self.stats['warm'] += 1; return pr
+            except (OSError, ValueError): pass
+            pr.join(0)
+        pr = self.ctx.Process(target=_child, args=(self.run, sid, i), daemon=True); pr.start()
+        return pr
+
+    def _fill(self):
+        if not self.warm: return
+        self.spare = [(p, c) for p, c in self.spare if p.is_alive() or p.join(0)]
+        want = min(self.workers, max(1, len(self.want)))   # 쉴 때 1개 · 차례가 있으면 일꾼 수만큼
+        while len(self.spare) < want:
+            a, b = self.ctx.Pipe(duplex=False)
+            pr = self.ctx.Process(target=_warm, args=(self.run, a), daemon=True); pr.start(); a.close()
+            self.spare.append((pr, b))
 
 
     def _reap(self):

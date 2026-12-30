@@ -2232,7 +2232,7 @@ async function loadMe() {
   if (/^p:/.test(want) && PJS.some(x => 'p:' + x.id === want) && PROJ !== want.slice(2)) { await loadSet(want); await build(); }
   else if (PROJ && !PJS.some(x => x.id === PROJ)) { await loadSet('drw'); await build(); }   // 현장이 바뀌어 프로젝트가 없음
   loadFiles(); loadSv();
-  if (ME.desktop) DK.mount({ API, reload: () => { loadFiles(); loadSv(); }, toast: toastMsg, esc, project: () => PROJ });
+  if (ME.desktop) DK.mount({ API, reload: () => { loadFiles(); loadSv(); }, toast: toastMsg, esc, project: () => PROJ, version: ME.desktop.version });
 }
 const MB = n => (n / 1048576).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + ' MB';
 let FL = [], upl = {}, pollT = null;   // upl[id] = 올리는 중 진행률(브라우저 쪽)
