@@ -63,7 +63,7 @@
 
   <main>
     <div class="vbar">
-      <div class="tgrp" data-g="view" aria-label="보기·인쇄·편집"><span class="tg-h" title="끌어서 메뉴 묶음 옮기기 · 두 번 누르면 처음 순서로">⠿</span><span class="grp"><button class="btn on" data-cam="3d">🧊 3D</button><button class="btn" data-cam="top">🗺️ 평면</button><button class="btn" data-cam="side">📈 종단</button><button class="btn" data-cam="near" title="표준단면 카드의 측점 앞에서 터널 축 방향으로 봄 (높이 과장 ×1)">🔍 가까이</button></span><button class="btn" id="prtBtn" type="button" title="지금 보기 화면 그대로 인쇄 — 3D·평면은 보이는 그대로, 📈 종단은 보기 화면 + 그 구간 종단 자료 표 (A4 한 장 · PDF로 저장도 됨)">🖨️ 인쇄</button><button class="btn" id="gpuBtn" type="button" title="🖥️ 그리기 장치(렌더링) — 이 기기 그래픽 카드(고성능·절전) 또는 서버 그래픽 카드로 3D를 그림">💻 GPU</button><button class="btn" id="xpBtn" type="button" title="본선 굴착 터널을 3D 파일(GLB·STL·OBJ)로, 중심선·구조물 자리를 지도 파일(GeoJSON)로 내려받기 — 도면에서 뽑은 선형·표준단면으로 만듦">⬇️ 3D 파일</button><button class="btn" id="edBtn" type="button" title="지금 보기 화면을 편집 — 자르기 · 선·도형·글자 그리기 · 거리 재기 · 레이어 지우기 · 부분 지우기 → 도면(DXF)·PDF·PNG로 저장">✏️ 편집</button>
+      <div class="tgrp" data-g="view" aria-label="보기·인쇄·편집"><span class="tg-h" title="끌어서 메뉴 묶음 옮기기 · 두 번 누르면 처음 순서로">⠿</span><span class="grp"><button class="btn on" data-cam="3d">🧊 3D</button><button class="btn" data-cam="top">🗺️ 평면</button><button class="btn" data-cam="side">📈 종단</button><button class="btn" data-cam="near" title="표준단면 카드의 측점 앞에서 터널 축 방향으로 봄 (높이 과장 ×1)">🔍 가까이</button></span><button class="btn" id="prtBtn" type="button" title="지금 보기 화면 그대로 인쇄 — 3D·평면은 보이는 그대로, 📈 종단은 보기 화면 + 그 구간 종단 자료 표 (A4 한 장 · PDF로 저장도 됨)">🖨️ 인쇄</button><button class="btn" id="xpBtn" type="button" title="본선 굴착 터널을 3D 파일(GLB·STL·OBJ)로, 중심선·구조물 자리를 지도 파일(GeoJSON)로 내려받기 — 도면에서 뽑은 선형·표준단면으로 만듦">⬇️ 3D 파일</button><button class="btn" id="edBtn" type="button" title="지금 보기 화면을 편집 — 자르기 · 선·도형·글자 그리기 · 거리 재기 · 레이어 지우기 · 부분 지우기 → 도면(DXF)·PDF·PNG로 저장">✏️ 편집</button>
       </div>
       <div class="tgrp" data-g="zoom" aria-label="화면 줌"><span class="tg-h" title="끌어서 메뉴 묶음 옮기기 · 두 번 누르면 처음 순서로">⠿</span><label class="f" title="화면 줌" style="gap:4px;align-items:center">🔍<input type="range" id="zoom" min="0.5" max="3" step="0.05" value="1"><span id="zoomV" style="font-size:11px;min-width:28px">1.0</span></label>
       </div>
@@ -142,12 +142,11 @@
 
 <script type="module" src="/static/tunnel/app.js"></script>
 <dialog id="vsDlg" class="dlg vs-dlg" aria-label="보기 설정"><div class="dlgH"><b>⚙️ 보기 설정</b><span class="hint">바꾸면 보기 화면에 바로 반영됩니다</span><span style="flex:1"></span><button class="btn" id="vsX" type="button">✖ 닫기</button></div>
-    <div class="vs-grid">
+    <div class="vs-grid"><input type="checkbox" id="colRock" hidden><input type="checkbox" id="digLink" hidden>
       <fieldset class="vs-sec"><legend>🏷️ 표시</legend>
         <div class="vs-row"><label class="f" title="측점 라벨"><input type="checkbox" id="showLbl" checked> 측점</label></div>
         <div class="vs-row"><label class="f" title="작업구·환기구·정거장 등 부속 이름표(평면·3D 이름표와 종단 깃발)"><input type="checkbox" id="showAcc" checked> 부속 이름</label></div>
-        <div class="vs-row"><label class="f" title="지표면(GL)"><input type="checkbox" id="showGnd" checked> 지표면</label></div>
-        <div class="vs-row"><label class="f" title="지표면·지도·지적도를 얼마나 진하게 보일지 — 낮추면 밑의 터널·구조물이 비쳐 보입니다"><span style="font-size:12px">지표면 진하기</span><input type="range" id="gndOp" min="0" max="100" step="5" value="100" style="width:96px"><span id="gndOpV" style="font-size:11px;min-width:32px">100%</span></label></div>
+        <div class="vs-row"><label class="f" title="지표면(GL)"><input type="checkbox" id="showGnd" checked> 지표면</label><span class="vs-sl" title="지표면·지도·지적도를 얼마나 진하게 보일지 — 낮추면 밑의 터널·구조물이 비쳐 보입니다"><input type="range" id="gndOp" min="0" max="100" step="5" value="100" style="width:96px"><span id="gndOpV" style="font-size:11px;min-width:32px">100%</span></span></div>
         <div class="vs-row"><label class="f" title="종단 자료(측점·지반고·계획고·토피·지보패턴·적용단면·경사·암반등급)를 보기창 안 아래에도 띠로 겹쳐 그림 — 같은 자료는 보기창 밑 📈 종단 자료 표에 늘 나오므로 기본은 끔"><input type="checkbox" id="showBand"> 종단 자료 띠(보기 안)</label></div>
         <div class="vs-row"><label class="f" title="종단 보기 수직(측점)·수평(표고) 그리드"><input type="checkbox" id="showGrid" checked> 그리드</label></div>
         <div class="vs-row"><label class="f" title="보기 창 오른쪽 위 범례 (📈 종단 보기에서는 숨김 — 지보패턴·암반등급 색은 밑 종단 자료 표에)"><input type="checkbox" id="showLeg" checked> 범례</label></div>
@@ -156,21 +155,21 @@
       </fieldset>
       <fieldset class="vs-sec"><legend>🛰️ 지도·지형</legend>
         <div class="vs-row"><label class="f" title="지적도 전체 필지(닫힌 폴리선)를 지표면 위에 옅게 깝니다"><input type="checkbox" id="landFill" checked> 지적도 필지</label></div>
-        <div class="vs-row"><label class="f" title="지도 종류"><span style="font-size:12px">지도</span><select id="gmType"><option value="y">위성+이름</option><option value="s">위성</option><option value="m">일반 지도</option></select></label></div>
-        <div class="vs-row"><label class="f" id="gmYearL" hidden title="국토정보플랫폼 항공사진 촬영 연도"><span style="font-size:12px">사진 연도</span><select id="gmYear"><option value="">최신</option></select></label></div>
-        <div class="vs-row"><label class="f" title="3D 보기에서 땅의 높낮이(산·골짜기)를 지도에 입혀 보여 줍니다 — 공개 수치표고(SRTM 30m). 평면 보기는 그대로 평평"><input type="checkbox" id="gmTerr" checked> ⛰️ 지형 높이(3D)</label> <button type="button" class="btn" id="demBtn" style="height:24px;padding:0 8px;font-size:11.5px" title="수치표고(DEM) 파일을 올려 3D 지형을 정밀하게 — 국토지리정보원 공개 DEM(.img)·GeoTIFF(.tif)·ASCII(.asc)·x y z 글자(.txt·.xyz·.csv) 또는 이것들을 담은 압축(.zip, 압축 안 압축도)을 그대로 올리면 서버가 풀어서 도면 좌표계로 맞춥니다. 여러 파일을 한꺼번에 골라도 됩니다">📥 정밀 지형</button><input type="file" id="demFile" accept=".zip,.img,.ige,.tif,.tiff,.asc,.xyz,.txt,.csv,.dat,.hgt,.bil,.hdr,.prj,.tfw" multiple hidden> <button type="button" class="btn" id="demApi" hidden style="height:24px;padding:0 8px;font-size:11.5px" title="국토교통부 공간정보 오픈플랫폼(브이월드) 수치표고 API로 선형 둘레 지형을 받아 옵니다 — 공공데이터포털의 국토 공간정보 API가 연결되는 곳 · 전체 관리자가 넣은 브이월드 인증키 사용(활용 API에 3D 지도 API 필요)">🌐 공공 DEM 받기</button><span class="hint" id="demInfo" style="font-size:11px"></span></div>
+        <div class="vs-row"><label class="f vs-sel" title="지도 종류"><span>지도</span><select id="gmType"><option value="y">위성+이름</option><option value="s">위성</option><option value="m">일반 지도</option></select></label></div>
+        <div class="vs-row"><label class="f vs-sel" id="gmYearL" hidden title="국토정보플랫폼 항공사진 촬영 연도"><span>사진 연도</span><select id="gmYear"><option value="">최신</option></select></label></div>
+        <div class="vs-row"><label class="f" title="3D 보기에서 땅의 높낮이(산·골짜기)를 지도에 입혀 보여 줍니다 — 공개 수치표고(SRTM 30m). 평면 보기는 그대로 평평"><input type="checkbox" id="gmTerr" checked> ⛰️ 지형 높이(3D)</label></div>
+        <div class="vs-row vs-sub"><span class="vs-btns"><button type="button" class="btn" id="demBtn" style="height:24px;padding:0 8px;font-size:11.5px" title="수치표고(DEM) 파일을 올려 3D 지형을 정밀하게 — 국토지리정보원 공개 DEM(.img)·GeoTIFF(.tif)·ASCII(.asc)·x y z 글자(.txt·.xyz·.csv) 또는 이것들을 담은 압축(.zip, 압축 안 압축도)을 그대로 올리면 서버가 풀어서 도면 좌표계로 맞춥니다. 여러 파일을 한꺼번에 골라도 됩니다">📥 정밀 지형</button><input type="file" id="demFile" accept=".zip,.img,.ige,.tif,.tiff,.asc,.xyz,.txt,.csv,.dat,.hgt,.bil,.hdr,.prj,.tfw" multiple hidden><button type="button" class="btn" id="demApi" hidden style="height:24px;padding:0 8px;font-size:11.5px" title="국토교통부 공간정보 오픈플랫폼(브이월드) 수치표고 API로 선형 둘레 지형을 받아 옵니다 — 공공데이터포털의 국토 공간정보 API가 연결되는 곳 · 전체 관리자가 넣은 브이월드 인증키 사용(활용 API에 3D 지도 API 필요)">🌐 공공 DEM 받기</button></span><span class="hint" id="demInfo" style="font-size:11px"></span></div>
         <div class="vs-row"><label class="f" title="3D 보기에서 터널 중심선을 지도 위(지표면·지형 높이)에 붉은 선으로 그려 선형 위치를 보여 줍니다"><input type="checkbox" id="gmLine" checked> 🔴 지도 위 선형(3D)</label></div>
         <div class="vs-row"><label class="f" id="gmCadL"><input type="checkbox" id="gmCad"> 🧾 지적도(연속지적)</label> <button type="button" class="btn" id="gmKey" hidden style="height:24px;padding:0 8px;font-size:11.5px">🔑 인증키 넣기</button></div>
-        <div class="vs-row"><label class="f" title="도면 좌표계 — 우리나라 측량 좌표(TM). 지도가 어긋나면 바꿔 보세요"><span style="font-size:12px">좌표계</span><select id="gmCrs"><option value="5186">중부원점 (EPSG:5186)</option><option value="5185">서부원점 (5185)</option><option value="5187">동부원점 (5187)</option><option value="5188">동해원점 (5188)</option><option value="5181">중부원점 50만 (5181)</option></select></label></div>
+        <div class="vs-row"><label class="f vs-sel" title="도면 좌표계 — 우리나라 측량 좌표(TM). 지도가 어긋나면 바꿔 보세요"><span>좌표계</span><select id="gmCrs"><option value="5186">중부원점 (EPSG:5186)</option><option value="5185">서부원점 (5185)</option><option value="5187">동부원점 (5187)</option><option value="5188">동해원점 (5188)</option><option value="5181">중부원점 50만 (5181)</option></select></label></div>
       </fieldset>
       <fieldset class="vs-sec"><legend>🎨 색·구분</legend>
         <div class="vs-row"><label class="f" title="지보패턴 색"><input type="checkbox" id="colPat" checked> 지보패턴 색</label></div>
-        <div class="vs-row"><label class="f" title="터널을 암반등급(RMR Ⅰ~Ⅴ) 색으로 — 암반분류표가 있으면 그 표, 없으면 지보패턴 번호(PD-1 = Ⅰ등급 …)로 어림"><input type="checkbox" id="colRock"> 🪨 암반등급 색</label></div>
         <div class="vs-row"><label class="f" title="공구 경계 측점을 3D·평면·종단에 세로 선과 이름표로 보여 줍니다"><input type="checkbox" id="showBound" checked> 🚧 공구 경계</label> <button type="button" class="btn" id="boundBtn" style="height:24px;padding:0 8px;font-size:11.5px">✏️ 경계</button></div>
       </fieldset>
-      <fieldset class="vs-sec"><legend>🔗 연동·성능</legend>
-        <div class="vs-row"><label class="f" title="굴착관리도의 방향별 누계 굴진을 이 터널의 굴착 완료 구간(주황)으로 매일 자동 반영"><input type="checkbox" id="digLink"> 🔗 굴착관리도 연동</label> <button type="button" class="btn" id="digBtn" style="height:24px;padding:0 8px;font-size:11.5px">⚙️ 연동</button></div>
+      <fieldset class="vs-sec"><legend>⚡ 성능</legend>
         <div class="vs-row"><label class="f" title="⚡ 빠른 보기(저사양 PC용): 화면 해상도를 낮추고 가벼운 재질·넓은 측점 간격으로 그립니다. CPU 4개·메모리 4GB 이하 PC는 처음부터 켜집니다."><input type="checkbox" id="perfLow"> ⚡ 빠른 보기(저사양)</label></div>
+        <div class="vs-row vs-gpu"><span>🖥️ 그리기 장치</span><button class="btn" id="gpuBtn" type="button" title="🖥️ 그리기 장치(렌더링) — 이 기기 그래픽 카드(고성능·절전) 또는 서버 그래픽 카드로 3D를 그림">💻 GPU</button></div>
       </fieldset>
     </div></dialog>
 <dialog id="boundDlg" style="max-width:520px;width:calc(100vw - 24px)">

@@ -377,7 +377,6 @@ $('digLink2').onchange = () => { $('digLink').checked = $('digLink2').checked; $
 const ttab = t => { document.querySelectorAll('.ttabs [data-tt]').forEach(b => b.classList.toggle('on', b.dataset.tt === t)); document.querySelectorAll('[data-tp]').forEach(x => x.hidden = x.dataset.tp !== t);
   localStorage.setItem(KEY + '.tab', t); if (t === 'exc') { $('exMsg').textContent = ''; try { renderLegend(); } catch (e) { } excRender().catch(e => $('exState').textContent = '⚠️ ' + e.message); } else if (typeof resize === 'function') try { resize(); } catch (e) { } };
 document.querySelectorAll('.ttabs [data-tt]').forEach(b => b.onclick = () => ttab(b.dataset.tt));
-$('digBtn').onclick = () => { $('vsDlg').close(); ttab('exc'); };
 $('digSave').onclick = async () => { const dirs = {}; $('digTbl').querySelectorAll('tr[data-k]').forEach(tr => { const g = f => tr.querySelector(`[data-f=${f}]`); dirs[tr.dataset.k] = { use: g('use').checked, sta: g('sta').value.trim(), inc: g('inc').value === '1' }; });
   const bad = Object.values(dirs).filter(d => d.use && !isFinite(parseS(d.sta))); if (bad.length) { $('digMsg').textContent = '⚠️ 사용하는 방향의 터널 시작 STA를 넣으세요 (예: 24+580).'; return; }
   try { await extraSave({ dig: { dirs } }); if (!$('digLink').checked) { $('digLink').checked = true; localStorage.setItem(KEY + '.digLink', '1'); } await excRender(); build(); $('digMsg').textContent = '✅ 저장했습니다 — 🚇 터널관리 탭의 3D에 굴착 완료(주황)로 그립니다.'; } catch (e) { $('digMsg').textContent = '⚠️ ' + e.message; } };
@@ -387,7 +386,7 @@ $('boundX').onclick = () => $('boundDlg').close();
 $('boundSave').onclick = async () => { const bad = boundRows($('boundTxt').value).filter(r => !isFinite(parseS(r[0]))); if (bad.length) { $('boundMsg').textContent = `⚠️ 측점을 읽지 못한 줄: ${bad.map(r => r.join(', ')).join(' / ')}`; return; }
   try { await extraSave({ bound: $('boundTxt').value }); $('boundDlg').close(); $('showBound').checked = true; build(); } catch (e) { $('boundMsg').textContent = '⚠️ ' + e.message; } };
 $('showBound').onchange = applyShow;
-$('colRock').checked = localStorage.getItem(KEY + '.colRock') === '1'; if ($('colRock').checked) $('colPat').checked = false;
+$('colRock').checked = false; localStorage.removeItem(KEY + '.colRock');   // 🪨 암반등급 색은 보기 설정에서 뺌 (늘 지보패턴 색)
 $('colRock').addEventListener('change', () => { if ($('colRock').checked) $('colPat').checked = false; localStorage.setItem(KEY + '.colRock', $('colRock').checked ? '1' : '0'); build(); });
 $('colPat').addEventListener('change', () => { if ($('colPat').checked && $('colRock').checked) { $('colRock').checked = false; localStorage.setItem(KEY + '.colRock', '0'); } });
 const toastMsg = t => { const m = $('msg'); if (m) m.insertAdjacentHTML('afterbegin', `<div class="e">${t}</div>`); };
