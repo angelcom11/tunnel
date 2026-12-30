@@ -3311,6 +3311,20 @@ $('caPrt').onclick = () => { const N = caNow(), T = N.tbls.filter(t => t && t.ro
     <p class="f">터널관리 · 만든이 : 박순환</p></body></html>`); d.close();
   setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 1000); }, 300); };
 $('caDlg').addEventListener('close', () => $('caBtn').classList.remove('on'));
+// 🏗️ 구조물 창 (📄 일반도와 같은 모양) — 표준단면·지보패턴 · 구조물 일반도 · 부속 구조물 표준도 · 구조물 도면 (자료 없는 탭은 흐리게)
+const ST = { k: localStorage.getItem(KEY + '.stTab') || 'sec',
+  has: k => { const c = document.querySelector(`#stDlg .st-pane[data-st="${k}"] > .card`); return !!c && !c.hidden; },
+  sync() { const bs = [...document.querySelectorAll('#stDlg .st-tabs [data-st]')]; bs.forEach(b => { b.disabled = !ST.has(b.dataset.st); });
+    if (!ST.has(ST.k)) { const f = bs.find(b => !b.disabled); if (f) ST.k = f.dataset.st; }
+    const any = bs.some(b => !b.disabled); $('stNone').hidden = any;
+    bs.forEach(b => b.classList.toggle('on', any && b.dataset.st === ST.k));
+    document.querySelectorAll('#stDlg .st-pane').forEach(p => { const v = !any || p.dataset.st !== ST.k; if (p.hidden !== v) p.hidden = v; });   // 바뀔 때만 (감시가 다시 부르지 않게)
+    const on = bs.find(b => b.classList.contains('on')); $('stNo').textContent = on ? on.textContent : ''; } };
+document.querySelectorAll('#stDlg .st-tabs [data-st]').forEach(b => { b.onclick = () => { ST.k = b.dataset.st; localStorage.setItem(KEY + '.stTab', ST.k); ST.sync(); }; });
+$('stBtn').onclick = () => { ST.sync(); $('stDlg').showModal(); };
+$('stX').onclick = () => $('stDlg').close();
+$('stDlg').addEventListener('click', e => { if (e.target === $('stDlg')) $('stDlg').close(); });
+new MutationObserver(R => { if ($('stDlg').open && R.some(r => r.target.classList && r.target.classList.contains('card'))) ST.sync(); }).observe($('stView'), { attributes: true, attributeFilter: ['hidden'], subtree: true });   // 카드가 생기거나 없어질 때만
 $('vsBtn').onclick = () => { const d = $('vsDlg'); if (d.open) d.close(); else d.show(); $('vsBtn').classList.toggle('on', d.open); };
 $('vsX').onclick = () => $('vsDlg').close();
 $('vsDlg').addEventListener('close', () => $('vsBtn').classList.remove('on'));
