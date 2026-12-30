@@ -110,7 +110,7 @@
 
 <script type="module" src="/static/tunnel/app.js"></script>
 <dialog id="caDlg" class="dlg ca-dlg" aria-label="좌표 및 선형"><div class="ca-top"><b>📐 좌표 및 선형</b><span class="hint" id="caCap"></span><span style="flex:1"></span><button class="btn" id="caX" type="button">✖ 닫기</button></div>
-<div class="ca-bar"><span class="grp ca-tabs"><button class="btn on" type="button" data-ca="ln">📋 선형 자료</button><button class="btn" type="button" data-ca="sp">📍 현장측량좌표</button><button class="btn" type="button" data-ca="cp">📍 좌표확인</button><button class="btn" type="button" data-ca="co">📍 좌표 추출</button></span><span style="flex:1"></span><button class="btn" id="caCsv" type="button" title="지금 보고 있는 페이지의 표를 CSV(엑셀)로 받기">⬇️ CSV 내보내기</button><button class="btn" id="caPrt" type="button" title="지금 보고 있는 페이지의 표를 인쇄 (PDF로 저장도 됨)">🖨️ 인쇄</button></div>
+<div class="ca-bar"><span class="grp ca-tabs"><button class="btn on" type="button" data-ca="ln">📋 선형 자료</button><button class="btn" type="button" data-ca="cp">📍 현장측량좌표 · 좌표확인</button><button class="btn" type="button" data-ca="co">📍 좌표 추출</button></span><span style="flex:1"></span><button class="btn" id="caCsv" type="button" title="지금 보고 있는 페이지의 표를 CSV(엑셀)로 받기">⬇️ CSV 내보내기</button><button class="btn" id="caPrt" type="button" title="지금 보고 있는 페이지의 표를 인쇄 (PDF로 저장도 됨)">🖨️ 인쇄</button></div>
   <div class="ca-pane" data-ca="ln"><div class="ca-h"><span class="grp dtabs"><button class="btn on" data-d="ip">📐 평면선형</button><button class="btn" data-d="vip">📈 종단선형</button><button class="btn" data-d="acc">🏗️ 부속</button><button class="btn" data-d="zone">🗂️ 공구 · 도면</button></span>
     <button class="btn" id="selClr" hidden>✖ 선택 해제</button><span class="sp"></span><span class="hint" id="sum"></span></div>
     <p class="hint" style="margin:0 0 6px">줄을 누르면 위 3D 화면에 그 곡선·종단곡선·부속을 표시하고 그 구간으로 옮겨 갑니다.</p>
@@ -118,17 +118,16 @@
     <div class="tw dt" data-d="vip" style="max-height:420px" hidden><table id="vipTbl" class="sel"></table></div>
     <div class="tw dt" data-d="acc" style="max-height:420px" hidden><table id="accTbl" class="sel"></table></div>
     <div class="tw dt" data-d="zone" style="max-height:420px" hidden><table id="zoneTbl" class="sel"></table></div></div>
-  <div class="ca-pane" data-ca="sp" hidden><span id="cpCnt" hidden></span><div class="row arow">
-        <label class="btn pri" id="cpAdd" title="기준점 좌표 파일을 불러옵니다 — CSV·TXT(점명, X, Y, Z) 또는 DXF·DWG(좌표 표 글자 · 이름 붙은 블록·점). 트래버스 관측 CSV(점명, 관측각, 거리)도 됩니다.">📂 좌표 불러오기<input type="file" id="cpFile" accept=".csv,.txt,.dat,.dxf,.dwg,.CSV,.TXT,.DXF,.DWG" multiple hidden></label><button class="btn" id="cpDelAll" hidden title="이 현장(프로젝트)의 현장측량좌표와 트래버스 관측을 모두 지웁니다">🗑 전체 삭제</button></div>
-      <div id="cpSum2" class="ca-h"></div><div class="tw" id="cpListTw"><table id="cpList"></table></div>
-      <div class="abar"><button class="btn" id="cpEdit" title="기준점 좌표와 트래버스 관측(관측각·거리)을 직접 입력하고 저장합니다 — 저장하면 바로 검산">✏️ 좌표 입력 · 트래버스</button><button class="btn" id="cpGo" type="button" title="아래 📍 좌표확인 표로 갑니다 (트래버스 검산 결과 · 좌표 · 방위각)">📍 좌표확인 (검산) 보기</button></div>
-      <div class="ahint"><span class="hint" id="cpMsg"></span></div></div>
-<div class="ca-pane" data-ca="cp" hidden><p class="hint" id="cpNone">좌표가 없습니다 — 📍 현장측량좌표 탭에서 📂 좌표 불러오기 또는 ✏️ 좌표 입력 · 트래버스로 넣으세요.</p><div id="cpCard" hidden><div class="ca-h"><span class="sp"></span><span class="hint" id="cpCap">현장측량좌표 · 트래버스 검산 (X = 북, Y = 동, 방위각 = 북에서 시계방향)</span><button class="btn" id="cpEdit2">✏️ 입력 · 트래버스</button></div>
+  <div class="ca-pane" data-ca="cp" hidden><span id="cpCnt" hidden></span>
+    <div class="ca-h"><label class="btn pri" id="cpAdd" title="기준점 좌표 파일을 불러옵니다 — CSV·TXT(점명, X, Y, Z) 또는 DXF·DWG(좌표 표 글자 · 이름 붙은 블록·점). 트래버스 관측 CSV(점명, 관측각, 거리)도 됩니다.">📂 좌표 불러오기<input type="file" id="cpFile" accept=".csv,.txt,.dat,.dxf,.dwg,.CSV,.TXT,.DXF,.DWG" multiple hidden></label><button class="btn" id="cpEdit" title="기준점 좌표와 트래버스 관측(관측각·거리)을 직접 입력하고 저장합니다 — 저장하면 바로 검산">✏️ 좌표 입력 · 트래버스</button><button class="btn" id="cpDelAll" hidden title="이 현장(프로젝트)의 현장측량좌표와 트래버스 관측을 모두 지웁니다">🗑 전체 삭제</button><span class="sp" style="flex:1"></span><span class="hint" id="cpCap">현장측량좌표 · 트래버스 검산 (X = 북, Y = 동, 방위각 = 북에서 시계방향)</span></div>
+    <div id="cpSum2" class="ca-h"></div><div class="ahint"><span class="hint" id="cpMsg"></span></div>
+    <div id="cpCard" hidden>
     <div id="cpSum"></div>
     <div class="tw" id="cpTw" style="max-height:420px"><table id="cpTbl"></table></div>
     <p class="hint" id="cpNote" style="margin:6px 0 0"></p>
-    <h3 style="font-size:13px;margin:10px 0 4px">기준점 · 측량점 <span class="hint" style="font-weight:400">다음 점까지 방위각·거리(역계산) · 선형에서 가장 가까운 측점과 편거(오른쪽 +)</span></h3>
-    <div class="tw" style="max-height:320px"><table id="cpPtTbl"></table></div></div></div>
+    <h3 style="font-size:13px;margin:10px 0 4px">📍 기준점 · 측량점 <span class="hint" style="font-weight:400">다음 점까지 방위각·거리(역계산) · 선형에서 가장 가까운 측점과 편거(오른쪽 +)</span></h3>
+    <div class="tw" style="max-height:320px"><table id="cpPtTbl"></table></div></div>
+  </div>
   <div class="ca-pane" data-ca="co" hidden><div class="ca-h"><span class="sp"></span>
     <label class="f"><span style="min-width:0">간격</span><select id="step"><option>5</option><option>10</option><option selected>20</option><option>50</option><option>100</option></select></label>
     <button class="btn" id="csv" hidden>⬇️ CSV 내보내기</button></div>
