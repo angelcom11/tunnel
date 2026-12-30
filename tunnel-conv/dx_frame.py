@@ -271,6 +271,7 @@ def scan(files, out, log=print):
 
 if __name__ == '__main__':
     sys.setrecursionlimit(100000)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # Windows 내장 파이썬(._pth)은 스크립트 폴더를 sys.path 에 넣지 않음 → 같은 폴더 모듈(dx_fast 등)을 못 찾던 것
     J = json.load(open(sys.argv[1], encoding='utf-8'))
     R = scan([tuple(x) for x in J['files']], sys.argv[2], log=lambda x: print(x, file=sys.stderr))
     with open(os.path.join(sys.argv[2], 'scan.json'), 'w', encoding='utf-8') as f:

@@ -51,7 +51,7 @@ def _prerender():
             for rp in glob.glob(os.path.join(S.SITES, '*', 'files', '*', 'res.json')):
                 d = os.path.dirname(rp); out = os.path.join(d, 'sdsvg'); mark = os.path.join(out, 'views')
                 if os.path.exists(mark): continue
-                busy = os.getloadavg()[0] > ncpu * 0.5
+                busy = (os.getloadavg()[0] if hasattr(os, 'getloadavg') else 0) > ncpu * 0.5   # Windows 에는 getloadavg 없음 → 우선순위 낮은 프로세스라 그냥 진행
                 if busy: break
                 try:
                     with open(os.path.join(d, 'meta.json'), encoding='utf-8') as f:

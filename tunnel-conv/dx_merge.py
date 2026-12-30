@@ -246,6 +246,58 @@ def land_near(land, plans, lim=30000.0):
     return [l for l in land if ok(l)], [l for l in land if not ok(l)]
 
 
+
+OVERVIEW_RE = re.compile(r'선형\s*개요도')
+
+
+def plan_issues(p):
+    """평면 후보의 문제 (도면 근거만): 이웃 IP 사이가 두 접선장 합보다 짧음(그리면 ⚠️ 접선장 오류) · 좌표가 지도(한국 TM 범위) 밖(종이 좌표)
+    → [글] (없으면 [])"""
+    out = []
+    try:
+        rows = alignpy.parse_table(p.get('plan') or '')
+    except Exception:
+        return out
+    pts = []
+    for r in rows:
+        try: N, E = float(r[1]), float(r[2])
+        except (ValueError, IndexError): continue
+        R = abs(float(r[3])) if len(r) > 3 and r[3].strip() not in ('', '?') else 0.0
+        X = abs(float(r[4])) if len(r) > 4 and r[4].strip() not in ('', '?') else 0.0
+        pts.append((N, E, R, X))
+    if not pts: return out
+    if not all(100_000 <= N <= 2_300_000 and 50_000 <= E <= 1_400_000 for N, E, _, _ in pts):
+        out.append('좌표가 지도(TM) 범위 밖')
+    if p.get('mode') == 'ip' and len(pts) >= 3:
+        az = [math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]) for i in range(len(pts) - 1)]
+        T = [0.0] * len(pts)
+        for i in range(1, len(pts) - 1):
+            N, E, R, X = pts[i]
+            if not R: continue
+            aI = abs((az[i] - az[i - 1] + math.pi) % (2 * math.pi) - math.pi)
+            if X and X >= 2 * R: X = 0
+            tau = math.atan(X / (2 * R)) if X else 0; Y = X * X / (6 * R) if X else 0
+            T[i] = (R + Y - R * (1 - math.cos(tau))) * math.tan(aI / 2) + (X - R * math.sin(tau))
+        bad = sum(1 for i in range(len(pts) - 1) if T[i] + T[i + 1] > math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) + 1e-6)
+        if bad: out.append(f'IP 사이가 접선장 합보다 짧은 곳 {bad}곳')
+    return out
+
+
+def pick_plan(P, rep):
+    """본선 평면 고르기 — 직접 고른 선 > 문제 없는 것 > 선형개요도 > IP 많은 것 > 긴 것
+    (사용자 기준: 오류가 나거나 지도와 안 맞고 선형이 여러 개면 선형개요도를 우선)"""
+    if len(P) == 1: return P[0]
+    Q = [(f, p, plan_issues(p), bool(OVERVIEW_RE.search(f['name']))) for f, p in P]
+    key = lambda q: (bool(q[1].get('manual')), not q[2], q[3], q[1].get('ips', 0), q[1]['length'])
+    f, p, iss, ov = max(Q, key=key)
+    old = max(Q, key=lambda q: (q[1].get('ips', 0), q[1]['length']))
+    if old[0] is not f:   # 예전 방법(IP 수·길이)과 다르게 골랐으면 까닭을 알림
+        why = f"'{old[0]['name']}' 은(는) {', '.join(old[2])}" if old[2] else f"'{old[0]['name']}' 보다 선형개요도를 먼저"
+        rep.append(('평면선형 고름', f['name'], f"평면 후보 {len(P)}개 중 {'선형개요도를' if ov else '문제 없는 도면을'} 본선으로 — {why}", 'ok'))
+    if iss: rep.append(('평면선형', f['name'], '고른 평면에도 문제가 있습니다: ' + ', '.join(iss), 'warn'))
+    return f, p
+
+
 def _merge_one(files):
     """files: [{name, res}] (올린 순서). 같은 종류가 여럿이면 범위가 넓은 것을 바탕으로, 나중 파일이 겹치는 범위를 대조."""
     rep = []
@@ -253,7 +305,7 @@ def _merge_one(files):
     P = [(f, f['res']['plan']) for f in files if 'plan' in f['res']]
     P_rng = None
     if P:
-        f, p = max(P, key=lambda q: (q[1].get('ips', 0), q[1]['length'])); pmain = p
+        f, p = pick_plan(P, rep); pmain = p
         out.update(mode=p['mode'], plan=p['plan'], sta0=fmt_sta(p['sta0']))
         P_rng = (p['sta0'], p['sta1'])
         out['_prng'] = P_rng   # 구조물 합치기(structs)가 씀 — merge()에서 뺌

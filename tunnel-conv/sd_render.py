@@ -159,6 +159,7 @@ def _read(dxf, d):
 
 if __name__ == '__main__':   # 도면 서비스가 따로 된 프로세스로 부름: python sd_render.py job.json 출력폴더
     import json, sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # Windows 내장 파이썬(._pth)은 스크립트 폴더를 sys.path 에 넣지 않음 → 같은 폴더 모듈(dx_fast 등)을 못 찾던 것
     sys.setrecursionlimit(100000)
     J = json.load(open(sys.argv[1], encoding='utf-8'))
     render(_read(J['dxf'], J['dir']), [(k, tuple(b)) for k, b in J['boxes']], sys.argv[2], log=lambda x: print(x, file=sys.stderr))
