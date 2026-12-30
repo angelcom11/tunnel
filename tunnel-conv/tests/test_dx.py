@@ -138,5 +138,14 @@ def test_sdraw_grid():
     assert [0, 0, 2, 1, '구 분'] in g['cells'] and [0, 1, 1, 2, 'A'] in g['cells'] and [2, 1, 1, 1, '4'] in g['cells'], g['cells']
 
 
+def test_sdraw_grid_diagram():
+    """빈 칸 많고 한 칸에 글자 몰린 선 그림 → 표 아님"""
+    import dx_sdraw
+    S = [((0, y), (40, y)) for y in (0, 10, 20, 30)] + [((x, 0), (x, 30)) for x in (0, 10, 20, 30, 40)]
+    TX = [(15, 5, t, 2) for t in ('① 암판정', '② 천 공', '③ 록볼트', '④ 발파', '⑤ 부석')] + [(5, 25, 'N', 2)]
+    assert dx_sdraw._grid(S, TX, (0, 0, 40, 30), 2) == {'diagram': True}
+
+
+test_sdraw_grid_diagram()
 test_sdraw_grid()
 print('dx_sdraw 표 칸 점검 통과')

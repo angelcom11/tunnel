@@ -138,6 +138,9 @@ def _grid(S, TX, b, h):
         i = next((i for i in range(nr) if Ys[i + 1] - tol <= yy <= Ys[i] + tol), None)
         if i is not None and j is not None: at[i, j][4].append((-y, x, t))
     R.sort(key=lambda c: (c[0], c[1]))
+    # 표가 아니라 선으로 그린 그림(굴착 순서도·N/N+1 단계도 등): 빈 칸이 반 넘거나, 한 칸에 글자 조각이 여럿 몰림 → 표로 보이지 않음
+    full_n = sum(1 for c in R if c[4])
+    if full_n < 0.5 * len(R) or max(len(c[4]) for c in R) > 4: return dict(diagram=True)
     cells = [[r, c, rs, cs, ' '.join(t for _, _, t in sorted(T))] for r, c, rs, cs, T in R]
     used = [c for c in cells if c[4]]
     if not used: return None
@@ -334,9 +337,10 @@ def read(doc, T, log, name):
             cur.append((x, t)); y0 = y if y0 is None or not cur[:-1] else y0
             if len(cur) == 1: y0 = y
         if cur: rows.append([c for _, c in sorted(cur)])
-        tabs.append(rows[:40])
-        try: grids.append(_grid([sg for i in b[4] for sg in G[i][1]], TXc, b, hmax))
-        except Exception: grids.append(None)
+        try: g = _grid([sg for i in b[4] for sg in G[i][1]], TXc, b, hmax)
+        except Exception: g = None
+        if g and g.get('diagram'): continue   # 선으로 그린 그림 — 표 목록에서 뺌
+        tabs.append(rows[:40]); grids.append(g)
     frames = _frames(ents, [(v['x'], v['y']) for v in V])
     for o, v in zip(out_v, V):   # 몇 번째 장 (도곽 왼쪽 위부터)
         for k, fb in enumerate(frames):
