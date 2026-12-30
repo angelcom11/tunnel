@@ -119,7 +119,7 @@ def main():
         except subprocess.TimeoutExpired: p.kill()
     def left_procs():
         if WIN:
-            q = subprocess.run(['powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*desktop_engine*' } | ForEach-Object { \"$($_.ProcessId):$($_.Name)\" }"], capture_output=True, text=True)
+            q = subprocess.run(['powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'python*' -and $_.CommandLine -like '*desktop_engine*' } | ForEach-Object { \"$($_.ProcessId):$($_.Name)\" }"], capture_output=True, text=True)
             return q.stdout.split()
         L = []
         for d in os.listdir('/proc'):
