@@ -55,17 +55,13 @@
       <div class="abar"><button class="btn" id="cpEdit" title="기준점 좌표와 트래버스 관측(관측각·거리)을 직접 입력하고 저장합니다 — 저장하면 바로 검산">✏️ 좌표 입력 · 트래버스</button><button class="btn" id="cpGo" title="아래 📍 좌표확인 표로 갑니다 (트래버스 검산 결과 · 좌표 · 방위각)">📍 좌표확인 보기</button></div>
       <div class="ahint"><span class="hint" id="cpMsg"></span></div>
     </div></details>
-    <details class="files acard" id="svBox" data-k="sv"><summary><span class="act" title="TMF = 측점별 단면 측량(여굴·미굴) · TPF = 터널 선형(시점·종점·방향·구배)과 설계 단면 — TPF를 올리면 3D 화면 오른쪽 위 작은 화면에 그 터널을 띄우고, 성과표 단면도 TPF 값으로 그립니다. 선형(TPF) 줄의 ☑ 그리기를 체크하면 그 선형(청록색)을 같이 그립니다 — 여러 개 체크 가능, 🛤 체크한 선형만 그리기는 도면 선형을 끄고 체크한 것만, 🛤 이것만은 그 하나만 그립니다.">📏 측량데이터</span><span class="acnt" id="svCnt"></span><span class="chev">▾</span></summary><div class="acb">
+    <details class="files acard" id="svBox" data-k="sv"><summary><span class="act" title="TMF = 측점별 단면 측량(여굴·미굴) · TPF = 터널 선형(시점·종점·방향·구배)과 설계 단면 — TPF를 올리면 3D 화면 오른쪽 위 작은 화면에 그 터널을 띄우고, 성과표 단면도 TPF 값으로 그립니다. 선형(TPF) 줄의 ☑ 그리기를 체크하면 그 선형(청록색)을 같이 그립니다 — 여러 개 체크 가능, 🛤 체크한 선형만 그리기는 도면 선형을 끄고 체크한 것만, 🛤 이것만은 그 하나만 그립니다. · 🛤 그리기: 체크한 선형만 그립니다. 도면 선형(없으면 가장 긴 TPF)이 본선이고, 다른 터널 TPF는 본선과 만나는 곳을 찾아 접속선(흰 점선)으로 부드럽게 잇습니다. 본선과 같은 자리의 TPF는 청록 선으로 겹쳐 비교합니다.">📏 측량데이터</span><span class="acnt" id="svCnt"></span><span class="chev">▾</span></summary><div class="acb">
       <div class="row arow">
         <label class="btn pri" id="svAdd" title="TMF(터널 단면 측량)·TPF(터널 선형·설계 단면) 파일을 서버로 올립니다. 여러 개를 한꺼번에 올릴 수 있습니다.">📂 측량데이터 불러오기<input type="file" id="svFile" accept=".tmf,.tpf,.TMF,.TPF" multiple hidden></label><button class="btn" id="svDelAll" hidden title="이 현장(프로젝트)의 측량데이터를 모두 지웁니다">🗑 전체 삭제</button></div>
       <div id="svList" class="fl"></div>
       <div class="abar"><button class="btn" id="svFolderBtn" title="서버에 올린 측량데이터(TMF·TPF) 폴더를 열어 내려받기/올리기/삭제">📁 측량폴더 열기</button><button class="btn" id="svvBtn" title="불러온 단면 측량을 원래 측량 프로그램과 같은 성과표로 봅니다 (A4 가로 인쇄)">👁 측량데이터 보기</button></div>
-      <div class="abar" id="svLsBar" hidden><span class="hint" id="svLsN" style="align-self:center"></span><button class="btn pri" id="svLsOnly" title="체크한 측량 선형(TPF)만 그립니다 — 도면 선형은 끔">🛤 체크한 선형만 그리기</button><button class="btn" id="svLsAll" title="측량 선형(TPF)을 모두 체크하고 같이 그립니다 (도면 선형은 그대로)">☑ 측량 선형 모두</button><button class="btn" id="svLsNone" title="측량 선형 체크를 모두 풀고 도면 선형만 그립니다">✖ 모두 풀기</button></div>
+      <div class="abar" id="svLsBar" hidden><label class="svls svdrw" title="도면에서 추출한 선형(빨강)을 본선으로 같이 그림"><input type="checkbox" id="svDrw"> 📐 도면 선형</label><span class="hint" id="svLsN" style="align-self:center"></span><button class="btn pri" id="svLsOnly" title="체크한 측량 선형(TPF)만 그립니다 (도면 선형은 끔)">🛤 체크한 선형만 그리기</button><button class="btn" id="svLsAll" title="도면 선형과 측량 선형(TPF)을 모두 그립니다">☑ 모두 그리기</button><button class="btn" id="svLsNone" title="도면 선형만 그리고 측량 선형 체크는 모두 풉니다">📐 도면 선형만</button></div>
       <div class="ahint"><span class="hint" id="svCap">측량 폴더 —</span><span class="hint" id="svHint"></span><span class="hint" id="svMsg"></span></div>
-    </div></details>
-    <details class="files acard" id="lselBox" data-k="lsel" open><summary><span class="act" title="체크한 선형만 그립니다. 도면 선형(없으면 가장 긴 TPF)이 본선이고, 다른 터널 TPF는 본선과 만나는 곳을 찾아 접속선(흰 점선)으로 부드럽게 잇습니다. 본선과 같은 자리의 TPF는 청록 선으로 겹쳐 비교합니다.">🧭 그릴 선형</span><span class="acnt" id="lselCnt"></span><span class="chev">▾</span></summary><div class="acb">
-      <div id="lselList" class="lsl"></div>
-      <div class="abar"><button class="btn" id="lselAll" title="도면 선형과 올린 TPF 선형을 모두 그립니다">☑ 모두 그리기</button><button class="btn" id="lselDrw" title="도면 선형만 그립니다">📐 도면 선형만</button></div>
     </div></details>
     <div id="msg"></div>
   </aside>
@@ -151,7 +147,7 @@
         <div class="vs-row"><label class="f" title="종단 보기 수직(측점)·수평(표고) 그리드"><input type="checkbox" id="showGrid" checked> 그리드</label></div>
         <div class="vs-row"><label class="f" title="보기 창 오른쪽 위 범례 (📈 종단 보기에서는 숨김 — 지보패턴·암반등급 색은 밑 종단 자료 표에)"><input type="checkbox" id="showLeg" checked> 범례</label></div>
         <div class="vs-row"><label class="f" title="📍 현장측량좌표 기준점을 보기 화면에 표시"><input type="checkbox" id="showCp" checked> 📍 기준점</label></div>
-        <div class="vs-row"><label class="f" title="🧭 그릴 선형에서 체크한 TPF 중 본선과 같은 자리의 것을 청록색 선으로 겹쳐 그림 — 도면 선형(빨강)과 비교"><input type="checkbox" id="showTpf" checked> <span style="color:#00acc1;font-weight:700">━</span> 🛤 TPF 선형</label></div>
+        <div class="vs-row"><label class="f" title="📏 측량데이터에서 그리기 체크한 TPF 중 본선과 같은 자리의 것을 청록색 선으로 겹쳐 그림 — 도면 선형(빨강)과 비교"><input type="checkbox" id="showTpf" checked> <span style="color:#00acc1;font-weight:700">━</span> 🛤 TPF 선형</label></div>
       </fieldset>
       <fieldset class="vs-sec"><legend>🛰️ 지도·지형</legend>
         <div class="vs-row"><label class="f" title="지적도 전체 필지(닫힌 폴리선)를 지표면 위에 옅게 깝니다"><input type="checkbox" id="landFill" checked> 지적도 필지</label></div>

@@ -590,7 +590,7 @@ async function build0() {
     if (noDrw) {   // 도면 선형을 체크하지 않았는데 고른 TPF가 아직 안 읽힘 → 도면으로 대신 그리지 않고 기다림 (읽히면 tpfLate가 다시 그림)
       clearWorld(); M = null; $('sum').textContent = '';
       let n = 0; try { n = LSEL.tpf.filter(id => SV.some(v => v.id === id)).length; lselTpfIds().map(id => SV.find(v => v.id === id)).filter(Boolean).forEach(tpfLoad); } catch (e) { }
-      $('msg').innerHTML = n ? '<div class="o">⏳ 🧭 그릴 선형에서 고른 TPF 선형을 불러오는 중…</div>' : '<div class="e">📂 🧭 그릴 선형에서 고른 선형이 없습니다 — 📐 도면 선형이나 TPF를 체크하세요.</div>';
+      $('msg').innerHTML = n ? '<div class="o">⏳ 📏 측량데이터에서 그리기 체크한 TPF 선형을 불러오는 중…</div>' : '<div class="e">📂 📏 측량데이터에서 그리기 체크한 선형이 없습니다 — 📐 도면 선형이나 TPF를 체크하세요.</div>';
       return; } }
   EQ = tpfB ? null : makeEq(d.eq);
   if (EQ) d = { ...d, prof: cvtSta(d.prof, [0]), pat: cvtSta(d.pat, [0, 1]), stype: cvtSta(d.stype, [0, 1]), blast: cvtSta(d.blast, [0, 1]), aux: cvtSta(d.aux, [0, 1]), inv: cvtSta(d.inv, [0, 1]), major: cvtSta(d.major, [0, 1]), acc: cvtSta(d.acc, [1]), dig: cvtSta(d.dig, [0, 1]), zone: cvtSta(d.zone, [1, 2]), plan: d.mode === 'pts' ? cvtSta(d.plan, [0]) : d.plan };
@@ -2898,10 +2898,10 @@ function renderSv() {
       <div class="st">${st}</div></div>`; }).join('')
     : '<p class="hint" style="margin:0">불러온 측량데이터가 없습니다.</p>';
   const nT = T.length, nOn = LSEL.tpf.filter(id => T.some(x => x.id === id)).length;
-  $('svLsBar').hidden = !nT; $('svLsN').innerHTML = nT ? `🛤 측량 선형 <b>${nOn}</b>/${nT}개 체크${LSEL.drw ? ' · 📐 도면 선형 같이' : ''}` : '';
+  $('svLsBar').hidden = !nT; $('svDrw').checked = !!LSEL.drw; $('svLsN').innerHTML = nT ? `🛤 측량 선형 <b>${nOn}</b>/${nT}개 체크` : '';
   $('svLsOnly').disabled = !nOn;
 }
-// 🛤 측량 선형 고르기 (🧭 그릴 선형 카드와 같은 LSEL) — 바꾸면 TPF 상세를 읽고 다시 그림
+// 🛤 측량 선형 고르기 (📐 도면 선형 체크 + TPF 그리기 체크 = LSEL, 예전 🧭 그릴 선형 카드를 합침) — 바꾸면 TPF 상세를 읽고 다시 그림
 async function lselApply(next) {
   LSEL = next; lselSave();
   const want = LSEL.tpf.map(id => SV.find(v => v.id === id)).filter(Boolean);
@@ -2913,7 +2913,9 @@ $('svList').addEventListener('change', async e => { const id = e.target.dataset 
   const tpf = e.target.checked ? LSEL.tpf.concat(id) : LSEL.tpf.filter(v => v !== id);
   await lselApply({ drw: LSEL.drw || !tpf.length, tpf }); });
 $('svLsOnly').onclick = () => { const T = svTpf(), tpf = LSEL.tpf.filter(id => T.some(x => x.id === id)); if (tpf.length) lselApply({ drw: false, tpf }); };
-$('svLsAll').onclick = () => lselApply({ drw: LSEL.drw, tpf: svTpf().map(x => x.id) });
+$('svLsAll').onclick = () => lselApply({ drw: true, tpf: svTpf().map(x => x.id) });
+$('svDrw').onchange = () => { const T = svTpf(), tpf = LSEL.tpf.filter(id => T.some(x => x.id === id));
+  if (!$('svDrw').checked && !tpf.length) { $('svDrw').checked = true; toastMsg('선형을 하나 이상 골라야 합니다'); return; } lselApply({ drw: $('svDrw').checked, tpf }); };
 $('svLsNone').onclick = () => lselApply({ drw: true, tpf: [] });
 async function loadSv() {
   cpLoad();
@@ -3229,15 +3231,8 @@ function lselRender() {
   const T = svTpf(), it = [`<label class="ls"><input type="checkbox" data-ls="drw" ${LSEL.drw ? 'checked' : ''}><i style="background:#d32f2f"></i><span><b>📐 도면 선형</b><small>${isDrwSet($('dataSet').value) ? '📁 도면 파일에서 추출' : '✏️ 직접 입력'}${hasDrw ? '' : ' · 아직 없음'}</small></span></label>`]
     .concat(T.map(x => { const t = x.tpf || {}, ok = TPFD[x.id]; return `<label class="ls"><input type="checkbox" data-ls="${esc(x.id)}" ${LSEL.tpf.includes(x.id) ? 'checked' : ''}><i style="background:#00acc1"></i><span><b>🛤 ${esc(x.name)}</b><small>${ok ? `${stTxt(t.s0 ?? 0)} ~ ${stTxt(t.s1 ?? t.L)} · ${f3(t.L || 0, 1)}m` : '불러오는 중…'}${(M && M.tpfBr || []).some(b => b.id === x.id && b.same) ? ' · 본선과 같은 자리' : (M && M.tpfB && M.tpfB.id === x.id) ? ' · 본선' : (M && M.tpfBr || []).some(b => b.id === x.id && b.join) ? ' · 🔗 접속선' : ''}</small></span></label>`; }));
   box.innerHTML = it.join('') + (T.length ? '' : '<p class="hint" style="margin:4px 0 0">📏 측량데이터에 TPF를 올리면 여기서 같이 고를 수 있습니다.</p>');
-  const n = (LSEL.drw ? 1 : 0) + LSEL.tpf.filter(id => T.some(x => x.id === id)).length; $('lselCnt').innerHTML = `<b>${n}</b>개 그림${LSEL.drw ? ' · 본선 = 도면' : ''}`; }
-$('lselList').addEventListener('change', async e => { const k = e.target.dataset.ls; if (!k) return;
-  if (k === 'drw') LSEL.drw = e.target.checked; else LSEL.tpf = e.target.checked ? LSEL.tpf.concat(k) : LSEL.tpf.filter(v => v !== k);
-  if (!LSEL.drw && !LSEL.tpf.length) { e.target.checked = true; if (k === 'drw') LSEL.drw = true; else LSEL.tpf = [k]; toastMsg('선형을 하나 이상 골라야 합니다'); }
-  lselSave(); if (LSEL.tpf.length) await Promise.all(lselTpfIds().map(id => SV.find(v => v.id === id)).filter(Boolean).map(tpfLoad));
-  sel = null; drwView = false; $('vFrom').value = ''; $('vTo').value = ''; await build(); });
+  const n = (LSEL.drw ? 1 : 0) + LSEL.tpf.filter(id => T.some(x => x.id === id)).length; void n; }
 const lselTpfIds = () => LSEL.tpf.slice();
-$('lselAll').onclick = async () => { LSEL = { drw: true, tpf: svTpf().map(x => x.id) }; lselSave(); await Promise.all(svTpf().map(tpfLoad)); sel = null; drwView = false; $('vFrom').value = ''; $('vTo').value = ''; await build(); };
-$('lselDrw').onclick = async () => { LSEL = { drw: true, tpf: [] }; lselSave(); await build(); };
 
 /* ---------- 왼쪽 입력 카드: 펼침 상태 기억 · 머리에 개수/상태 ---------- */
 function acardSync() {
