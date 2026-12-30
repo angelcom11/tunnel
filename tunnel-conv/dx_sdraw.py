@@ -50,25 +50,28 @@ def _num(t):
     return float(m[1]) if m else None
 
 
-def _frames(ents):
-    """도곽: 같은 크기 닫힌 사각형(가로 > 세로, 비 1.3~1.6)이 2개 이상이거나 도곽 층 사각형 → [(x0,y0,x1,y1)]"""
+def _frames(ents, pts=()):
+    """도곽(도면 한 장 테두리): 같은 크기 닫힌 사각형(가로 > 세로, 비 1.3~1.6) 무리 중 보기 제목을 가장 많이 품은 무리
+    (작은 표 칸·상자 무리를 도곽으로 잘못 잡지 않게) → [(x0,y0,x1,y1)] — 제목을 하나도 못 품으면 없음"""
     R = []
     for e in ents:
-        if e.dxftype() != 'LWPOLYLINE': continue
+        if e.dxftype() not in ('LWPOLYLINE', 'POLYLINE'): continue
         try:
-            P = [(p[0], p[1]) for p in e.get_points('xy')]
+            P = [(p[0], p[1]) for p in e.get_points('xy')] if e.dxftype() == 'LWPOLYLINE' else [(v.dxf.location.x, v.dxf.location.y) for v in e.vertices]
         except Exception:
             continue
-        if not (e.closed or (len(P) >= 5 and math.dist(P[0], P[-1]) < 1e-6)) or len(P) not in (4, 5): continue
+        if len(P) not in (4, 5) or not (getattr(e, 'closed', False) or getattr(e, 'is_closed', False) or math.dist(P[0], P[-1]) < 1e-6): continue
         xs, ys = [p[0] for p in P], [p[1] for p in P]; w, h = max(xs) - min(xs), max(ys) - min(ys)
         if h <= 0 or not 1.3 < w / h < 1.6: continue
-        R.append((round(w, -1), bool(FRAME_L.search(e.dxf.layer)), (min(xs), min(ys), max(xs), max(ys))))
-    if not R: return []
-    by = collections.defaultdict(list)
-    for w, fl, b in R: by[w].append((fl, b))
-    best = max(by.values(), key=lambda v: (sum(f for f, _ in v) > 0, len(v), v[0][1][2] - v[0][1][0]))
-    if len(best) < 2 and not any(f for f, _ in best): return []
-    B = sorted({b for _, b in best}, key=lambda b: (-round(b[3], -2), b[0]))
+        R.append((round(w, -1), (min(xs), min(ys), max(xs), max(ys))))
+    if not R or not pts: return []
+    by = collections.defaultdict(set)
+    for w, b in R: by[w].add(b)
+    def score(B):
+        return sum(1 for x, y in pts if any(b[0] <= x <= b[2] and b[1] <= y <= b[3] for b in B))
+    best = max(by.values(), key=lambda B: (score(B), -len(B)))
+    if score(best) == 0: return []
+    B = sorted(best, key=lambda b: (-round(b[3], -2), b[0]))
     keep = []
     for b in B:   # 안쪽 테두리(겹친 사각형) 빼기
         if not any(k[0] <= b[0] + 1 and k[1] <= b[1] + 1 and k[2] >= b[2] - 1 and k[3] >= b[3] - 1 for k in keep): keep.append(b)
@@ -296,7 +299,11 @@ def read(doc, T, log, name):
         except Exception as e:
             log('구조물 도면 윤곽 실패: ' + str(e)[:120])
         o['role'] = _role(o['title'])
-    for o in out_v: o.pop('_bb', None)
+    for o, v in zip(out_v, V):   # 원본 그림 범위 = 그림 + 제목 글자 (치수·글자가 잘리지 않게 둘레 3h)
+        b = o.pop('_bb', None)
+        if b is None: o['bb'] = None; continue
+        h, tw = v['h'], len(v['title']) * v['h']
+        o['bb'] = [round(float(min(b[0], v['x']) - 3 * h), 1), round(float(min(b[1], v['y']) - 3 * h), 1), round(float(max(b[2], v['x'] + tw) + 3 * h), 1), round(float(max(b[3], v['y'] + h) + 3 * h), 1)]
     tabs = []   # 표 글자 (줄 = y, 칸 = x 차례) — 규격표·수량표 값은 여기서 그대로 봄
     for b in sorted(TB, key=lambda b: (-b[3], b[0]))[:4]:
         cell_t = sorted(((y, x, t) for x, y, t, hh in TX if b[0] <= x <= b[2] and b[1] <= y <= b[3]), key=lambda v: -v[0])
@@ -307,7 +314,7 @@ def read(doc, T, log, name):
             if len(cur) == 1: y0 = y
         if cur: rows.append([c for _, c in sorted(cur)])
         tabs.append(rows[:40])
-    frames = _frames(ents)
+    frames = _frames(ents, [(v['x'], v['y']) for v in V])
     for o, v in zip(out_v, V):   # 몇 번째 장 (도곽 왼쪽 위부터)
         for k, fb in enumerate(frames):
             if inb(fb, v['x'], v['y'], 0): o['sheet'] = k + 1; break
@@ -317,7 +324,7 @@ def read(doc, T, log, name):
     ev = f"보기 제목 {len(out_v)}개(글자 높이 {hmax:g}, 그림 {side}) "
     ev = ev.rstrip() + f" · 그림 범위 찾음 {sum(1 for o in out_v if 'box' in o)} · 치수 {len(dims)}개{f' (기호 치수 {len(sym)}개 — 값은 규격표)' if sym else ''} · 표 {len(TB)}개 · EL 글자 {len(els)}개 · 도곽 {len(frames) or '없음'}"
     log(f"🏗️ 구조물 도면: {full} — " + ev)
-    return dict(name=full, place=place, struct=struct, dtype=dtype, unit=unit, sheets=len(frames) or 1,
+    return dict(name=full, place=place, struct=struct, dtype=dtype, unit=unit, sheets=len(frames) or 1, frames=[[round(float(x), 1) for x in fb] for fb in frames],
                 views=out_v, els=els[:60], elRange=[els[0], els[-1]] if els else None,
                 mats=dict(mats.most_common(12)), nDim=len(dims), sym=sorted(set(sym))[:20], tables=tabs, ev=ev, ok=bool(got or els))
 

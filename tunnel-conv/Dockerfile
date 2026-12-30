@@ -20,11 +20,12 @@ COPY --from=ldwg /opt/ldwg /opt/ldwg
 COPY --from=oda /opt/oda /opt/oda
 ENV PATH=/opt/ldwg/bin:$PATH LD_LIBRARY_PATH=/opt/ldwg/lib PYTHONUNBUFFERED=1 TZ=Asia/Seoul DATA_DIR=/data
 RUN apt-get update && apt-get install -y --no-install-recommends gdal-bin \
-  xvfb libgl1 libegl1 libopengl0 libglx0 libx11-6 libdbus-1-3 libglib2.0-0t64 libxkbcommon0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcb-cursor0 libfontconfig1 libfreetype6 \
+  xvfb libgl1 libegl1 libopengl0 libglx0 libx11-6 libdbus-1-3 libglib2.0-0t64 libxkbcommon0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libxcb-cursor0 libfontconfig1 libfreetype6 fonts-nanum \
   && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir ezdxf==1.4.5 shapely==2.2.0 pyproj==3.8.0 trimesh==5.2.6 numpy==2.6.0 mapbox-earcut==2.1.0 openpyxl==3.1.5 xlrd==2.0.2 pdfplumber==0.11.11 olefile==0.47 defusedxml==0.7.1 && useradd -u 1000 -m app && mkdir /data && chown app /data
 WORKDIR /app
 COPY *.py ./
 USER app
+RUN python -c "from ezdxf.fonts import fonts; fonts.build_font_manager_cache(fonts._get_font_manager_path())"   # 🖼️ 원본 그림 한글 글꼴(나눔고딕)을 ezdxf 가 알게
 EXPOSE 8790
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8790/healthz')" || exit 1
 CMD ["python", "server.py"]

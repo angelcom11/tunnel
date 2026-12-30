@@ -570,7 +570,7 @@ var building = false;   // var: 함수 선언보다 먼저 불려도 됨
 async function build() { building = true; try { return await build0(); } finally { building = false; } }
 async function build0() {
   const fromDrw = isDrwSet($('dataSet').value) && DRW, msg = [];
-  try { SDW.mountCard($('sdCard'), fromDrw && DRW.model ? DRW.model.sdraws : null, { esc, API: (...a) => API(...a) }); } catch (e) { console.warn('sdraw', e); }   // 선형이 없어도 보임
+  try { SDW.mountCard($('sdCard'), fromDrw && DRW.model ? DRW.model.sdraws : null, { esc, API: (...a) => API(...a), proj: () => PROJ }); } catch (e) { console.warn('sdraw', e); }   // 선형이 없어도 보임
   let d = fromDrw ? DRW.model : getIn();
   if (!fromDrw && isDrwSet($('dataSet').value)) d = EMPTY;
   $('inNote').hidden = !fromDrw;

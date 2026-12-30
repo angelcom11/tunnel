@@ -137,7 +137,8 @@ app.use('/api/tunnel', auth(), needSite, async (req, res) => {
   if (json) h['content-length'] = json.length; else if (req.get('content-length')) h['content-length'] = req.get('content-length');
   const up = require('http').request(u, { method: req.method, headers: h, timeout: 30 * 60e3 }, r => {
     const out = { 'content-type': r.headers['content-type'] || 'application/json', 'cache-control': r.headers.etag ? 'private, no-cache' : 'no-store' };
-    ['content-length', 'content-disposition', 'etag'].forEach(k => { if (r.headers[k]) out[k] = r.headers[k]; });
+    ['content-length', 'content-disposition', 'etag', 'content-encoding'].forEach(k => { if (r.headers[k]) out[k] = r.headers[k]; });
+    if (/^image\/(svg\+xml|png)$/.test(r.headers['content-type'] || '') && r.headers['cache-control']) out['cache-control'] = r.headers['cache-control'];   // 🖼️ 도면 그림은 브라우저가 보관
     if (r.headers.etag) out.vary = 'X-Project, Cookie';
     res.writeHead(r.statusCode, out); r.pipe(res);
     // 올리기·지우기·추출은 감사 기록
