@@ -89,6 +89,62 @@ def _is_table(b, S, TX, h):
     return sum(1 for x, y, t, hh in TX if b[0] <= x <= b[2] and b[1] <= y <= b[3]) > 8
 
 
+def _grid(S, TX, b, h):
+    """표 선(가로·세로)으로 칸을 다시 만듦 → 합친 칸(rowspan·colspan)까지 도면 그대로.
+    세로선이 그 줄을 지나지 않으면 옆 칸과 한 칸, 가로선이 그 열을 지나지 않으면 위아래 칸과 한 칸.
+    돌려줌: {nr, nc, hr(머리 줄 수), cells: [[r, c, rs, cs, 글자], …]} — 칸이 직사각형으로 안 맞으면 None"""
+    tol = max(h * 0.25, 1e-6)
+    H = [(s[0][1], min(s[0][0], s[1][0]), max(s[0][0], s[1][0])) for s in S if abs(s[0][1] - s[1][1]) < 1e-6 and abs(s[0][0] - s[1][0]) > tol]
+    Vt = [(s[0][0], min(s[0][1], s[1][1]), max(s[0][1], s[1][1])) for s in S if abs(s[0][0] - s[1][0]) < 1e-6 and abs(s[0][1] - s[1][1]) > tol]
+
+    def snap(vals):
+        out = []
+        for v in sorted(vals):
+            if out and v - out[-1][-1] < tol: out[-1].append(v)
+            else: out.append([v])
+        return [sum(g) / len(g) for g in out]
+    Xs, Ys = snap([v[0] for v in Vt]), snap([v[0] for v in H])[::-1]   # Ys 위 → 아래
+    nr, nc = len(Ys) - 1, len(Xs) - 1
+    if nr < 1 or nc < 1 or nr * nc > 4000: return None
+    cov = lambda L, at, p: any(abs(a - at) < tol and lo - tol <= p <= hi + tol for a, lo, hi in L)
+    par = list(range(nr * nc))
+
+    def f(a):
+        while par[a] != a: par[a] = par[par[a]]; a = par[a]
+        return a
+    for i in range(nr):
+        ym = (Ys[i] + Ys[i + 1]) / 2
+        for j in range(nc - 1):
+            if not cov(Vt, Xs[j + 1], ym): par[f(i * nc + j + 1)] = f(i * nc + j)
+    for j in range(nc):
+        xm = (Xs[j] + Xs[j + 1]) / 2
+        for i in range(nr - 1):
+            if not cov(H, Ys[i + 1], xm): par[f((i + 1) * nc + j)] = f(i * nc + j)
+    G = collections.defaultdict(list)
+    for k in range(nr * nc): G[f(k)].append(divmod(k, nc))
+    R = []
+    for P in G.values():
+        r0, r1, c0, c1 = min(p[0] for p in P), max(p[0] for p in P), min(p[1] for p in P), max(p[1] for p in P)
+        if (r1 - r0 + 1) * (c1 - c0 + 1) != len(P): return None   # ㄱ자 칸 → 표로 못 맞춤
+        R.append([r0, c0, r1 - r0 + 1, c1 - c0 + 1, []])
+    at = {}
+    for c in R:
+        for i in range(c[0], c[0] + c[2]):
+            for j in range(c[1], c[1] + c[3]): at[i, j] = c
+    for x, y, t, hh in TX:
+        if not (b[0] - tol <= x <= b[2] + tol and b[1] - tol <= y <= b[3] + tol): continue
+        yy = y + 0.3 * (hh or h)   # 글자 밑줄이 칸 선에 붙어 있어도 칸 안으로
+        j = next((j for j in range(nc) if Xs[j] - tol <= x <= Xs[j + 1] + tol), None)
+        i = next((i for i in range(nr) if Ys[i + 1] - tol <= yy <= Ys[i] + tol), None)
+        if i is not None and j is not None: at[i, j][4].append((-y, x, t))
+    R.sort(key=lambda c: (c[0], c[1]))
+    cells = [[r, c, rs, cs, ' '.join(t for _, _, t in sorted(T))] for r, c, rs, cs, T in R]
+    used = [c for c in cells if c[4]]
+    if not used: return None
+    hr = at[0, 0][2] if at.get((0, 0)) and at[0, 0][2] < nr else 1   # 머리 줄 = 왼쪽 위 칸(구 분)이 덮는 줄
+    return dict(nr=nr, nc=nc, hr=hr, cells=cells)
+
+
 def _role(t):
     t = re.sub(r'\s+', '', t)
     if '평면' in t: return 'plan'
@@ -128,13 +184,16 @@ def read(doc, T, log, name):
     import dx_station
     msp = doc.modelspace()
     ents = [e for e in dx_station._flat(msp) if not re.search(r'\$0\$|\|', e.dxf.layer)]
-    TX = []
+    TX, TXc = [], []
     for e in ents:
         if e.dxftype() not in ('TEXT', 'MTEXT'): continue
         try:
             t = (e.dxf.text if e.dxftype() == 'TEXT' else e.plain_text()).strip()
             h = e.dxf.get('height', 0) or e.dxf.get('char_height', 0) or 0
             if t: TX.append((e.dxf.insert.x, e.dxf.insert.y, re.sub(r'\s+', ' ', t), h))
+            if t:   # 표 칸 맞추기용 글자 자리: 가운데·오른쪽 맞춤 TEXT 는 맞춤점(align_point)이 실제 자리
+                ap = e.dxf.get('align_point') if e.dxftype() == 'TEXT' and (e.dxf.get('halign', 0) or e.dxf.get('valign', 0)) else None
+                TXc.append(((ap.x, ap.y) if ap is not None else (e.dxf.insert.x, e.dxf.insert.y)) + (re.sub(r'\s+', ' ', t), h))
         except Exception:
             pass
     if not TX: return None
@@ -265,7 +324,8 @@ def read(doc, T, log, name):
         if b is None: o['bb'] = None; continue
         h, tw = v['h'], len(v['title']) * v['h']
         o['bb'] = [round(float(min(b[0], v['x']) - 3 * h), 1), round(float(min(b[1], v['y']) - 3 * h), 1), round(float(max(b[2], v['x'] + tw) + 3 * h), 1), round(float(max(b[3], v['y'] + h) + 3 * h), 1)]
-    tabs = []   # 표 글자 (줄 = y, 칸 = x 차례) — 규격표·수량표 값은 여기서 그대로 봄
+    tabs, grids = [], []   # grids = 표 선으로 다시 만든 칸(합친 칸 포함)
+    # 표 글자 (줄 = y, 칸 = x 차례) — 규격표·수량표 값은 여기서 그대로 봄
     for b in sorted(TB, key=lambda b: (-b[3], b[0]))[:4]:
         cell_t = sorted(((y, x, t) for x, y, t, hh in TX if b[0] <= x <= b[2] and b[1] <= y <= b[3]), key=lambda v: -v[0])
         rows, cur, y0 = [], [], None
@@ -275,6 +335,8 @@ def read(doc, T, log, name):
             if len(cur) == 1: y0 = y
         if cur: rows.append([c for _, c in sorted(cur)])
         tabs.append(rows[:40])
+        try: grids.append(_grid([sg for i in b[4] for sg in G[i][1]], TXc, b, hmax))
+        except Exception: grids.append(None)
     frames = _frames(ents, [(v['x'], v['y']) for v in V])
     for o, v in zip(out_v, V):   # 몇 번째 장 (도곽 왼쪽 위부터)
         for k, fb in enumerate(frames):
@@ -287,7 +349,7 @@ def read(doc, T, log, name):
     log(f"🏗️ 구조물 도면: {full} — " + ev)
     return dict(name=full, place=place, struct=struct, dtype=dtype, unit=unit, sheets=len(frames) or 1, frames=[[round(float(x), 1) for x in fb] for fb in frames],
                 views=out_v, els=els[:60], elRange=[els[0], els[-1]] if els else None,
-                mats=dict(mats.most_common(12)), nDim=len(dims), sym=sorted(set(sym))[:20], tables=tabs, ev=ev, ok=bool(got or els))
+                mats=dict(mats.most_common(12)), nDim=len(dims), sym=sorted(set(sym))[:20], tables=tabs, tgrid=grids, ev=ev, ok=bool(got or els))
 
 
 def summary(r):

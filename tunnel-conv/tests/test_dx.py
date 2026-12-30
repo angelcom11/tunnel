@@ -125,3 +125,18 @@ try:
     print('cad_convert·sec_geom·mesh_build·geo_crs 점검 통과')
 except ImportError:
     print('cad_convert 점검 통과 (numpy·trimesh·pyproj 없음 — 메시·좌표계 점검 건너뜀)')
+
+
+def test_sdraw_grid():
+    """표 선 → 칸 (합친 머리 칸: '구 분' 2줄, 'A' 2칸)"""
+    import dx_sdraw
+    S = [((0, 30), (30, 30)), ((10, 20), (30, 20)), ((0, 10), (30, 10)), ((0, 0), (30, 0)),
+         ((0, 0), (0, 30)), ((10, 0), (10, 30)), ((20, 0), (20, 20)), ((30, 0), (30, 30))]
+    TX = [(5, 20, '구 분', 2), (20, 25, 'A', 2), (15, 15, 'L1', 2), (25, 15, 'L2', 2), (5, 5, '본선', 2), (15, 5, '4', 2), (25, 5, '-', 2)]
+    g = dx_sdraw._grid(S, TX, (0, 0, 30, 30), 2)
+    assert (g['nr'], g['nc'], g['hr']) == (3, 3, 2), g
+    assert [0, 0, 2, 1, '구 분'] in g['cells'] and [0, 1, 1, 2, 'A'] in g['cells'] and [2, 1, 1, 1, '4'] in g['cells'], g['cells']
+
+
+test_sdraw_grid()
+print('dx_sdraw 표 칸 점검 통과')

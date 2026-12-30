@@ -95,7 +95,15 @@ export function mountCard(root, SD, U) {
     if (!full) { try { full = await API(`/files/${it.fid}/sdraw`); CACHE.set(it.fid, full); } catch (e) { box.querySelectorAll('.sd-pic').forEach(p => p.innerHTML = `<div class="sd-empty">⚠️ ${esc(e.message)}</div>`); return; } }
     if ((G[+pick.value] || G[0]).items[+doc.value] !== it) return;   // 그사이 다른 도면을 고름
     const T = full.tables || [];
-    q('#sdTabs').innerHTML = T.map((rows, k) => `<details${k ? '' : ' open'}><summary>📋 표 ${k + 1} (${rows.length}줄 · 도면 글자 그대로)</summary><div class="tw"><table class="sd-t">${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div></details>`).join('');
+    const TG = full.tgrid || [];
+    // 표 = 도면 표 선으로 다시 만든 칸(합친 칸 rowspan·colspan 그대로) · 칸을 못 맞춘 표만 예전처럼 글자 줄
+    const grid = g => { const by = {}; g.cells.forEach(c => (by[c[0]] = by[c[0]] || []).push(c));
+      const hd = r => r < g.hr;
+      return `<table class="sd-g">${Array.from({ length: g.nr }, (_, r) => (by[r] || []).length ? `<tr${hd(r) ? ' class="h"' : ''}>${by[r].map(([, c, rs, cs, t]) => { const tag = hd(r) ? 'th' : 'td';
+        return `<${tag}${rs > 1 ? ` rowspan="${rs}"` : ''}${cs > 1 ? ` colspan="${cs}"` : ''}${c === 0 && !hd(r) ? ' class="k"' : /^[-+]?[\d.,]+$|^-$/.test(t) ? ' class="n"' : ''}>${esc(t)}</${tag}>`; }).join('')}</tr>` : '').join('')}</table>`; };
+    q('#sdTabs').innerHTML = T.map((rows, k) => { const g = TG[k];
+      return `<details${k ? '' : ' open'}><summary>📋 표 ${k + 1} (${g ? `${g.nr}줄 × ${g.nc}칸 · 도면 표 그대로` : `${rows.length}줄 · 도면 글자 그대로`})</summary><div class="tw">${g ? grid(g)
+        : `<table class="sd-t">${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`}</div></details>`; }).join('');
   };
   pick.onchange = showDoc; doc.onchange = render;
   showDoc();

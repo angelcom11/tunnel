@@ -365,3 +365,7 @@ header{flex-wrap:nowrap;align-items:stretch}header>h1,header>#hdR{align-self:cen
 #stView .st-pane>.card{border:0;box-shadow:none;padding:0;margin:0;background:none}#stView .st-pane>.card>h2{margin-top:0}
 .st-tabs{display:inline-flex;flex-wrap:wrap;gap:4px}.st-tabs .btn.on{background:var(--pri);border-color:var(--pri);color:#fff}.st-tabs .btn:disabled{opacity:.45}
 html[data-theme=dark] .st-tabs .btn.on{background:#2f6fd0;border-color:#2f6fd0}
+/* 🏗️ 구조물 도면 표 — 도면 표 칸 그대로(합친 칸) */
+table.sd-g{border-collapse:collapse;width:100%;font-size:12.5px}.sd-g th,.sd-g td{border-bottom:1px solid var(--line2);padding:5px 10px;text-align:center;white-space:nowrap}
+.sd-g tr.h th{background:var(--th);font-weight:700;border-bottom:1px solid var(--line)}.sd-g tr.h+tr:not(.h) td{border-top:1px solid var(--line)}
+.sd-g td.k{font-weight:700;text-align:left}.sd-g td.n{text-align:right;font-variant-numeric:tabular-nums}.sd-g td:empty::after{content:'';}
