@@ -39,6 +39,9 @@ jobs:
 
   desktop:
     runs-on: windows-latest
+    env:   # Windows 콘솔 기본 cp1252 는 한글을 못 찍음 → 파이썬 입출력 UTF-8
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
     defaults:
       run: { shell: bash, working-directory: . }
     steps:

@@ -8,6 +8,7 @@
 · 끝 코드 0 = 모두 통과
 """
 import json, os, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
+for _s in (sys.stdout, sys.stderr): _s.reconfigure(encoding="utf-8") if hasattr(_s, "reconfigure") else None   # Windows 콘솔(cp1252)에서도 한글 출력
 
 WIN = sys.platform == 'win32'
 DRW = ('dwg', 'dxf', 'xlsx', 'xlsm', 'xls', 'csv', 'pdf', 'hwp', 'hwpx')

@@ -7,6 +7,7 @@
 기준 = package.json "version". 사용법(tunnel-help.html)·README 의 '바뀐 점' 줄은 글이라 손으로 씀.
 """
 import json, os, re, sys
+for _s in (sys.stdout, sys.stderr): _s.reconfigure(encoding="utf-8") if hasattr(_s, "reconfigure") else None   # Windows 콘솔(cp1252)에서도 한글 출력
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 V = r'(\d+\.\d+\.\d+)'
