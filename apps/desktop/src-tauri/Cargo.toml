@@ -37,6 +37,9 @@ walkdir = "2"
 percent-encoding = "2"
 bytes = "1"
 
+[target.'cfg(windows)'.dependencies]   # 앱이 꺼지면(강제 종료 포함) 엔진·처리 프로세스를 Windows 가 한꺼번에 끝냄 (Job Object)
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
 [profile.release]
 opt-level = "s"
 lto = true

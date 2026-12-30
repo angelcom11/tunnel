@@ -1,5 +1,5 @@
 //! 🐍 도면 엔진(파이썬 tunnel-conv) 띄우기 — 프로그램 안에 든 파이썬(engine/python)으로 127.0.0.1 빈 포트에 엶
-//! 엔진은 이 앱이 꺼지면 스스로 꺼짐(TUNNEL_PARENT_PID) · 기록은 data/engine.log
+//! 엔진은 이 앱이 꺼지면 같이 꺼짐 — Windows 는 Job Object(앱이 강제로 꺼져도 엔진·처리 프로세스 모두 즉시), 그 밖은 TUNNEL_PARENT_PID 확인 · 기록은 data/engine.log
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::process::{Child, Command};
@@ -36,6 +36,8 @@ pub async fn start(engine: &Path, data: &Path) -> Result<Engine, String> {
     #[cfg(windows)]
     { cmd.creation_flags(0x0800_0000); }   // CREATE_NO_WINDOW — 검은 창 안 뜸
     let mut child = cmd.spawn().map_err(|e| format!("도면 엔진을 띄우지 못했습니다: {e}"))?;
+    #[cfg(windows)]
+    tie_to_app(&child);
     let url = format!("http://127.0.0.1:{port}/healthz");
     let cl = reqwest::Client::new();
     for _ in 0..240 {   // 최대 60초 (처음 켤 때 파이썬 모듈 읽기)
@@ -45,4 +47,22 @@ pub async fn start(engine: &Path, data: &Path) -> Result<Engine, String> {
     }
     let _ = child.kill().await;
     Err("도면 엔진이 60초 안에 켜지지 않았습니다".into())
+}
+
+
+/// Windows: 엔진을 "앱과 함께 끝나는" Job 에 넣음 — 엔진이 띄우는 처리 프로세스도 같은 Job 에 들어감.
+/// Job 핸들은 일부러 닫지 않음: 앱 프로세스가 어떻게 끝나든 OS 가 핸들을 닫고, 그때 Job 안 프로세스를 모두 끝냄.
+#[cfg(windows)]
+fn tie_to_app(child: &Child) {
+    use windows_sys::Win32::System::JobObjects::*;
+    let Some(h) = child.raw_handle() else { return };
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() { return; }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const core::ffi::c_void,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32);
+        AssignProcessToJobObject(job, h as _);
+    }
 }

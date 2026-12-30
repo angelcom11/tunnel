@@ -117,13 +117,19 @@ def main():
         p.terminate()
         try: p.wait(10)
         except subprocess.TimeoutExpired: p.kill()
-    time.sleep(4)
-    if WIN:
-        q = subprocess.run(['powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*desktop_engine*' } | Select-Object -ExpandProperty ProcessId"], capture_output=True, text=True)
-        left = q.stdout.split()
-    else:
-        left = [d for d in os.listdir('/proc') if d.isdigit() and 'desktop_engine' in open(f'/proc/{d}/cmdline', 'rb').read().decode('utf-8', 'replace')]
-    ck('앱 끄면 엔진·처리 프로세스도 꺼짐', not left, left)
+    def left_procs():
+        if WIN:
+            q = subprocess.run(['powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*desktop_engine*' } | ForEach-Object { \"$($_.ProcessId):$($_.Name)\" }"], capture_output=True, text=True)
+            return q.stdout.split()
+        L = []
+        for d in os.listdir('/proc'):
+            try:
+                if d.isdigit() and 'desktop_engine' in open(f'/proc/{d}/cmdline', 'rb').read().decode('utf-8', 'replace'): L.append(d)
+            except OSError: pass
+        return L
+    t = time.time()
+    while (left := left_procs()) and time.time() - t < 15: time.sleep(0.5)
+    ck('앱 끄면 엔진·처리 프로세스도 꺼짐', not left, f'{time.time() - t:.1f}s {left}')
     log = open(os.path.join(DATA, 'engine.log'), encoding='utf-8', errors='replace').read()
     ck('엔진 기록에 Traceback 없음', 'Traceback' not in log, log[-800:] if 'Traceback' in log else '')
     print('RESULT', sum(OK), '/', len(OK))

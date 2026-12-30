@@ -22,6 +22,13 @@
 import collections, sys, hashlib, json, math, os, re, shutil, tempfile, threading, time, uuid, queue, gc, traceback, urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
+
+class Srv(ThreadingHTTPServer):
+    """상대가 연결을 끊은 것(Windows 는 읽던 중 ConnectionResetError)은 오류 기록 안 함 — 그 밖의 오류는 그대로 기록"""
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)): return
+        super().handle_error(request, client_address)
+
 SURR = re.compile('[\udc80-\udcff]')
 from ezdxf import recover
 import extract
@@ -1265,7 +1272,7 @@ def main():
     print(f"도면 처리 일꾼 {JOBS.workers}개 · 메모리 예산 {JOBS.mem >> 20:,} MB · 새 규칙 다시 읽기 {len(bg)}장", flush=True)
     port = int(os.environ.get('PORT', '8790'))
     print(f'터널관리 도면 서비스 :{port}', flush=True)
-    ThreadingHTTPServer((os.environ.get('HOST', '0.0.0.0'), port), H).serve_forever()   # 자체실행판 = 127.0.0.1
+    Srv((os.environ.get('HOST', '0.0.0.0'), port), H).serve_forever()   # 자체실행판 = 127.0.0.1
 
 
 if __name__ == '__main__':
