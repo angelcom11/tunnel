@@ -2613,11 +2613,13 @@ async function cpStore(next, msg) {
 function renderCpBox() {
   const P = cpPts(), O = cpObs(), r = CPR;
   $('cpDelAll').hidden = !(P.length || O.length);
-  $('cpList').innerHTML = !ME || !ME.site ? (ME ? '<p class="hint" style="margin:0">현장을 고르면 그 현장의 현장측량좌표가 나옵니다.</p>' : '')
-    : !P.length && !O.length ? '<p class="hint" style="margin:0">아직 없습니다 — 📂 좌표 불러오기(CSV·DXF) 또는 ✏️ 좌표 입력으로 기준점을 넣으세요.</p>'
-    : `<div class="fi"><span>📍 기준점 <b>${P.length}</b>개${P.length ? ` <span class="hint">${esc(P.slice(0, 6).map(p => p.n).join(' · '))}${P.length > 6 ? ' …' : ''}</span>` : ''}</span></div>` +
-      (O.length ? `<div class="fi"><span>📐 트래버스 관측 <b>${O.length}</b>줄${r && !r.errs.length ? ` · ${r.kind} · ${r.kind === '개방' ? '폐합 검산 없음' : `${r.okA && r.okR ? '✅ 합격' : '⚠️ 허용 넘음'} (각 ${f3(r.wA * 180 / Math.PI * 3600, 1)}″ · 1/${isFinite(r.ratio) ? Math.round(r.ratio).toLocaleString() : '∞'})`}` : r && r.errs.length ? ' · ⚠️ ' + esc(r.errs[0]) : ''}</span></div>` : '') +
-      (CP.at ? `<p class="hint" style="margin:2px 0 0">마지막 저장: ${esc(CP.by || '')} · ${new Date(CP.at * 1000).toLocaleString('ko-KR')}</p>` : '');
+  const none = !ME || !ME.site ? (ME ? '현장을 고르면 그 현장의 현장측량좌표가 나옵니다.' : '') : !P.length && !O.length ? '아직 없습니다 — 📂 좌표 불러오기(CSV·DXF) 또는 ✏️ 좌표 입력으로 기준점을 넣으세요.' : '';
+  $('cpSum2').innerHTML = none ? `<span class="hint">${none}</span>` : `<span>📍 기준점 <b>${P.length}</b>개</span>` +
+    (O.length ? `<span>· 📐 트래버스 관측 <b>${O.length}</b>줄${r && !r.errs.length ? ` · ${r.kind} · ${r.kind === '개방' ? '폐합 검산 없음' : `${r.okA && r.okR ? '✅ 합격' : '⚠️ 허용 넘음'} (각 ${f3(r.wA * 180 / Math.PI * 3600, 1)}″ · 1/${isFinite(r.ratio) ? Math.round(r.ratio).toLocaleString() : '∞'})`}` : r && r.errs.length ? ' · ⚠️ ' + esc(r.errs[0]) : ''}</span>` : '') +
+    (CP.at ? `<span class="hint">· 마지막 저장: ${esc(CP.by || '')} · ${new Date(CP.at * 1000).toLocaleString('ko-KR')}</span>` : '');
+  $('cpListTw').hidden = !P.length;   // 📍 현장측량좌표 목록 = 표
+  $('cpList').innerHTML = P.length ? '<thead><tr><th>No</th><th>점명</th><th>X (북)</th><th>Y (동)</th><th>Z (표고)</th><th>비고</th></tr></thead><tbody>' +
+    P.map((q, k) => `<tr><td>${k + 1}</td><td><b>${esc(q.n)}</b></td><td>${f3(q.N, 4)}</td><td>${f3(q.E, 4)}</td><td>${isFinite(q.Z) ? f3(q.Z, 3) : ''}</td><td class="l">${esc(q.note || '')}</td></tr>`).join('') + '</tbody>' : '';
 }
 function cpSta(p) {   // 선형에서 가장 가까운 측점 · 편거(진행 방향 오른쪽 +)
   if (!M || !M.plan) return null; const b = projMain(M.plan, p); if (!b) return null;
@@ -2676,7 +2678,7 @@ function cpOpen() { if (!ME || !ME.site) { alert(ME ? '현장을 먼저 고르�
   $('cpDlgWho').textContent = `현장 ${ME.site.name || ME.site.id}${PROJ ? ' · 프로젝트' : ''}`; $('cpDlgMsg').textContent = ''; $('cpDlg').showModal(); }
 const cpForm = () => ({ pts: $('cpPts').value, obs: $('cpObs').value, dir: $('cpDir').value, fmt: $('cpFmt').value, tolA: +$('cpTolA').value || 10, tolR: +$('cpTolR').value || 10000 });
 $('cpEdit').onclick = cpOpen; $('cpEdit2').onclick = cpOpen; $('cpX').onclick = () => $('cpDlg').close();
-$('cpGo').onclick = () => { if ($('cpCard').hidden) { $('cpMsg').textContent = '좌표가 없습니다 — 먼저 불러오거나 입력하세요.'; return; } CA.open('cp'); };
+$('cpGo').onclick = () => { if ($('cpCard').hidden) { $('cpMsg').textContent = '좌표가 없습니다 — 먼저 불러오거나 입력하세요.'; return; } CA.tab('cp'); };
 $('cpSave').onclick = async () => { const f = cpForm(), P = SVY.parsePts(f.pts), O = SVY.parseObs(f.obs, f.fmt);
   try { await cpStore(f, `✅ 저장했습니다 — 기준점 ${P.length}개 · 관측 ${O.length}줄`);
     const r = CPR; $('cpDlgMsg').innerHTML = !O.length ? `✅ 기준점 ${P.length}개를 저장했습니다.` : r && r.errs.length ? '⚠️ ' + esc(r.errs.join(' · ')) : `✅ 저장 · ${r.kind} 트래버스 ${r.kind === '개방' ? '(폐합 검산 없음)' : `각 폐합차 ${f3(r.wA * 648000 / Math.PI, 1)}″ ${r.okA ? '합격' : '⚠️ 허용 넘음'} · 폐합오차 ${f3(r.f * 1000, 1)}mm · 정밀도 1/${isFinite(r.ratio) ? Math.round(r.ratio).toLocaleString() : '∞'} ${r.okR ? '합격' : '⚠️ 허용 넘음'}`} — 아래 📍 좌표확인 표에 나옵니다.`;
@@ -3291,6 +3293,7 @@ $('caX').onclick = () => $('caDlg').close();
 const caNow = () => { const k = (document.querySelector('#caDlg .ca-tabs .on') || {}).dataset?.ca || 'ln';
   if (k === 'ln') { const b = document.querySelector('#caDlg .dtabs .btn.on'); const d = b ? b.dataset.d : 'ip';
     return { k, name: '선형자료_' + (b ? b.textContent.replace(/[^\p{L}\p{N}]/gu, '') : d), title: '📋 선형 자료 — ' + (b ? b.textContent.trim() : ''), tbls: [document.querySelector(`#caDlg .dt[data-d="${d}"] table`)] }; }
+  if (k === 'sp') return { k, name: '현장측량좌표', title: '📍 현장측량좌표 (기준점)', tbls: [$('cpList')] };
   if (k === 'cp') return { k, name: '좌표확인', title: '📍 좌표확인 (트래버스 검산 · 기준점)', tbls: $('cpCard').hidden ? [] : [$('cpTw').hidden ? null : $('cpTbl'), $('cpPtTbl')] };
   return { k, name: '좌표추출_' + $('step').value + 'm', title: `📍 좌표 추출 (간격 ${$('step').value} m)`, tbls: [$('coTbl')] }; };
 const cellTxt = c => c.innerText.replace(/\s+/g, ' ').trim();
