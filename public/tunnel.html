@@ -41,9 +41,9 @@
     </div></details>
     <details class="files acard" id="drwBox" data-k="drw" open><summary><span class="act" title="선형개요도 · 종단면도 · 지보패턴개요도 · 평면도 · 작업구 일반도를 올린 뒤(올리기만 함) ⚙️ 변환 및 추출 → 📐 도면기준 선형 그리기. 인식 못 한 도면은 🧭 레이어 고르기로 중심선을 직접 고릅니다.">📁 도면 파일</span><span class="acnt" id="drwCnt"></span><span class="chev">▾</span></summary><div class="acb">
       <div class="row arow">
-        <label class="btn pri" id="drwAdd" title="DWG·DXF 도면 또는 제원 문서(엑셀·CSV·PDF·한글 HWP/HWPX)를 서버로 올립니다. 올리기만 하고, 변환·자료 추출은 ⚙️ 변환 및 추출을 눌러야 시작합니다." hidden>📂 도면 불러오기<input type="file" id="drwFile" accept=".dwg,.dxf,.xlsx,.xlsm,.xls,.csv,.txt,.pdf,.hwp,.hwpx" multiple hidden></label><button class="btn" id="drwDelAll" hidden title="이 현장의 도면을 모두 지웁니다">🗑 전체 삭제</button></div>
+        <label class="btn pri" id="drwAdd" title="DWG·DXF 도면 또는 제원 문서(엑셀·CSV·PDF·한글 HWP/HWPX)를 서버로 올립니다. 올리기만 하고, 변환·자료 추출은 ⚙️ 변환 및 추출을 눌러야 시작합니다." hidden>📂 도면 불러오기<input type="file" id="drwFile" accept=".dwg,.dxf,.xlsx,.xlsm,.xls,.csv,.txt,.pdf,.hwp,.hwpx" multiple hidden></label><button class="btn" id="folderBtn" title="서버에 업로드된 도면 폴더를 열어 읽기/쓰기/삭제">📁 도면 폴더열기</button></div>
       <div id="drwList"></div>
-      <div class="abar"><button class="btn pri" id="convBtn" disabled title="올림 완료된 도면을 DXF로 바꾸고(DWG) 평면선형·종단·지보패턴·부속·표준단면 자료를 추출합니다 — 시작 전에 확인을 묻습니다">⚙️ 변환 및 추출</button><button class="btn" id="repBtn" disabled title="도면에서 뽑은 내용과 대조 결과를 창으로 봅니다">📑 추출결과 보기</button><button class="btn pri" id="drwApply" title="불러온 도면에서 평면선형·종단·지보패턴·부속·공구·표준단면을 뽑아 바로 그립니다 (입력칸은 그대로)">📐 도면기준 선형 그리기</button><button class="btn" id="manBtn" title="평면선형·종단선형·부속·단면·선형 추가를 직접 입력하는 창">✏️ 수동입력</button><button class="btn" id="folderBtn" title="서버에 업로드된 도면 폴더를 열어 읽기/쓰기/삭제">📁 도면 폴더열기</button><button class="btn" id="unrecBtn" disabled title="값을 못 읽은 도면 — 목록·이유 보기, 재인식·삭제">🚫 인식불가도면</button></div>
+      <div class="abar"><button class="btn pri" id="convBtn" disabled title="올림 완료된 도면을 DXF로 바꾸고(DWG) 평면선형·종단·지보패턴·부속·표준단면 자료를 추출합니다 — 시작 전에 확인을 묻습니다">⚙️ 변환 및 추출</button><button class="btn" id="repBtn" disabled title="도면에서 뽑은 내용과 대조 결과를 창으로 봅니다">📑 추출결과 보기</button><button class="btn pri" id="drwApply" title="불러온 도면에서 평면선형·종단·지보패턴·부속·공구·표준단면을 뽑아 바로 그립니다 (입력칸은 그대로)">📐 도면기준 선형 그리기</button><button class="btn" id="manBtn" title="평면선형·종단선형·부속·단면·선형 추가를 직접 입력하는 창">✏️ 수동입력</button></div>
       <div class="ahint"><span class="hint" id="convHint"></span><span class="hint" id="repHint"></span><span class="hint" id="capInfo">도면 폴더 —</span><span class="hint" id="capNote"></span><span class="hint" id="manHint"></span></div>
       <div id="pickBox" class="pickbox" hidden></div>
       <span id="drwHint" hidden></span>
@@ -189,7 +189,7 @@
 </dialog>
 <dialog id="icoDlg" class="dlg" style="width:min(1100px,98vw)"><div class="dlgH"><b>🎨 터널관리 아이콘 (파비콘·홈 화면)</b><span class="hint" id="icoNote"></span><span style="flex:1"></span><button class="btn" id="icoX">✖ 닫기</button></div>
   <div id="icoGrid"></div></dialog>
-<dialog id="repDlg" class="dlg"><div class="dlgH"><b>📑 도면 추출 결과</b><span class="hint" id="repAt"></span><span style="flex:1"></span><button class="btn" id="repUse">📐 이 결과로 그리기</button><button class="btn" id="repX">✖ 닫기</button></div>
+<dialog id="repDlg" class="dlg"><div class="dlgH"><b>📑 도면 추출 결과</b><span class="hint" id="repAt"></span><span style="flex:1"></span><button class="btn" type="button" id="unrecBtn" disabled title="값을 못 읽은 도면 — 목록·이유 보기, 재인식·삭제">🚫 인식불가도면</button><button class="btn" id="repUse">📐 이 결과로 그리기</button><button class="btn" id="repX">✖ 닫기</button></div>
   <div id="repSum" style="margin:6px 0;display:flex;gap:4px;flex-wrap:wrap"></div>
   <div class="tw" style="max-height:none"><table id="repTbl" class="rep"></table></div>
   <div class="tw" style="max-height:none;margin-top:8px"><table id="repStd"></table></div></dialog>

@@ -2277,7 +2277,6 @@ async function convRun() {
 async function loadFiles() {
   if (!ME || !ME.site) { FL = []; $('drwList').innerHTML = ME ? '<p class="hint" style="margin:0">현장을 고르면 그 현장의 도면 목록이 나옵니다.</p>' : ''; $('drwApply').disabled = true; return; }
   try { const j = await API('/files'); FL = j.files; if (j && j.max) $('capInfo').innerHTML = capFull(j); renderFiles(); if (URC) URC.render(); $('drwHint').dataset.err = '';
-    $('drwDelAll').hidden = !FL.length;
     if (!drwInit && j.modelAt === drwAt) drwInit = true;
     // ⏳ 진행률 창의 변환이 아직 안 끝났으면 중간 추출 결과는 건너뜀 — 다 끝난 뒤(서버 doneAt) 만든 추출 결과를 기다림 (최대 90초)
     const pgS = PG.state, pgOn = !!(pgS && pgS.kind === 'conv' && !pgS.end && pgS.ids.length);
@@ -2288,6 +2287,7 @@ async function loadFiles() {
     const pgHold = pgOn && (pgRun || !(j.modelAt && j.modelAt >= pgLast - .5)) && !(pgS.seen && performance.now() - pgS.seen > 90000);
     if (pgOn && !pgRun && pgS.seen && performance.now() - pgS.seen > 90000 && !(j.modelAt >= pgLast - .5)) PG.convFail('변환은 끝났지만 추출 결과가 오지 않았습니다 — ⚙️ 변환 및 추출을 다시 눌러 주세요');
     PG.convSync(FL, true);   // 줄마다 상태를 먼저 (끝 처리 전에)
+    if (!DRW && !j.modelAt) $('repBtn').disabled = !FL.some(UR.isUnrec);   // 추출 결과가 없어도 🚫 인식불가도면은 볼 수 있게
     if (j.modelAt !== drwAt && !pgHold) {   // 도면이 추가·삭제돼 서버가 다시 뽑음
       const first = !drwInit; drwInit = true; drwAt = j.modelAt;
       if (!j.modelAt) { DRW = null; $('repBtn').disabled = true; $('repHint').textContent = ''; if (isDrwSet($('dataSet').value)) { await loadSet(drwVal()); build(); } }
@@ -2517,17 +2517,10 @@ function drawPick() {
     g += `<circle cx="${((a[0] - x0) * k).toFixed(1)}" cy="${((y1 - a[1]) * k).toFixed(1)}" r="9" fill="#1565c0"/><text x="${((a[0] - x0) * k + 12).toFixed(1)}" y="${((y1 - a[1]) * k + 6).toFixed(1)}" font-size="26" fill="#1565c0" font-weight="700">시점</text>`; }
   $('pkSvg').setAttribute('viewBox', `-30 -30 ${(w * k + 60).toFixed(0)} ${(h * k + 60).toFixed(0)}`); $('pkSvg').innerHTML = g;
 }
-$('repBtn').onclick = () => DRW ? showReport(DRW) : null;
+$('repBtn').onclick = () => DRW ? showReport(DRW) : $('unrecBtn').click();   // 결과가 없으면 🚫 인식불가도면만
 $('repX').onclick = () => $('repDlg').close();
 $('repDlg').addEventListener('click', e => { if (e.target === $('repDlg')) $('repDlg').close(); });
 $('repUse').onclick = async () => { $('repDlg').close(); await useDrw(); };
-$('drwDelAll').onclick = async () => {
-  const n = FL.filter(f => f.canDel !== false).length; if (!n) return alert('지울 수 있는 도면이 없습니다.');
-  if (!confirm(`이 현장(${ME && ME.site ? ME.site.name : ''})의 도면 ${n}개를 모두 지울까요?\n추출 결과도 함께 지워집니다.`)) return;
-  upl = {}; closePick();
-  try { const r = await API('/files', { method: 'DELETE' }); if (r.left) alert(`${r.n}개를 지웠습니다. 다른 사람이 올린 ${r.left}개는 권한이 없어 남겼습니다.`); } catch (e) { alert(e.message); }
-  await loadFiles();
-};
 function showReport(j) {
   $('repDlg').showModal(); $('repAt').textContent = j.at ? `${new Date(j.at * 1000).toLocaleString('ko-KR')} · ${j.files || ''}개 도면 · ${j.by === '자동' ? '도면이 바뀔 때 자동 추출' : esc(j.by || '')}` : '';
   const m = j.model, cnt = t => (t || '').split('\n').filter(l => l.trim() && !l.startsWith('#')).length, SHS = Object.assign({}, m.std ? m.std.sheets : {}, ...Object.entries((m.stdAux || {}).sheets || {}).map(([k, v]) => ({ [`[${k}]`]: v }))), sh = Object.keys(SHS);
