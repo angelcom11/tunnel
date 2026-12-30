@@ -1,3 +1,4 @@
+import { toast } from './toast.js';
 /* 📄 터널 일반도: 시점~종점을 분할 간격으로 나눠 장마다 평면·종단·종단 자료·주요 구조물·터널 표준단면 */
 /* app.js 에서 떼어 낸 화면 모듈 — mount(C): C = app.js 가 넘기는 도구·상태 (상태는 C.이름 = getter/setter 라 늘 최신) */
 export function mount(C) {
@@ -117,14 +118,14 @@ export function mount(C) {
     $('gdList').innerHTML = GD.sheets.map(([x, y], i) => `<label class="${i === GD.i ? 'on' : ''}" data-gi="${i}"><input type="checkbox" data-gc="${i}"${GD.sel.has(i) ? ' checked' : ''}><span>${i + 1}. ${fmtS(x, 0)} ~ ${fmtS(y, 0)}</span></label>`).join(''); }
   function gdMake() { if (!C.M) return; const a0 = parseS($('gdA').value), b0 = parseS($('gdB').value), stp = +$('gdStep').value;
     const a = isFinite(a0) ? Math.max(C.M.plan.s0, a0) : C.M.r0, b = isFinite(b0) ? Math.min(C.M.plan.s1, b0) : C.M.r1;
-    if (!(b > a) || !(stp >= 10)) { alert('시점 < 종점, 분할 간격 10m 이상으로 넣어 주세요.'); return; }
-    if ((b - a) / stp > 200) { alert(`${Math.ceil((b - a) / stp)}장은 너무 많습니다 — 분할 간격을 늘려 주세요 (200장까지).`); return; }
+    if (!(b > a) || !(stp >= 10)) { toast('시점 < 종점, 분할 간격 10m 이상으로 넣어 주세요.'); return; }
+    if ((b - a) / stp > 200) { toast(`${Math.ceil((b - a) / stp)}장은 너무 많습니다 — 분할 간격을 늘려 주세요 (200장까지).`); return; }
     GD.sheets = []; for (let s = a; s < b - 1e-6; s += stp) GD.sheets.push([s, Math.min(b, s + stp)]); GD.i = 0; GD.sel = null;
     GD.LND = (C.DRW && C.DRW.model && C.DRW.model.land && C.DRW.model.land.length) ? C.DRW.model.land.map(l => ({ layer: l.layer, pts: l.pts, closed: l.closed !== false })) : (C.M.landLayers || null);
     GD.showL = $('gdLand').checked; gdShow(); }
   $('gdBtn').onclick = () => { if (!C.M) return; if (!$('gdA').value) $('gdA').value = fmtS(C.M.r0, 0); if (!$('gdB').value) $('gdB').value = fmtS(C.M.r1, 0); $('gdLand').checked = GD.showL; $('gdDlg').showModal(); if (!GD.sheets.length) gdMake(); else gdShow(); };
   $('gdLand').onchange = () => { if (GD.sheets.length) { GD.showL = $('gdLand').checked; gdShow(); } };
-  $('gdGeo').onclick = () => { const L = GD.LND || []; if (!L.length) { alert('이 자료에 필지(지적도) 데이터가 없습니다 — 중첩도나 지적도 도면을 올린 뒤 📐 도면기준 선형 그리기로 적용해 주세요.'); return; }
+  $('gdGeo').onclick = () => { const L = GD.LND || []; if (!L.length) { toast('이 자료에 필지(지적도) 데이터가 없습니다 — 중첩도나 지적도 도면을 올린 뒤 📐 도면기준 선형 그리기로 적용해 주세요.'); return; }
     const F = [];
     L.forEach(l => (l.pts.length >= 3 ? [l.pts] : []).forEach(P => F.push({ type: 'Feature', properties: { layer: l.layer || '' }, geometry: { type: 'Polygon', coordinates: [P.map(([N, E]) => [E, N])] } })));
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ type: 'FeatureCollection', features: F }, null, 0)], { type: 'application/geo+json' })); a.download = '지적도_전체필지.geojson'; a.click(); };
@@ -135,7 +136,7 @@ export function mount(C) {
   $('gdNone').onclick = () => { GD.sel = Object.assign(new Set(), { n: GD.sheets.length }); gdListDraw(); };
   $('gdOnly').onclick = () => { GD.sel = Object.assign(new Set([GD.i]), { n: GD.sheets.length }); gdListDraw(); };
   $('gdSvg').onclick = () => { if (!GD.sheets.length) return; const [a, b] = GD.sheets[GD.i], t = gdSheet(a, b, GD.i + 1, GD.sheets.length, GD.LND, GD.showL), el = document.createElement('a'); el.href = URL.createObjectURL(new Blob([t], { type: 'image/svg+xml' })); el.download = `터널일반도_${GD.i + 1}_${fmtS(a, 0)}~${fmtS(b, 0)}.svg`; el.click(); };
-  $('gdPrint').onclick = () => { if (!GD.sheets.length) return; if (!GD.sel || !GD.sel.size) { alert('인쇄할 장을 하나 이상 체크해 주세요 (📑 장 고르기).'); return; } const w = window.open('', '_blank'); if (!w) { alert('팝업이 막혀 있습니다 — 이 사이트의 팝업을 허용해 주세요.'); return; }
+  $('gdPrint').onclick = () => { if (!GD.sheets.length) return; if (!GD.sel || !GD.sel.size) { toast('인쇄할 장을 하나 이상 체크해 주세요 (📑 장 고르기).'); return; } const w = window.open('', '_blank'); if (!w) { toast('팝업이 막혀 있습니다 — 이 사이트의 팝업을 허용해 주세요.'); return; }
     w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>터널 일반도</title><style>@page{size:A3 landscape;margin:6mm}body{margin:0}svg{width:100%;height:auto;page-break-after:always;display:block}</style></head><body>${GD.sheets.map(([a, b], i) => GD.sel.has(i) ? gdSheet(a, b, i + 1, GD.sheets.length, GD.LND, GD.showL) : '').join('')}<script>onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close(); };
 
 }

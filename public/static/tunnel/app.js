@@ -22,8 +22,11 @@ import * as ICO from './iconpick.js';   // 🎨 터널관리 아이콘 고르기
 import * as QTY from './qty.js';   // 📊 구간별 지보 수량
 import * as GDR from './gendraw.js';   // 📄 터널 일반도 (시점~종점을 장마다 평면·종단·자료·구조물·표준단면)
 import * as XLI from './xlimport.js';   // ⑤ 선형 추가: 올린 도면·문서에서 가져오기
-import * as TB from './tbar.js';   // 🧩 보기 도구막 묶음 끌어 옮기기
+import * as TB from './tbar.js';
+import * as PN from './panels.js';   // 🪟 보기 설정·좌표 및 선형·구조물·지보패턴 연장 창
+import * as DW from './dragwin.js';   // 🖐 창 끌어 옮기기   // 🧩 보기 도구막 묶음 끌어 옮기기
 import * as RG from './rgpu.js';   // 🖥️ 그리기 장치: 이 기기 그래픽 카드(고성능·절전) · 서버 그래픽 카드(tunnel-render)   // ⬇️ 3D·지도 파일 내보내기 (도면 서비스 Trimesh·pyproj)   // 🧱 부속 구조물 표준도(횡갱·수직구·부대터널·정거장 환기구·방향전환소)   // 🚉 정거장(터널 정거장 층·외부 수직구·상부·연결통로) 도면   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
+import { toast } from './toast.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'tunnel.v1';
@@ -389,7 +392,7 @@ $('showBound').onchange = applyShow;
 $('colRock').checked = false; localStorage.removeItem(KEY + '.colRock');   // 🪨 암반등급 색은 보기 설정에서 뺌 (늘 지보패턴 색)
 $('colRock').addEventListener('change', () => { if ($('colRock').checked) $('colPat').checked = false; localStorage.setItem(KEY + '.colRock', $('colRock').checked ? '1' : '0'); build(); });
 $('colPat').addEventListener('change', () => { if ($('colPat').checked && $('colRock').checked) { $('colRock').checked = false; localStorage.setItem(KEY + '.colRock', '0'); } });
-const toastMsg = t => { const m = $('msg'); if (m) m.insertAdjacentHTML('afterbegin', `<div class="e">${t}</div>`); };
+const toastMsg = t => toast(t);   // 🔔 toast.js
 
 /* ---------- ⛰️ 정밀 지형(수치표고 파일) — 브라우저에서 읽어 선형 둘레만 줄인 격자(Float32)를 도면 서비스에 저장 ---------- */
 let DEMG = null, demKey = null;
@@ -417,7 +420,7 @@ async function demWait(label) {   // 서버가 만드는 동안 진행 글자 �
     if (j.state === 'done') { await demLoad(true); $('gmTerr').checked = true; localStorage.setItem(KEY + '.terr', '1'); terrReset();
       const m = j.meta || {}; $('demInfo').textContent = `✅ ${(j.log || []).slice(-1)[0] || '정밀 지형을 넣었습니다'}${m.zmin != null ? ` · 표고 ${m.zmin}~${m.zmax}m` : ''}`; return; } } }
 $('demBtn').onclick = async () => { if (DEMG) { if (!confirm(`정밀 지형 '${DEMG.name}'을(를) 지울까요? (3D 지형은 공개 수치표고로 돌아갑니다)`)) return;
-    try { const r = await fetch('/api/tunnel/dem', { method: 'DELETE', headers: demH() }); if (!r.ok) throw new Error((await r.json()).error); await demLoad(true); terrReset(); } catch (e) { alert('⚠️ ' + e.message); } return; }
+    try { const r = await fetch('/api/tunnel/dem', { method: 'DELETE', headers: demH() }); if (!r.ok) throw new Error((await r.json()).error); await demLoad(true); terrReset(); } catch (e) { toast('⚠️ ' + e.message); } return; }
   $('demFile').value = ''; $('demFile').click(); };
 let demBusy = false;
 $('demFile').onchange = async () => { const F = [...$('demFile').files]; if (!F.length || demBusy) return; demBusy = true;
@@ -1653,10 +1656,10 @@ function edCtx() {
     toModel, pick3dDoc, layerName: edLayerName };
 }
 $('edBtn').onclick = async () => {
-  if (!M) { alert('먼저 선형을 그려 주세요.'); return; }
+  if (!M) { toast('먼저 선형을 그려 주세요.'); return; }
   const b = $('edBtn'); b.disabled = true;
   try { const E = await import('./edit/index.js'); await E.openEditor(edCtx()); }
-  catch (e) { console.error(e); alert('편집 창을 열지 못했습니다: ' + e.message); }
+  catch (e) { console.error(e); toast('편집 창을 열지 못했습니다: ' + e.message); }
   finally { b.disabled = false; }
 };
 
@@ -2259,8 +2262,8 @@ function convSync() {
 }
 async function convRun() {
   const { R, W, D, U } = convState();
-  if (U) { alert('아직 올리는 중인 도면이 있습니다. 업로드가 끝난 뒤 눌러 주세요.'); return; }
-  if (W.length) { alert(`변환 중인 도면이 ${W.length}개 있습니다. 끝나면 자동으로 추출합니다.`); return; }
+  if (U) { toast('아직 올리는 중인 도면이 있습니다. 업로드가 끝난 뒤 눌러 주세요.'); return; }
+  if (W.length) { toast(`변환 중인 도면이 ${W.length}개 있습니다. 끝나면 자동으로 추출합니다.`); return; }
   const where = `현장 ${ME && ME.site ? ME.site.name : ''}${PROJ ? ' · 프로젝트 ' + pjName(PROJ) : ' (프로젝트 없음)'}`;
   const nD = R.filter(f => f.ext === 'dwg').length, list = R.slice(0, 15).map(f => '· ' + f.name).join('\n') + (R.length > 15 ? `\n… 외 ${R.length - 15}개` : '');
   const ask = R.length ? `${where}\n\n올린 도면 ${R.length}개를 변환하고 자료를 추출할까요?\n${nD ? `(DWG ${nD}개는 DXF로 변환합니다 — 파일마다 수십 초~몇 분 걸릴 수 있습니다)\n` : ''}\n${list}\n\n변환이 끝나면 평면선형·종단·지보패턴·부속·표준단면 자료를 자동으로 추출해 3D에 적용합니다.`
@@ -2271,7 +2274,7 @@ async function convRun() {
     if (r.queued) { autoUse = true; autoWait = 0; $('convHint').textContent = `⏳ ${r.queued}개 변환을 시작했습니다 — 끝나면 자동으로 추출합니다`; if ($('pjDlg').open) $('pjMsg').textContent = $('convHint').textContent; }
     else if (r.model) { DRW = r.model; drwAt = DRW.at; PG.convApply(); await useDrw(); const t = `✅ 자료를 추출해 3D에 적용했습니다 (${DRW.files}개 도면)`; $('convHint').textContent = t; if ($('pjDlg').open) $('pjMsg').textContent = t; PG.convDone(t); }
     else PG.convFail('추출할 도면이 없습니다');
-  } catch (e) { PG.convFail(e.message); alert(e.message); }
+  } catch (e) { PG.convFail(e.message); toast(e.message); }
   loadFiles(); if ($('folderDlg').open) loadFolder();
 }
 async function loadFiles() {
@@ -2393,7 +2396,7 @@ $('fldList').addEventListener('click', async e => {
   const b = e.target.closest('[data-fdel]'); if (!b) return;
   const f = FLD.find(x => x.id === b.dataset.fdel); if (!f) return;
   if (!confirm(`'${f.name}' 도면을 서버 저장소에서 지울까요?`)) return;
-  try { await API('/files/' + f.id, { method: 'DELETE' }); } catch (err) { alert(err.message); return loadFolder(); }
+  try { await API('/files/' + f.id, { method: 'DELETE' }); } catch (err) { toast(err.message); return loadFolder(); }
   await Promise.all([loadFolder(), loadFiles()]);
 });
 let fldPoll = null;
@@ -2406,7 +2409,7 @@ $('fldRetrySel').onclick = async () => {   // ↻ 선택 재처리 — 끝났거
   autoUse = true; autoWait = 0; PG.convStart(ids, `↻ 다시 처리 — 도면 ${ids.length}개`);
   let n = 0; const bad = [];
   for (const id of ids) { try { await API(`/files/${id}/retry`, { method: 'POST' }); n++; } catch (err) { bad.push(`${(FLD.find(f => f.id === id) || {}).name || id}: ${err.message}`); } }
-  if (bad.length) alert(`${n}개를 다시 처리 차례에 넣었습니다.\n못 넣은 것:\n${bad.join('\n')}`);
+  if (bad.length) toast(`${n}개를 다시 처리 차례에 넣었습니다.\n못 넣은 것:\n${bad.join('\n')}`);
   await Promise.all([loadFolder(), loadFiles()]);
 };
 $('fldDelSel').onclick = async () => {
@@ -2415,8 +2418,8 @@ $('fldDelSel').onclick = async () => {
   const names = FLD.filter(f => ids.includes(f.id)).map(f => f.name);
   if (!confirm(`선택한 ${ids.length}개 도면을 서버 저장소에서 지울까요?\n\n${names.join('\n')}`)) return;
   let n = 0, left = 0;
-  for (const id of ids) { try { const r = await API('/files/' + id, { method: 'DELETE' }); n++; left += +(r.left || 0); } catch (err) { alert(err.message); } }
-  if (left) alert(`${n}개를 지웠습니다. 다른 사람이 올린 ${left}개는 권한이 없어 남겼습니다.`);
+  for (const id of ids) { try { const r = await API('/files/' + id, { method: 'DELETE' }); n++; left += +(r.left || 0); } catch (err) { toast(err.message); } }
+  if (left) toast(`${n}개를 지웠습니다. 다른 사람이 올린 ${left}개는 권한이 없어 남겼습니다.`);
   await Promise.all([loadFolder(), loadFiles()]);
 };
 $('fldDelAll').onclick = async () => {
@@ -2424,14 +2427,14 @@ $('fldDelAll').onclick = async () => {
   if (!confirm(`이 현장의 도면 ${FLD.length}개를 서버 저장소에서 모두 지울까요? 되돌릴 수 없습니다.`)) return;
   try {
     const r = await API('/files', { method: 'DELETE' });
-    alert(`${r.n || 0}개를 지웠습니다.` + (r.left ? `\n다른 사람이 올린 ${r.left}개는 권한이 없어 남겼습니다.` : ''));
-  } catch (e) { alert(e.message); }
+    toast(`${r.n || 0}개를 지웠습니다.` + (r.left ? `\n다른 사람이 올린 ${r.left}개는 권한이 없어 남겼습니다.` : ''));
+  } catch (e) { toast(e.message); }
   await Promise.all([loadFolder(), loadFiles()]);
 };
 const CHUNK = 32 * 1048576;   // 32MB 조각 (Cloudflare 한 번 요청 100MB 제한 아래)
 async function uploadOne(file, pi = -1) {   // pi = 진행률 창의 줄 번호
   const ext = file.name.split('.').pop().toLowerCase();
-  if (!['dwg', 'dxf', 'xlsx', 'xlsm', 'xls', 'csv', 'txt', 'pdf', 'hwp', 'hwpx'].includes(ext)) { const t = 'DWG·DXF 도면 또는 엑셀(xlsx·xls·csv)·PDF·한글(hwp·hwpx) 문서만 불러올 수 있습니다'; if (pi >= 0) throw new Error(t); alert(`${file.name}: ${t}.`); return; }
+  if (!['dwg', 'dxf', 'xlsx', 'xlsm', 'xls', 'csv', 'txt', 'pdf', 'hwp', 'hwpx'].includes(ext)) { const t = 'DWG·DXF 도면 또는 엑셀(xlsx·xls·csv)·PDF·한글(hwp·hwpx) 문서만 불러올 수 있습니다'; if (pi >= 0) throw new Error(t); toast(`${file.name}: ${t}.`); return; }
   if (pi >= 0) PG.upFile(pi, { st: 'on', sent: 0 });
   const m = await API('/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: file.name, size: file.size }) });
   upl[m.id] = { id: m.id, name: file.name, size: file.size, ext, status: 'upload', pct: 0, sent: 0 }; FL.push(m); renderFiles();
@@ -2464,10 +2467,10 @@ $('drwFile').onchange = async e => {
 $('convBtn').onclick = convRun;
 $('drwList').addEventListener('click', async e => {
   const pk = e.target.closest('[data-pick]'); if (pk) return openPick(pk.dataset.pick);
-  const rt = e.target.closest('[data-retry]'); if (rt) { const f = FL.find(x => x.id === rt.dataset.retry); if (!confirm(`'${f ? f.name : '이 도면'}'을(를) 다시 변환하고, 끝나면 자료를 다시 추출할까요?`)) return; autoUse = true; autoWait = 0; PG.convStart([rt.dataset.retry], `↻ 다시 처리 — ${f ? f.name : '도면'}`); try { await API(`/files/${rt.dataset.retry}/retry`, { method: 'POST' }); } catch (err) { PG.convFail(err.message); alert(err.message); } return loadFiles(); }
+  const rt = e.target.closest('[data-retry]'); if (rt) { const f = FL.find(x => x.id === rt.dataset.retry); if (!confirm(`'${f ? f.name : '이 도면'}'을(를) 다시 변환하고, 끝나면 자료를 다시 추출할까요?`)) return; autoUse = true; autoWait = 0; PG.convStart([rt.dataset.retry], `↻ 다시 처리 — ${f ? f.name : '도면'}`); try { await API(`/files/${rt.dataset.retry}/retry`, { method: 'POST' }); } catch (err) { PG.convFail(err.message); toast(err.message); } return loadFiles(); }
   const vv = e.target.closest('[data-view]'); if (vv) {
     drwInit = false; drwAt = null; DRW = null;
-    try { await useDrw(); build(); } catch (err) { alert('보기로 열지 못했습니다: ' + err.message); }
+    try { await useDrw(); build(); } catch (err) { toast('보기로 열지 못했습니다: ' + err.message); }
     return;
   }
   const b = e.target.closest('[data-del]'); if (!b) return;
@@ -2475,7 +2478,7 @@ $('drwList').addEventListener('click', async e => {
   const f = FL.find(x => x.id === b.dataset.del) || upl[b.dataset.del];
   if (!confirm(`'${f ? f.name : ''}' 도면을 지울까요?`)) return;
   delete upl[b.dataset.del];
-  try { await API('/files/' + b.dataset.del, { method: 'DELETE' }); } catch (err) { alert(err.message); }
+  try { await API('/files/' + b.dataset.del, { method: 'DELETE' }); } catch (err) { toast(err.message); }
   loadFiles();
 });
 /* ---------- 인식 못 한 도면: 중심선 레이어 직접 고르기 ---------- */
@@ -2504,7 +2507,7 @@ async function openPick(id) {
   $('pkUse').onclick = async () => { const s0 = A.parseSta($('pkSta').value);
     try { const r = await API(`/files/${id}/pick`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ i: +$('pkEnt').value, rev: $('pkRev').checked, xe: $('pkXE').checked, sta0: isFinite(s0) ? s0 : 0 }) });
       $('msg').innerHTML = `<div class="o">✅ ${esc(r.plan.layer)} 선을 평면 중심선으로 정했습니다 — 연장 ${f3(r.plan.length, 1)}m (${fmtS(r.plan.sta0)} ~ ${fmtS(r.plan.sta1)}). 📐 도면기준 선형 그리기를 누르면 적용됩니다.</div>`; closePick(); loadFiles(); }
-    catch (e) { alert(e.message); } };
+    catch (e) { toast(e.message); } };
   if ($('pkUndo')) $('pkUndo').onclick = async () => { await API(`/files/${id}/pick`, { method: 'DELETE' }); closePick(); loadFiles(); };
 }
 function drawPick() {
@@ -2535,7 +2538,7 @@ $('apply').addEventListener('click', () => { if (isDrwSet($('dataSet').value)) {
 $('drwApply').onclick = async () => {
   LSEL.drw = true; lselSave();
   const nR = FL.filter(f => f.status === 'ready').length, nD = FL.filter(f => f.status === 'done').length;
-  if (!DRW) { if (nR && !nD) { alert(`도면 ${nR}개가 변환 대기 중입니다. 먼저 ⚙️ 변환 및 추출을 눌러 주세요.`); return; }   // 추출 결과가 있으면 그것으로 그리기만 함
+  if (!DRW) { if (nR && !nD) { toast(`도면 ${nR}개가 변환 대기 중입니다. 먼저 ⚙️ 변환 및 추출을 눌러 주세요.`); return; }   // 추출 결과가 있으면 그것으로 그리기만 함
     if (!confirm(`아직 추출 결과가 없습니다. 변환이 끝난 도면 ${nD}개에서 자료를 추출해 그릴까요?`)) return; }
   else if (nR && !confirm(`변환 대기 도면 ${nR}개는 아직 반영되지 않았습니다 (⚙️ 변환 및 추출을 눌러야 반영). 지금 추출 결과로 그릴까요?`)) return;
   const b = $('drwApply'), t = b.textContent; b.disabled = true; b.textContent = '⏳ 그리는 중…';
@@ -2582,19 +2585,19 @@ function renderPj() {
   else if (/^[⏳⬆️📥]/.test($('pjMsg').textContent)) $('pjMsg').textContent = '';
   $('pjRep').disabled = !DRW; $('pjRepHint').textContent = DRW ? `${new Date(DRW.at * 1000).toLocaleString('ko-KR')} 추출 · ${DRW.files}개 도면` : '아직 추출 결과가 없습니다';
 }
-$('pjBtn').onclick = async () => { if (!ME || !ME.site) { alert('현장을 먼저 고르세요.'); return; } await loadProjects(); if (!PROJ) $('pjName').value = ''; renderPj(); $('pjDlg').showModal(); if (!PROJ) $('pjName').focus(); };
+$('pjBtn').onclick = async () => { if (!ME || !ME.site) { toast('현장을 먼저 고르세요.'); return; } await loadProjects(); if (!PROJ) $('pjName').value = ''; renderPj(); $('pjDlg').showModal(); if (!PROJ) $('pjName').focus(); };
 $('pjX').onclick = () => $('pjDlg').close();
 $('pjPick').onchange = async () => { const v = $('pjPick').value; await setProj(v); if (!v) { $('pjName').value = ''; $('pjName').focus(); } renderPj(); };
-$('pjSave').onclick = async () => { const name = $('pjName').value.trim(); if (!name) { alert('프로젝트 명을 입력하세요.'); $('pjName').focus(); return; }
-  try { const x = await API('/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }); await loadProjects(); await setProj(x.id); $('pjMsg').textContent = `✅ '${x.name}' 프로젝트를 등록했습니다 — 도면파일을 불러오세요`; renderPj(); } catch (e) { alert(e.message); } };
+$('pjSave').onclick = async () => { const name = $('pjName').value.trim(); if (!name) { toast('프로젝트 명을 입력하세요.'); $('pjName').focus(); return; }
+  try { const x = await API('/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }); await loadProjects(); await setProj(x.id); $('pjMsg').textContent = `✅ '${x.name}' 프로젝트를 등록했습니다 — 도면파일을 불러오세요`; renderPj(); } catch (e) { toast(e.message); } };
 $('pjName').addEventListener('keydown', e => { if (e.key === 'Enter' && !$('pjSave').disabled) $('pjSave').click(); });
 $('pjDel').onclick = async () => { if (!PROJ || !confirm(`프로젝트 '${pjName(PROJ)}'와 올린 도면·추출 결과를 모두 지울까요?`)) return;
-  const id = PROJ; try { await API('/projects/' + id, { method: 'DELETE' }); await loadProjects(); await setProj(''); $('pjName').value = ''; $('pjMsg').textContent = ''; } catch (e) { alert(e.message); await loadProjects(); } renderPj(); };
+  const id = PROJ; try { await API('/projects/' + id, { method: 'DELETE' }); await loadProjects(); await setProj(''); $('pjName').value = ''; $('pjMsg').textContent = ''; } catch (e) { toast(e.message); await loadProjects(); } renderPj(); };
 $('pjFile').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (!PROJ) return; let n = 0;
   n = await upBatch(fs, loadFiles);
   upDone(n); renderPj(); };
 $('pjList').addEventListener('click', async e => { const b = e.target.closest('[data-pjdel]'); if (!b) return; const f = FL.find(x => x.id === b.dataset.pjdel); if (!confirm(`${f ? f.name : '이 도면'}을(를) 지울까요?`)) return;
-  try { await API('/files/' + b.dataset.pjdel, { method: 'DELETE' }); } catch (err) { alert(err.message); } loadFiles(); });
+  try { await API('/files/' + b.dataset.pjdel, { method: 'DELETE' }); } catch (err) { toast(err.message); } loadFiles(); });
 $('pjExt').onclick = async () => { await convRun(); renderPj(); };
 $('pjTbl').addEventListener('click', async e => { const r = e.target.closest('[data-pjopen]'); if (!r || r.dataset.pjopen === PROJ) return; await setProj(r.dataset.pjopen); await loadProjects(); renderPj(); });
 $('pjRep').onclick = () => { if (DRW) showReport(DRW); };
@@ -2671,7 +2674,7 @@ function cpDraw() {
   }
   M.cpG = g; world.add(g); try { applyShow(); } catch (e) { }
 }
-function cpOpen() { if (!ME || !ME.site) { alert(ME ? '현장을 먼저 고르세요.' : '로그인이 필요합니다.'); return; }
+function cpOpen() { if (!ME || !ME.site) { toast(ME ? '현장을 먼저 고르세요.' : '로그인이 필요합니다.'); return; }
   $('cpPts').value = CP.pts || ''; $('cpObs').value = CP.obs || ''; $('cpDir').value = CP.dir || 'right'; $('cpFmt').value = CP.fmt || 'dms'; $('cpTolA').value = CP.tolA || 10; $('cpTolR').value = CP.tolR || 10000;
   $('cpDlgWho').textContent = `현장 ${ME.site.name || ME.site.id}${PROJ ? ' · 프로젝트' : ''}`; $('cpDlgMsg').textContent = ''; $('cpDlg').showModal(); }
 const cpForm = () => ({ pts: $('cpPts').value, obs: $('cpObs').value, dir: $('cpDir').value, fmt: $('cpFmt').value, tolA: +$('cpTolA').value || 10, tolR: +$('cpTolR').value || 10000 });
@@ -2680,7 +2683,7 @@ $('cpSave').onclick = async () => { const f = cpForm(), P = SVY.parsePts(f.pts),
   try { await cpStore(f, `✅ 저장했습니다 — 기준점 ${P.length}개 · 관측 ${O.length}줄`);
     const r = CPR; $('cpDlgMsg').innerHTML = !O.length ? `✅ 기준점 ${P.length}개를 저장했습니다.` : r && r.errs.length ? '⚠️ ' + esc(r.errs.join(' · ')) : `✅ 저장 · ${r.kind} 트래버스 ${r.kind === '개방' ? '(폐합 검산 없음)' : `각 폐합차 ${f3(r.wA * 648000 / Math.PI, 1)}″ ${r.okA ? '합격' : '⚠️ 허용 넘음'} · 폐합오차 ${f3(r.f * 1000, 1)}mm · 정밀도 1/${isFinite(r.ratio) ? Math.round(r.ratio).toLocaleString() : '∞'} ${r.okR ? '합격' : '⚠️ 허용 넘음'}`} — 아래 📍 좌표확인 표에 나옵니다.`;
   } catch (e) { $('cpDlgMsg').textContent = '⚠️ ' + e.message; } };
-$('cpDelAll').onclick = async () => { if (!confirm('이 현장(프로젝트)의 현장측량좌표와 트래버스 관측을 모두 지울까요?')) return; try { await cpStore({ pts: '', obs: '', dir: CP.dir, fmt: CP.fmt, tolA: CP.tolA, tolR: CP.tolR }, '🗑 지웠습니다'); } catch (e) { alert('⚠️ ' + e.message); } };
+$('cpDelAll').onclick = async () => { if (!confirm('이 현장(프로젝트)의 현장측량좌표와 트래버스 관측을 모두 지울까요?')) return; try { await cpStore({ pts: '', obs: '', dir: CP.dir, fmt: CP.fmt, tolA: CP.tolA, tolR: CP.tolR }, '🗑 지웠습니다'); } catch (e) { toast('⚠️ ' + e.message); } };
 $('cpEx').onclick = () => { if (($('cpPts').value.trim() || $('cpObs').value.trim()) && !confirm('입력칸을 예시로 바꿀까요?')) return;
   $('cpPts').value = '# 점명, X(북), Y(동), Z(표고), 비고\nBM-1, 519300.0000, 204900.0000, 31.250, 후시\nBM-2, 519224.4035, 204946.9052, 30.880, 출발\nBM-3, 518905.6000, 205980.2000, 27.400, 도착\nBM-4, 518980.0000, 206150.0000, 26.900, 전시';
   $('cpObs').value = '# 점명, 관측각(우회각, 도-분-초), 거리(m)\nBM-1\nBM-2, 155-07-42.4, 207.9613\nT1, 169-47-08.2, 227.6433\nT2, 172-56-22.5, 219.0227\nT3, 171-48-59.3, 221.7826\nT4, 178-30-20.7, 221.2586\nBM-3, 149-58-51.9\nBM-4'; $('cpDlgMsg').textContent = '예시입니다 — 💾 저장 · 검산을 누르면 계산합니다.'; };
@@ -2706,7 +2709,7 @@ function cpMerge(oldText, add) {   // 같은 점명은 새 값으로
   return { text: SVY.ptsText(P), rep };
 }
 async function cpImport(files, inDlg) {
-  if (!files.length) return; if (!ME || !ME.site) { alert(ME ? '현장을 먼저 고르세요.' : '로그인이 필요합니다.'); return; }
+  if (!files.length) return; if (!ME || !ME.site) { toast(ME ? '현장을 먼저 고르세요.' : '로그인이 필요합니다.'); return; }
   const el = inDlg ? $('cpDlgMsg') : $('cpMsg');
   try { const r = await cpRead(files, inDlg); if (!r.pts.length && !r.obs) throw new Error('좌표를 찾지 못했습니다 — 점명, X(북), Y(동)[, Z] 줄이 있어야 합니다.');
     if (inDlg) { if (r.pts.length) $('cpPts').value = cpMerge($('cpPts').value, r.pts).text; if (r.obs) $('cpObs').value = ($('cpObs').value.trim() && confirm('트래버스 관측 칸을 불러온 내용으로 바꿀까요? (취소 = 뒤에 붙임)') ? '' : $('cpObs').value.trim() ? $('cpObs').value.trim() + '\n' : '') + r.obs; el.textContent = `✅ ${r.msg} — 💾 저장 · 검산을 눌러야 저장됩니다.`; return; }
@@ -2925,7 +2928,7 @@ async function loadSv() {
 }
 function svPickFill() { $('svPick').innerHTML = svTmf().map(x => `<option value="${esc(x.id)}">${svSta(x)} · ${esc(x.name)}</option>`).join(''); if (svSel) $('svPick').value = svSel; }
 async function openSvv(id) {   // 👁 측량데이터 보기 창
-  if (!ME || !ME.site) { alert('현장을 먼저 고르세요.'); return; }
+  if (!ME || !ME.site) { toast('현장을 먼저 고르세요.'); return; }
   if (!SV.length || !id) await loadSv();
   $('svvSite').textContent = `현장 ${ME.site.name || '#' + ME.site.id}${PROJ ? ' · 프로젝트 ' + pjName(PROJ) : ''}`;
   if (!$('svvDlg').open) $('svvDlg').showModal();
@@ -3089,7 +3092,7 @@ text{font-family:Arial,'Malgun Gothic','맑은 고딕','Noto Sans KR',sans-serif
 }
 function svPrint() {
   const s = $('svView').querySelector('svg.svsheet'); if (!s) return;
-  const w = window.open('', '_blank'); if (!w) { alert('팝업이 막혀 인쇄 창을 열지 못했습니다. 이 사이트의 팝업을 허용해 주세요.'); return; }
+  const w = window.open('', '_blank'); if (!w) { toast('팝업이 막혀 인쇄 창을 열지 못했습니다. 이 사이트의 팝업을 허용해 주세요.'); return; }
   const nm = (SV.find(x => x.id === svSel) || {}).name || '측량성과표';
   w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(nm)}</title><style>@page{size:A4 landscape;margin:0}html,body{margin:0;padding:0}svg{display:block;width:297mm;height:210mm}</style></head><body>${s.outerHTML}<script>window.onload=()=>{setTimeout(()=>{window.print()},150)}<\/script></body></html>`);
   w.document.close();
@@ -3130,10 +3133,10 @@ $('svPrev').onclick = () => { const L = svTmf(), k = L.findIndex(x => x.id === s
 $('svNext').onclick = () => { const L = svTmf(), k = L.findIndex(x => x.id === svSel); if (k >= 0 && k < L.length - 1) showSv(L[k + 1].id); };
 $('svFile').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; await svUpload(fs); };
 async function svUpload(fs) { let ok = 0, last = null;
-  if (!ME || !ME.site) { alert('현장을 먼저 고르세요.'); return; }
-  for (const f of fs) { if (!/\.(tmf|tpf)$/i.test(f.name)) { alert(`${f.name}: 측량데이터는 TMF·TPF 파일만 불러올 수 있습니다.`); continue; }
+  if (!ME || !ME.site) { toast('현장을 먼저 고르세요.'); return; }
+  for (const f of fs) { if (!/\.(tmf|tpf)$/i.test(f.name)) { toast(`${f.name}: 측량데이터는 TMF·TPF 파일만 불러올 수 있습니다.`); continue; }
     $('svMsg').textContent = `⬆️ ${f.name} 올리는 중…`;
-    try { const m = await API('/survey?name=' + encodeURIComponent(f.name) + '&mtime=' + (f.lastModified || ''), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f }); ok++; if (m.kind === 'tpf') { miniId = m.id; localStorage.removeItem(KEY + '.mini'); } else last = m.id; } catch (err) { alert(err.message); } }
+    try { const m = await API('/survey?name=' + encodeURIComponent(f.name) + '&mtime=' + (f.lastModified || ''), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f }); ok++; if (m.kind === 'tpf') { miniId = m.id; localStorage.removeItem(KEY + '.mini'); } else last = m.id; } catch (err) { toast(err.message); } }
   $('svMsg').textContent = ok ? `✅ ${ok}개를 불러왔습니다` : ''; if (last) svSel = last; await loadSv(); }
 /* ---------- 📁 측량폴더 열기 (도면 폴더 창과 같은 모양: 내려받기·올리기·선택/전체 삭제) ---------- */
 const svBytes = () => SV.reduce((a, x) => a + (+x.size || 0), 0);
@@ -3156,8 +3159,8 @@ function renderSvFolder() {
     <div class="st">${st}</div></div>`; }).join('');
   selSync('sf');
 }
-async function svDel(ids) { let n = 0; for (const id of ids) { try { await API('/survey/' + id, { method: 'DELETE' }); n++; if (svSel === id) svSel = null; } catch (err) { alert(err.message); } } return n; }
-$('svFolderBtn').onclick = async () => { if (!ME || !ME.site) { alert(ME ? '현장을 먼저 고르세요.' : '로그인이 필요합니다.'); return; } $('svFolderDlg').showModal(); renderSvFolder(); await loadSv(); };
+async function svDel(ids) { let n = 0; for (const id of ids) { try { await API('/survey/' + id, { method: 'DELETE' }); n++; if (svSel === id) svSel = null; } catch (err) { toast(err.message); } } return n; }
+$('svFolderBtn').onclick = async () => { if (!ME || !ME.site) { toast(ME ? '현장을 먼저 고르세요.' : '로그인이 필요합니다.'); return; } $('svFolderDlg').showModal(); renderSvFolder(); await loadSv(); };
 $('sfX').onclick = () => $('svFolderDlg').close();
 $('svFolderDlg').addEventListener('click', e => { if (e.target === $('svFolderDlg')) $('svFolderDlg').close(); });
 $('sfUp').onclick = () => $('sfFile').click();
@@ -3173,13 +3176,13 @@ $('sfDelSel').onclick = async () => { const ids = [...$('sfList').querySelectorA
   await svDel(ids); loadSv(); };
 $('sfDelAll').onclick = async () => { const L = SV.filter(x => x.canDel !== false); if (!L.length) return;
   if (!confirm(`이 현장(프로젝트)의 측량데이터 ${L.length}개를 서버 저장소에서 모두 지울까요? 되돌릴 수 없습니다.`)) return;
-  const n = await svDel(L.map(x => x.id)); const left = SV.length - L.length; alert(`${n}개를 지웠습니다.` + (left ? `\n다른 사람이 올린 ${left}개는 권한이 없어 남겼습니다.` : '')); loadSv(); };
+  const n = await svDel(L.map(x => x.id)); const left = SV.length - L.length; toast(`${n}개를 지웠습니다.` + (left ? `\n다른 사람이 올린 ${left}개는 권한이 없어 남겼습니다.` : '')); loadSv(); };
 $('svDelAll').onclick = async () => { if (!SV.length || !confirm(`측량데이터 ${SV.length}개를 모두 지울까요?`)) return;
-  for (const x of [...SV]) { try { await API('/survey/' + x.id, { method: 'DELETE' }); } catch (err) { alert(`${x.name}: ${err.message}`); } } svSel = null; loadSv(); };
+  for (const x of [...SV]) { try { await API('/survey/' + x.id, { method: 'DELETE' }); } catch (err) { toast(`${x.name}: ${err.message}`); } } svSel = null; loadSv(); };
 $('svList').addEventListener('click', async e => {
   if (e.target.closest('.svls')) return;   // 그리기 체크는 change에서
   const d = e.target.closest('[data-svdel]'); if (d) { const x = SV.find(s => s.id === d.dataset.svdel); if (!confirm(`${x ? x.name : '이 파일'}을(를) 지울까요?`)) return;
-    try { await API('/survey/' + d.dataset.svdel, { method: 'DELETE' }); } catch (err) { alert(err.message); } if (svSel === d.dataset.svdel) svSel = null; return loadSv(); }
+    try { await API('/survey/' + d.dataset.svdel, { method: 'DELETE' }); } catch (err) { toast(err.message); } if (svSel === d.dataset.svdel) svSel = null; return loadSv(); }
   const sb = e.target.closest('[data-svbase]'); if (sb) { await tpfDrawAs(sb.dataset.svbase); return; }
   const mn = e.target.closest('[data-svmini]'); if (mn) { miniId = mn.dataset.svmini; localStorage.removeItem(KEY + '.mini'); return miniSync(); }
   const v = e.target.closest('[data-svv]') || e.target.closest('[data-sv]'); if (v) { const x = SV.find(s => s.id === (v.dataset.svv || v.dataset.sv)); if (x && svIsTpf(x)) { miniId = x.id; localStorage.removeItem(KEY + '.mini'); miniSync(); } else openSvv(v.dataset.svv || v.dataset.sv); } });
@@ -3279,59 +3282,8 @@ GDR.mount(MODC);
 XLI.mount(MODC);
 
 TB.mount(document.querySelector('#vbar'));
-// ⚙️ 보기 설정 창 (예전 🗂 단면층 드롭메뉴) — 모달이 아니라 띄워 둔 채 보기 화면을 보며 바꿀 수 있음, 다시 누르면 닫힘
-// 📐 좌표 및 선형 창 — 선형 자료 · 좌표확인 · 좌표 추출 (띄워 둔 채 표 줄을 누르면 보기 화면이 그 구간으로)
-const CA = { open(k) { const d = $('caDlg'); if (k) CA.tab(k); if (!d.open) d.show(); $('caBtn').classList.add('on'); },
-  tab(k) { document.querySelectorAll('#caDlg .ca-tabs [data-ca]').forEach(b => b.classList.toggle('on', b.dataset.ca === k)); document.querySelectorAll('#caDlg .ca-pane').forEach(p => { p.hidden = p.dataset.ca !== k; }); } };
-document.querySelectorAll('#caDlg .ca-tabs [data-ca]').forEach(b => { b.onclick = () => CA.tab(b.dataset.ca); });
-$('caBtn').onclick = () => { if ($('caDlg').open) $('caDlg').close(); else CA.open(); };
-$('caX').onclick = () => $('caDlg').close();
-// 지금 페이지(탭)의 표들 — 선형 자료는 고른 작은 탭(평면·종단·부속·공구) 하나, 좌표확인은 트래버스 + 기준점 표, 좌표 추출은 좌표 표
-const caNow = () => { const k = (document.querySelector('#caDlg .ca-tabs .on') || {}).dataset?.ca || 'ln';
-  if (k === 'ln') { const b = document.querySelector('#caDlg .dtabs .btn.on'); const d = b ? b.dataset.d : 'ip';
-    return { k, name: '선형자료_' + (b ? b.textContent.replace(/[^\p{L}\p{N}]/gu, '') : d), title: '📋 선형 자료 — ' + (b ? b.textContent.trim() : ''), tbls: [document.querySelector(`#caDlg .dt[data-d="${d}"] table`)] }; }
-  if (k === 'cp') return { k, name: '현장측량좌표_좌표확인', title: '📍 현장측량좌표 · 좌표확인 (트래버스 검산 · 기준점)', tbls: $('cpCard').hidden ? [] : [$('cpTw').hidden ? null : $('cpTbl'), $('cpPtTbl')] };
-  return { k, name: '좌표추출_' + $('step').value + 'm', title: `📍 좌표 추출 (간격 ${$('step').value} m)`, tbls: [$('coTbl')] }; };
-const cellTxt = c => c.innerText.replace(/\s+/g, ' ').trim();
-const csvQ = v => /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
-$('caCsv').onclick = () => { const N = caNow(), T = N.tbls.filter(t => t && t.rows.length);
-  if (!T.length) { toastMsg('내보낼 표가 없습니다'); return; }
-  if (N.k === 'co') { $('csv').click(); return; }   // 좌표 추출은 원래 CSV(숫자 자릿수 그대로)
-  const out = []; T.forEach((t, i) => { if (i) out.push(''); [...t.rows].forEach(r => out.push([...r.cells].flatMap(c => [csvQ(cellTxt(c)), ...Array(Math.max(0, (c.colSpan || 1) - 1)).fill('')]).join(','))); });
-  dl(`터널관리_${N.name}.csv`, '\ufeff' + out.join('\r\n'), 'text/csv'); };
-$('caPrt').onclick = () => { const N = caNow(), T = N.tbls.filter(t => t && t.rows.length);
-  if (!T.length) { toastMsg('인쇄할 표가 없습니다'); return; }
-  const pj = PROJ ? pjName(PROJ) : '', site = ME && ME.site ? ME.site.name : '', now = new Date().toLocaleString('ko-KR');
-  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; document.body.appendChild(f);
-  const d = f.contentDocument; d.open(); d.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(N.title)}</title><style>
-    @page{size:A4 landscape;margin:10mm}body{font:11px/1.35 'Malgun Gothic','Noto Sans KR',sans-serif;color:#111;margin:0}h1{font-size:15px;margin:0 0 2px}.m{color:#555;margin:0 0 8px;font-size:10.5px}
-    table{border-collapse:collapse;width:100%;margin:0 0 10px;page-break-inside:auto}tr{page-break-inside:avoid}th,td{border:1px solid #999;padding:2px 4px;text-align:center;white-space:nowrap}th{background:#eef2f7}thead{display:table-header-group}
-    .f{margin-top:6px;color:#777;font-size:9.5px}</style></head><body><h1>${esc(N.title)}</h1><p class="m">${esc([site, pj].filter(Boolean).join(' · '))} · ${esc(now)}</p>
-    ${T.map(t => { const c = t.cloneNode(true); c.removeAttribute('id'); c.removeAttribute('class'); c.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); return c.outerHTML; }).join('')}
-    <p class="f">터널관리 · 만든이 : 박순환</p></body></html>`); d.close();
-  setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 1000); }, 300); };
-$('caDlg').addEventListener('close', () => $('caBtn').classList.remove('on'));
-// 🏗️ 구조물 창 (📄 일반도와 같은 모양) — 표준단면·지보패턴 · 구조물 일반도 · 부속 구조물 표준도 · 구조물 도면 (자료 없는 탭은 흐리게)
-const ST = { k: localStorage.getItem(KEY + '.stTab') || 'sec',
-  has: k => { const c = document.querySelector(`#stDlg .st-pane[data-st="${k}"] > .card`); return !!c && !c.hidden; },
-  sync() { const bs = [...document.querySelectorAll('#stDlg .st-tabs [data-st]')]; bs.forEach(b => { b.disabled = !ST.has(b.dataset.st); });
-    if (!ST.has(ST.k)) { const f = bs.find(b => !b.disabled); if (f) ST.k = f.dataset.st; }
-    const any = bs.some(b => !b.disabled); $('stNone').hidden = any;
-    bs.forEach(b => b.classList.toggle('on', any && b.dataset.st === ST.k));
-    document.querySelectorAll('#stDlg .st-pane').forEach(p => { const v = !any || p.dataset.st !== ST.k; if (p.hidden !== v) p.hidden = v; });   // 바뀔 때만 (감시가 다시 부르지 않게)
-    const on = bs.find(b => b.classList.contains('on')); $('stNo').textContent = on ? on.textContent : ''; } };
-document.querySelectorAll('#stDlg .st-tabs [data-st]').forEach(b => { b.onclick = () => { ST.k = b.dataset.st; localStorage.setItem(KEY + '.stTab', ST.k); ST.sync(); }; });
-$('stBtn').onclick = () => { ST.sync(); $('stDlg').showModal(); };
-$('stX').onclick = () => $('stDlg').close();
-$('stDlg').addEventListener('click', e => { if (e.target === $('stDlg')) $('stDlg').close(); });
-new MutationObserver(R => { if ($('stDlg').open && R.some(r => r.target.classList && r.target.classList.contains('card'))) ST.sync(); }).observe($('stView'), { attributes: true, attributeFilter: ['hidden'], subtree: true });   // 카드가 생기거나 없어질 때만
-$('ptBtn').onclick = () => $('ptDlg').showModal();   // 🧱 지보패턴 연장 (표는 build 때 늘 채워 둠)
-$('ptX').onclick = () => $('ptDlg').close();
-$('ptDlg').addEventListener('click', e => { if (e.target === $('ptDlg')) $('ptDlg').close(); });
-$('vsBtn').onclick = () => { const d = $('vsDlg'); if (d.open) d.close(); else d.show(); $('vsBtn').classList.toggle('on', d.open); };
-$('vsX').onclick = () => $('vsDlg').close();
-$('vsDlg').addEventListener('close', () => $('vsBtn').classList.remove('on'));
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]:modal')) { if ($('vsDlg').open) $('vsDlg').close(); else if ($('caDlg').open) $('caDlg').close(); } });
+PN.mount({ KEY, toast: toastMsg, dl, esc, info: () => ({ pj: PROJ ? pjName(PROJ) : '', site: ME && ME.site ? ME.site.name : '' }) });
+DW.mount();   // 🖐 모든 창 머리를 끌어 옮기기
 
 // 📲 앱 설치(서비스 워커) — 웹·Windows·Android·iOS 에서 홈 화면/시작 메뉴 앱으로. 앱 껍데기(apps/tauri)에서도 같은 화면을 씀
 if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => 0);

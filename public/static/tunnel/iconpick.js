@@ -1,3 +1,4 @@
+import { toast } from './toast.js';
 /* 🎨 터널관리 아이콘 고르기 (서버에 저장 — 전체 관리자만 바꿈, 모든 사용자에게 같은 아이콘) */
 /* app.js 에서 떼어 낸 화면 모듈 — mount(C): C = app.js 가 넘기는 도구·상태 (상태는 C.이름 = getter/setter 라 늘 최신) */
 export function mount(C) {
@@ -16,7 +17,7 @@ export function mount(C) {
       const s = j.sets.find(x => x.id === b.dataset.ico);
       if (!confirm(`터널관리 아이콘을 "${s.id} · ${s.name}"(으)로 바꿀까요?\n모든 사용자의 브라우저 탭·홈 화면 아이콘이 바뀝니다(이미 열린 화면은 몇 분 뒤 또는 새로고침 때).`)) return;
       try { await API('/tunnel-icon', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: s.id }) }, '/api'); }
-      catch (e) { alert('❌ 못 바꿨습니다: ' + e.message); return; }
+      catch (e) { toast('❌ 못 바꿨습니다: ' + e.message); return; }
       const v = '?v=' + Date.now(); $('icoIco').href = '/tunnel/icon/favicon.ico' + v; $('icoSvg').href = '/tunnel/icon/favicon.svg' + v; $('icoApple').href = '/tunnel/icon/apple-touch-icon.png' + v;
       icoOpen(); });
   }

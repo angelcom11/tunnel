@@ -321,13 +321,13 @@ html.rmode body{overflow:hidden}
 #vbar{gap:6px}
 
 /* ⚙️ 보기 설정 창 (띄워 둔 채로 보기 화면을 보며 바꿈) */
-dialog.vs-dlg{position:fixed;inset:auto 16px auto auto;top:120px;margin:0;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 140px);overflow:auto;z-index:90}
+dialog.vs-dlg{position:fixed;inset:0;margin:auto;height:fit-content;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 140px);overflow:auto;z-index:90}
 .vs-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
 .vs-sec{border:1px solid var(--line);border-radius:9px;padding:6px 10px 8px;margin:0;min-width:0}.vs-sec legend{font-weight:700;font-size:13px;padding:0 4px}
 .vs-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 0;font-size:13px}.vs-row label.f{gap:6px}.vs-row label.f>span{min-width:0}
 .vs-row .btn{height:26px;padding:0 8px;font-size:12px}.vs-row input[type=range]{width:110px}
 #demInfo{flex-basis:100%;font-size:11.5px;color:var(--mut)}
-@media (max-width:640px){dialog.vs-dlg{inset:auto 8px 8px 8px;top:auto;width:auto;max-height:70vh}.vs-grid{grid-template-columns:1fr}}
+@media (max-width:640px){dialog.vs-dlg{inset:0;margin:auto;width:calc(100vw - 16px);max-height:80vh}.vs-grid{grid-template-columns:1fr}}
 .vs-row .vs-sl{display:inline-flex;align-items:center;gap:6px;margin-left:auto}.vs-row .vs-sl input[type=range]{width:96px}
 .vs-row label.f.vs-sel{gap:8px;width:100%}.vs-row label.f.vs-sel>span{flex:0 0 64px;font-size:12px;color:var(--mut)}.vs-row label.f.vs-sel select{flex:1;min-width:0;max-width:190px;height:28px}
 .vs-sub{padding-left:24px}.vs-btns{display:inline-flex;gap:6px;flex-wrap:nowrap}
@@ -375,3 +375,15 @@ table.sd-g{border-collapse:collapse;width:100%;font-size:12.5px}.sd-g th,.sd-g t
 @media (max-width:1400px){#hdWho{display:none}}@media (max-width:1100px){#hdR .btn .tx,#hdR a.home .tx{display:none}}
 #ptView{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px;overflow:auto;max-height:calc(90vh - 110px)}#ptView .tw{max-height:none!important}
 @media (max-width:760px){#vbar .grp{flex-wrap:wrap;max-width:100%}#vbar .tgrp{max-width:100%;min-width:0}#vbar select,#vbar input{max-width:100%}}
+/* 🖐 창 머리 = 끌어 옮기기 */
+dialog .dlgH,dialog .ca-top,dialog .pgHd,dialog form>h3:first-child{cursor:move;touch-action:none;user-select:none}dialog .dw-on{cursor:grabbing}
+dialog .dlgH :is(button,a,input,select,label),dialog .ca-top :is(button,a,input,select){cursor:pointer}
+/* 큰 화면: 메인 창 세로 스크롤 없음 — 머리줄 아래를 화면 높이에 맞추고, 왼쪽 칸만 자체 스크롤 */
+@media (min-width:1001px){html:not(.rmode),html:not(.rmode) body{height:100%;overflow:hidden}
+  body{display:flex;flex-direction:column}body>header{flex:none}body>.wrap{flex:1 1 0;min-height:0;box-sizing:border-box}body>.excp{flex:1 1 0;min-height:0;overflow:auto}
+  .wrap>aside{overflow-y:auto;min-height:0}.wrap>main{min-height:0;overflow-y:auto}.wrap>main>#view{height:auto;flex:1 0 420px;min-height:420px}
+  body>footer{display:none}}
+/* 🔔 알림 */
+#toastBox{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483600;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;max-width:min(640px,92vw)}
+#toastBox .toast{pointer-events:auto;cursor:pointer;background:#263238;color:#fff;border-radius:10px;padding:9px 14px;font-size:13px;line-height:1.45;box-shadow:0 6px 20px #0005;white-space:pre-line;border-left:4px solid #43a047;transition:opacity .3s,transform .3s}
+#toastBox .toast.err{border-left-color:#e53935}#toastBox .toast.out{opacity:0;transform:translateY(8px)}

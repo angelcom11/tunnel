@@ -1,10 +1,11 @@
+import { toast } from './toast.js';
 /* ⑤ 선형 추가: 올린 도면·문서에서 가져오기 */
 /* app.js 에서 떼어 낸 화면 모듈 — mount(C): C = app.js 가 넘기는 도구·상태 (상태는 C.이름 = getter/setter 라 늘 최신) */
 export function mount(C) {
   const { $, A, API, build, esc, f3, xlCard, xlDirty } = C;
   $('xlFrom').onclick = async () => { const box = $('xlPick'); if (!box.hidden) { box.hidden = true; return; }
     const F = (C.FL || []).filter(f => f.status === 'done');
-    if (!F.length) { alert('불러온 도면·문서가 없습니다 — 위 📂 도면 불러오기로 먼저 올려 주세요.'); return; }
+    if (!F.length) { toast('불러온 도면·문서가 없습니다 — 위 📂 도면 불러오기로 먼저 올려 주세요.'); return; }
     box.hidden = false; box.innerHTML = `<div class="row"><select id="xlF" style="flex:1;min-width:0">${F.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('')}</select></div><div id="xlOpts" class="hint">고르는 중…</div>`;
     const load = async () => { const id = $('xlF').value; $('xlOpts').textContent = '읽는 중…';
       try { const r = await API(`/files/${id}/res`); const it = [];

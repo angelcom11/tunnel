@@ -1,3 +1,4 @@
+import { toast } from './toast.js';
 /* 🖨️ 보기 화면 그대로 인쇄 ----------
    3D 그림(WebGL)은 인쇄 때 비는 브라우저가 있어 지금 그림을 사진(PNG)으로 떠서 그 자리에 깔고, 라벨·지시선·범례(HTML)는 그대로 인쇄.
    보기 창을 잠시 인쇄용 상자로 옮겨 A4 가로 한 장에 맞게 줄였다가, 인쇄 창이 닫히면 제자리로 되돌림. */
@@ -5,10 +6,10 @@
 export function mount(C) {
   const { $, bandOut, camera, controls, esc, f3, flagLayout, fmtS, lblLayout, lr, navDraw, pjName, renderer, resize, scene, staAtX, view } = C;
   function prtView() {
-    if (!C.M) { alert('먼저 선형을 그려 주세요.'); return; }
+    if (!C.M) { toast('먼저 선형을 그려 주세요.'); return; }
     const W = view.clientWidth, H = view.clientHeight;
     controls.update(); renderer.render(scene, camera); lr.render(scene, camera); C.lblKey = ''; C.flagKey = ''; C.navKey = ''; try { lblLayout(); flagLayout(); navDraw(); } catch (e) { }
-    let src = ''; try { src = renderer.domElement.toDataURL('image/png'); } catch (e) { alert('지도 그림을 사진으로 뜰 수 없어 인쇄하지 못했습니다: ' + e.message); return; }
+    let src = ''; try { src = renderer.domElement.toDataURL('image/png'); } catch (e) { toast('지도 그림을 사진으로 뜰 수 없어 인쇄하지 못했습니다: ' + e.message); return; }
     const img = document.createElement('img'); img.id = 'prtImg'; img.src = src; view.insertBefore(img, view.firstChild);
     // 종단 보기: 지금 화면에 보이는 구간의 종단 자료 표(아래 📈 종단 자료와 같은 칸)를 같이 인쇄
     let pbHtml = '', nRow = 0;

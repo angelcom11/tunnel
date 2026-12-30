@@ -1,6 +1,7 @@
 // 🚫 인식불가도면 — 불러온 도면 중 3D·표에 쓰는 값을 하나도 못 읽은 도면(완료인데 종류 없음)과 변환·읽기 오류 난 도면만 모아
 // 이유(서버 dx_kinds.file_reason · 오류 문구)와 함께 보여 주고, 골라서 재인식 및 추출 / 삭제.
 // app.js 에서 mount(btn, U) 한 번 — U = { esc, MB, API, files() (지금 목록 FL), reload() (목록 새로 읽기), retried(ids) (변환 시작 알림), canEdit() }
+import { toast } from './toast.js';
 export const isUnrec = f => f.status === 'error' || (f.status === 'done' && !(f.kindsKo || f.kinds || []).length);
 
 const ICON = { err: '❌', warn: '⚠️', info: 'ℹ️' };
@@ -53,7 +54,7 @@ export function mount(btn, U) {
     if (!confirm(`고른 ${fs.length}개 도면을 다시 변환·인식하고, 끝나면 자료를 다시 추출할까요?\n(읽는 규칙이 같으면 결과도 같을 수 있습니다)\n\n${fs.map(f => f.name).join('\n')}`)) return;
     const ids = fs.map(f => f.id), bad = []; U.retried(ids);
     for (const f of fs) { try { await API(`/files/${f.id}/retry`, { method: 'POST' }); } catch (err) { bad.push(`${f.name}: ${err.message}`); } }
-    if (bad.length) alert(`${fs.length - bad.length}개를 다시 처리 차례에 넣었습니다.\n못 넣은 것:\n${bad.join('\n')}`);
+    if (bad.length) toast(`${fs.length - bad.length}개를 다시 처리 차례에 넣었습니다.\n못 넣은 것:\n${bad.join('\n')}`);
     dlg.close(); await refresh();   // 진행률 창에서 변환·추출을 봄
   };
   $('urDel').onclick = async () => {
@@ -61,7 +62,7 @@ export function mount(btn, U) {
     if (!confirm(`고른 ${fs.length}개 도면을 서버 저장소에서 지울까요? 되돌릴 수 없습니다.${skip ? `\n(다른 사람이 올린 ${skip}개는 권한이 없어 남깁니다)` : ''}\n\n${fs.map(f => f.name).join('\n')}`)) return;
     const bad = [];
     for (const f of fs) { try { await API('/files/' + f.id, { method: 'DELETE' }); } catch (err) { bad.push(`${f.name}: ${err.message}`); } }
-    if (bad.length) alert(`${fs.length - bad.length}개를 지웠습니다.\n못 지운 것:\n${bad.join('\n')}`);
+    if (bad.length) toast(`${fs.length - bad.length}개를 지웠습니다.\n못 지운 것:\n${bad.join('\n')}`);
     await refresh();
   };
   return { count, render: () => dlg.open ? render() : count() };
