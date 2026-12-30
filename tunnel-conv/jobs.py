@@ -43,6 +43,15 @@ def default_mem():
     return int(g * .65) if g else 4000 << 20
 
 
+def _child(run, sid, i):   # 자식 프로세스 (모듈 함수 = spawn 에서도 넘길 수 있음)
+    try:
+        run(sid, i)
+        os._exit(0)
+    except BaseException:
+        traceback.print_exc()
+        os._exit(3)
+
+
 class Jobs:
     """put(sid, i, prio) · has(sid) · position(sid, i) · status()
     run(sid, i)  — 자식 프로세스에서 (예외는 자식 안에서 meta 에 오류로 적음)
@@ -56,7 +65,7 @@ class Jobs:
         self.h, self.want, self.seq = [], {}, itertools.count()
         self.active = {}   # (sid, i) → dict(p, est, t, prio)
         self.cv = threading.Condition()
-        self.ctx = mp.get_context('fork')
+        self.ctx = mp.get_context(os.environ.get('CONV_MP') or ('fork' if 'fork' in mp.get_all_start_methods() else 'spawn'))   # Windows(자체실행판) = spawn · CONV_MP=spawn 으로 리눅스에서도 시험
         self.stats = dict(done=0, sec=0.0, crashed=0)
 
     # ---- 차례
@@ -112,18 +121,11 @@ class Jobs:
                     if self.active and self._used() + e > self.mem: break   # 메모리 예산 — 앞 파일이 끝날 때까지 (순서는 지킴)
                     self.want.pop((sid, i), None)
                     self.h = [x for x in self.h if (x[2], x[3]) != (sid, i)]; heapq.heapify(self.h)
-                    pr = self.ctx.Process(target=self._child, args=(sid, i), daemon=True)
+                    pr = self.ctx.Process(target=_child, args=(self.run, sid, i), daemon=True)
                     pr.start()
                     self.active[(sid, i)] = dict(p=pr, est=e, t=time.time(), prio=p); started = True
                 if not started: self.cv.wait(0.5)
 
-    def _child(self, sid, i):
-        try:
-            self.run(sid, i)
-            os._exit(0)
-        except BaseException:
-            traceback.print_exc()
-            os._exit(3)
 
     def _reap(self):
         for k, v in list(self.active.items()):

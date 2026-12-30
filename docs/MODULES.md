@@ -17,6 +17,7 @@
 | `export3d.js` | 3D·지도 파일 내보내기 | import |
 | `progress.js` | 진행률 창 | `createProgress()` |
 | `panels.js` | 🪟 도구막 창 — ⚙️ 보기 설정 · 📐 좌표 및 선형(탭·CSV·인쇄) · 🏗️ 구조물(탭) · 🧱 지보패턴 연장 | `PN.mount` |
+| `desktop.js` | 💻 PC 자체실행판 — 로그인·현장 숨김 · 🔗 폴더 연결 창 (서버판에서는 꺼짐) | `DK.mark` · `DK.mount` |
 | `dragwin.js` | 🖐 모든 창(dialog) 머리를 끌어 옮기기 | `DW.mount` |
 | `tbar.js` | ⠿ 보기 도구막 묶음 끌어 옮기기(순서 저장) | `TB.mount` |
 | `rgpu.js` | 그리기 장치(기기 GPU·서버 GPU) | `RG.mount` |

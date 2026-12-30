@@ -30,8 +30,9 @@ def _render(d, m, sd, k, out, mark, nice=10):
     with open(job, 'w', encoding='utf-8') as f:
         json.dump(dict(dxf=os.path.join(d, 'conv.dxf' if m['ext'] == 'dwg' else 'src.dxf'), dir=d, boxes=B), f)
     try:
-        r = subprocess.run(['nice', '-n', str(nice), sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sd_render.py'), job, out],
-                           capture_output=True, text=True, timeout=120)
+        cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sd_render.py'), job, out]
+        kw = dict(creationflags=0x00004000 | 0x08000000) if sys.platform == 'win32' else {}   # Windows: 낮은 우선순위 · 창 없음
+        r = subprocess.run(cmd if kw else ['nice', '-n', str(nice)] + cmd, capture_output=True, text=True, timeout=120, **kw)
         if r.returncode: print('원본 그림 실패:', (r.stderr or '')[-300:], flush=True)
     except subprocess.TimeoutExpired:
         print('원본 그림 120초 넘어 끊음:', m.get('name'), k, flush=True)
@@ -117,5 +118,6 @@ def attach(H, srv):
     _SRV = srv
     H.GET_files_sdsvg = GET_files_sdsvg
     H.GET_files_sdraw = GET_files_sdraw
-    if os.environ.get('SD_PRERENDER', '1') != '0':
+    import multiprocessing as _mp
+    if os.environ.get('SD_PRERENDER', '1') != '0' and _mp.current_process().name == 'MainProcess':   # spawn 자식(Windows)에서는 띄우지 않음
         threading.Thread(target=_prerender, daemon=True, name='sd-prerender').start()

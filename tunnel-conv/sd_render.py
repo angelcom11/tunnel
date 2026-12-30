@@ -56,7 +56,7 @@ def _korean_font():
     if _FONT is not None: return _FONT
     from ezdxf.fonts import fonts
     fonts.load()
-    for name in ('NanumGothic.ttf', 'NotoSansKR.ttf', 'NotoSansCJK-Regular.ttc', 'NanumBarunGothic.ttf'):
+    for name in ('NanumGothic.ttf', 'NotoSansKR.ttf', 'NotoSansCJK-Regular.ttc', 'NanumBarunGothic.ttf', 'malgun.ttf', 'gulim.ttc'):   # 뒤 둘 = Windows
         if fonts.font_manager.has_font(name):
             fonts.font_manager._fallback_font_name = name; _FONT = name; break
     else:

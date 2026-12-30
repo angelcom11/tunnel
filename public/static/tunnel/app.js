@@ -22,9 +22,10 @@ import * as ICO from './iconpick.js';   // 🎨 터널관리 아이콘 고르기
 import * as QTY from './qty.js';   // 📊 구간별 지보 수량
 import * as GDR from './gendraw.js';   // 📄 터널 일반도 (시점~종점을 장마다 평면·종단·자료·구조물·표준단면)
 import * as XLI from './xlimport.js';   // ⑤ 선형 추가: 올린 도면·문서에서 가져오기
-import * as TB from './tbar.js';
+import * as TB from './tbar.js';   // 🧩 보기 도구막 묶음 끌어 옮기기
 import * as PN from './panels.js';   // 🪟 보기 설정·좌표 및 선형·구조물·지보패턴 연장 창
-import * as DW from './dragwin.js';   // 🖐 창 끌어 옮기기   // 🧩 보기 도구막 묶음 끌어 옮기기
+import * as DW from './dragwin.js';   // 🖐 창 끌어 옮기기
+import * as DK from './desktop.js';   // 💻 PC 자체실행판: 로그인·현장 없음 · 🔗 폴더 연결
 import * as RG from './rgpu.js';   // 🖥️ 그리기 장치: 이 기기 그래픽 카드(고성능·절전) · 서버 그래픽 카드(tunnel-render)   // ⬇️ 3D·지도 파일 내보내기 (도면 서비스 Trimesh·pyproj)   // 🧱 부속 구조물 표준도(횡갱·수직구·부대터널·정거장 환기구·방향전환소)   // 🚉 정거장(터널 정거장 층·외부 수직구·상부·연결통로) 도면   // 🔗 접속부(수직구↔횡갱↔본선) 도면 경로
 import { toast } from './toast.js';
 
@@ -2212,23 +2213,26 @@ let URC = null;   // 🚫 인식불가도면 창 (FL = 지금 도면 목록을 �
 let ME = null, DRW = null, drwAt = null, drwInit = false, autoUse = false, autoWait = 0;   // DRW = 이 현장의 도면 추출 결과 {model, report, at}   // 로그인한 사용자·현장 (없으면 도면 올리기 못 함)
 async function loadMe() {
   try { ME = await API('/me', {}, '/api'); } catch (e) { ME = null; } try { cadUi(); demUi(); } catch (e) { }
-  { const b = $('authBtn'), who = $('hdWho'); b.hidden = false;
-    if (ME) { who.textContent = '👤 ' + (ME.user.displayName || ME.user.username); who.title = who.textContent; b.innerHTML = '🚪<span class="tx"> 로그아웃</span>'; b.title = '로그아웃';
+  DK.mark(ME);   // 💻 PC 판이면 로그인·현장·굴착관리 연동을 숨김
+  { const b = $('authBtn'), who = $('hdWho'); b.hidden = !!(ME && ME.desktop);
+    if (ME && ME.desktop) { who.textContent = ''; }
+    else if (ME) { who.textContent = '👤 ' + (ME.user.displayName || ME.user.username); who.title = who.textContent; b.innerHTML = '🚪<span class="tx"> 로그아웃</span>'; b.title = '로그아웃';
       b.onclick = async () => { if (!confirm('로그아웃할까요?')) return; try { await fetch('/api/logout', { method: 'POST', headers: { 'X-Requested-With': 'fetch' } }); } catch (e) { } location.href = '/login?next=/tunnel'; }; }
     else { who.textContent = ''; b.innerHTML = '🔐<span class="tx"> 로그인</span>'; b.title = '로그인'; b.onclick = () => { location.href = '/login?next=/tunnel'; }; }
     $('admLink').hidden = !(ME && ['admin', 'pmanager'].includes(ME.user.role)); if (localStorage.getItem(KEY + '.tab') === 'exc') ttab('exc'); }
   const w = $('drwWho');
   if (!ME) { w.innerHTML = `<b>로그인 정보 :</b> 🔐 도면 올리기·현장 도면 목록은 로그인한 사용자만 쓸 수 있습니다 (오른쪽 위 🔐 로그인).`; $('drwAdd').hidden = true; FL = []; renderFiles(); $('drwList').innerHTML = ''; $('drwApply').disabled = true; $('capInfo').textContent = '로그인이 필요합니다.'; return; }
-  const staff = ['admin', 'pmanager'].includes(ME.user.role);
+  const staff = ['admin', 'pmanager'].includes(ME.user.role) && !ME.desktop;
   let siteHtml = esc(ME.site ? ME.site.name : '현장 없음');
   if (staff) { try { const j = await API('/admin/sites', {}, '/api'); siteHtml = `<select id="drwSite"><option value="">현장을 고르세요</option>${j.sites.filter(x => x.is_active).map(x => `<option value="${x.id}" ${ME.site && ME.site.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>`; } catch (e) {} }
-  w.innerHTML = `<b>로그인 정보 :</b> 👤 ${esc(ME.user.displayName || ME.user.username)} · 현장 ${siteHtml}`;
+  w.innerHTML = ME.desktop ? `<b>💻 터널관리 PC</b> · 로그인 없이 이 PC 에서만 씁니다 (v${esc(ME.desktop.version)})` : `<b>로그인 정보 :</b> 👤 ${esc(ME.user.displayName || ME.user.username)} · 현장 ${siteHtml}`;
   const sel2 = $('drwSite'); if (sel2) sel2.onchange = async () => { if (!sel2.value) return; await API('/admin/select-site', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ siteId: +sel2.value }) }, '/api'); upl = {}; closePick(); drwInit = false; drwAt = null; DRW = null; EXST = null; await loadMe(); };
   $('drwAdd').hidden = !ME.site;
   const want = pjWant || localStorage.getItem(KEY + '.set') || ''; pjWant = ''; await loadProjects();
   if (/^p:/.test(want) && PJS.some(x => 'p:' + x.id === want) && PROJ !== want.slice(2)) { await loadSet(want); await build(); }
   else if (PROJ && !PJS.some(x => x.id === PROJ)) { await loadSet('drw'); await build(); }   // 현장이 바뀌어 프로젝트가 없음
   loadFiles(); loadSv();
+  if (ME.desktop) DK.mount({ API, reload: () => { loadFiles(); loadSv(); }, toast: toastMsg, esc, project: () => PROJ });
 }
 const MB = n => (n / 1048576).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + ' MB';
 let FL = [], upl = {}, pollT = null;   // upl[id] = 올리는 중 진행률(브라우저 쪽)

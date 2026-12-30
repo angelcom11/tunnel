@@ -1,0 +1,8 @@
+{
+  "identifier": "default",
+  "description": "\ucc3d\ub9cc (IPC \uc548 \uc500)",
+  "windows": [
+    "main"
+  ],
+  "permissions": []
+}

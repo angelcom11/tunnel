@@ -10,10 +10,15 @@
         실패(코드·빈 파일·EOF 없음)나 오류 줄이 CONV_ODA_WARN(기본 5000)개 넘으면 ODA 로 다시
 ODA 는 화면(X)이 있어야 켜지므로 Xvfb 를 한 번 띄워 두고 다시 씀 (xvfb-run 0.66초 → 0.47초/장)
 ODA 는 무료 배포본(Open Design Alliance)이며 저장소에는 넣지 않음 — 이미지 만들 때 받음(Dockerfile ODA_URL)."""
-import fcntl, glob, os, shutil, subprocess, time
+import glob, os, shutil, subprocess, sys, time
+try: import fcntl   # Linux(서버) — Windows 자체실행판에는 없음 (Xvfb 도 필요 없음)
+except ImportError: fcntl = None
+WIN = sys.platform == 'win32'
 
 ODA_DIR = os.environ.get('ODA_DIR', '/opt/oda')
 ODA_BIN = os.path.join(ODA_DIR, 'ODAFileConverter')
+if WIN:   # 사용자가 설치한 ODA File Converter (무료) — 있으면 씀
+    ODA_BIN = os.environ.get('ODA_BIN') or next(iter(sorted(glob.glob(os.path.join(os.environ.get('ProgramFiles', r'C:\Program Files'), 'ODA', 'ODAFileConverter*', 'ODAFileConverter.exe')))[-1:]), ODA_BIN)
 DISPLAY = os.environ.get('ODA_DISPLAY', ':91')
 WARN_MAX = int(os.environ.get('CONV_ODA_WARN', '5000'))
 TIMEOUT = 1200
@@ -23,7 +28,7 @@ VER_KO = {'AC1009': 'R11/12', 'AC1012': 'R13', 'AC1014': 'R14', 'AC1015': '2000'
 
 def have(name):
     if name == 'libredwg': return shutil.which('dwg2dxf') is not None
-    if name == 'oda': return os.access(ODA_BIN, os.X_OK) and shutil.which('Xvfb') is not None
+    if name == 'oda': return os.path.isfile(ODA_BIN) if WIN else os.access(ODA_BIN, os.X_OK) and shutil.which('Xvfb') is not None
     return False
 
 
@@ -107,7 +112,7 @@ def _oda(src, dxf, logp, est, tick, cancel):
     try:
         try: os.link(src, w + '/in/a.dwg')
         except OSError: shutil.copy(src, w + '/in/a.dwg')
-        env = dict(os.environ, DISPLAY=_display(), QT_QPA_PLATFORM='xcb', LD_LIBRARY_PATH=ODA_DIR + ':' + os.environ.get('LD_LIBRARY_PATH', ''))
+        env = dict(os.environ) if WIN else dict(os.environ, DISPLAY=_display(), QT_QPA_PLATFORM='xcb', LD_LIBRARY_PATH=ODA_DIR + ':' + os.environ.get('LD_LIBRARY_PATH', ''))
         out = w + '/out/a.dxf'
         with open(logp, 'ab') as logf:
             p = subprocess.Popen([ODA_BIN, w + '/in', w + '/out', 'ACAD2018', 'DXF', '0', '1', '*.DWG'], stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)

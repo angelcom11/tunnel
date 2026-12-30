@@ -13,6 +13,7 @@
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 전체 설명서 — 원칙(정확도), 구성, 도면 처리 길, 속도 측정, Rust 모듈, 시험, 배포 |
 | [docs/MODULES.md](docs/MODULES.md) | 모듈 지도 — 어느 파일을 고치면 무엇이 바뀌는지 |
 | [docs/APPS.md](docs/APPS.md) | 웹 · Windows · Android · iOS 앱 |
+| [docs/DESKTOP.md](docs/DESKTOP.md) | 💻 터널관리 PC (자체실행판 · 로그인 없음 · 자체 DB · 폴더 연결 · Rust 뼈대) |
 
 ## 주요 기능
 
