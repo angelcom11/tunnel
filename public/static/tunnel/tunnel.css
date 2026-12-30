@@ -342,3 +342,7 @@ dialog.ca-dlg[open]{display:flex;flex-direction:column}.ca-dlg .ca-pane{flex:1;m
 .ca-tabs{display:inline-flex;gap:4px}.ca-tabs .btn.on{background:var(--pri);border-color:var(--pri);color:#fff}html[data-theme=dark] .ca-tabs .btn.on{background:#2f6fd0;border-color:#2f6fd0}
 .ca-top{display:flex;gap:8px;align-items:center;padding:2px 0 8px;border-bottom:1px solid var(--line)}.ca-top b{font-size:15px}
 .ca-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 0 4px}
+#rotPad{align-items:center}#rotPad[hidden]{display:none}#rotPad.side button{display:none}
+#rotPad .rp-zoom{display:flex;align-items:center;gap:4px;padding:0 6px 0 8px;margin-left:2px;border-left:1px solid var(--line);font-size:14px;color:var(--ink)}
+#rotPad.side .rp-zoom{border-left:0;margin-left:0}#rotPad .rp-zoom input{width:110px}#rotPad .rp-zoom span{font-size:11px;min-width:34px}
+@media(max-width:600px){#rotPad .rp-zoom input{width:80px}}

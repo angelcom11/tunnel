@@ -1500,7 +1500,7 @@ $('lyMenu').addEventListener('toggle', () => { if ($('lyMenu').open) lyFlRender(
 function camLock(mode) {   // 📈 종단·🗺️ 평면 보기는 돌리지 않음 — 왼쪽 끌기·한 손가락 = 옮기기, 휠·두 손가락 = 확대 (평면은 늘 위에서 내려다봄)
   const side = mode === 'side' || mode === 'top'; controls.enableRotate = !side;
   controls.mouseButtons.LEFT = side ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE; controls.touches.ONE = side ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
-  renderer.domElement.style.cursor = side ? 'grab' : ''; const rp = $('rotPad'); if (rp) rp.hidden = side; rotStop(); }
+  renderer.domElement.style.cursor = side ? 'grab' : ''; const rp = $('rotPad'); if (rp) rp.classList.toggle('side', side); rotStop(); }   // 종단 보기는 돌리기 버튼만 숨기고 🔍 줌은 그대로
 /* ---------- 🖥️ 보기창 높이: 도구막 아래부터 화면 끝까지 (📈 종단이면 밑 종단 자료 표까지 한 화면에) ---------- */
 let vfitH = 0;
 function viewFit() {
@@ -2149,7 +2149,10 @@ function rotStart(dAz, dPol) { pivotFix(); moving = true; const t0 = performance
 function rotStop() { if (!rotHold) return; rotHold = null; moving = false; clearTimeout(prT); prT = setTimeout(() => { setPR(basePR()); inval(2); }, 200); }
 { const pad = document.createElement('div'); pad.id = 'rotPad';
   pad.innerHTML = '<button data-r="l" title="왼쪽으로 돌리기 (← 키) — 누르고 있으면 계속">↶</button><button data-r="u" title="더 위에서 내려다보기 (↑ 키)">⤒</button><button data-r="n" title="북쪽을 위로 · 비스듬히 (처음 각도)">🧭</button><button data-r="d" title="더 옆에서 보기 (↓ 키)">⤓</button><button data-r="r" title="오른쪽으로 돌리기 (→ 키) — 누르고 있으면 계속">↷</button>';
+  pad.appendChild($('zoomTpl').content.cloneNode(true));   // 🔍 줌 막대(×0.5 ~ ×10)를 네비 버튼 맨 끝에
   view.appendChild(pad);
+  const nv = $('showNav'); nv.checked = localStorage.getItem(KEY + '.showNav') !== '0'; pad.hidden = !nv.checked;
+  nv.onchange = () => { pad.hidden = !nv.checked; localStorage.setItem(KEY + '.showNav', nv.checked ? '1' : '0'); };
   const V = { l: [-1.1, 0], r: [1.1, 0], u: [0, -.7], d: [0, .7] };
   pad.addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); const k = b.dataset.r;
     if (k === 'n') { const off = camera.position.clone().sub(controls.target), sp = new THREE.Spherical().setFromVector3(off); sp.theta = 0; sp.phi = Math.PI * .3; off.setFromSpherical(sp); camera.position.copy(controls.target).add(off); controls.update(); inval(2); return; }
@@ -2178,7 +2181,7 @@ renderer.domElement.addEventListener('pointerup', e => {
   box.style.display = 'block';
   if (M.isStd) drawSection(s0);
 });
-$('zoom').oninput = () => { camera.zoom = +$('zoom').value; $('zoomV').textContent = (+$('zoom').value).toFixed(2); camera.updateProjectionMatrix(); };
+$('zoom').oninput = () => { camera.zoom = +$('zoom').value; $('zoomV').textContent = '×' + (+$('zoom').value).toFixed(1); camera.updateProjectionMatrix(); };
 function clW() {   // 중심선 점(월드 좌표) — 선형·높이 과장이 같으면 다시 계산하지 않음
   if (M._clw && M._clwK === world.scale.y) return M._clw;
   world.updateMatrixWorld(); M._clwK = world.scale.y; return (M._clw = M.fine.map(q => world.localToWorld(P3(q.N, q.E, q.B + M.vc)))); }
