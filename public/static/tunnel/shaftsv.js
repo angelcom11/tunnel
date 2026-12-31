@@ -26,21 +26,23 @@ export function listText(x, esc) {
     ` · 검산 ${t.arcChk ? `✅ 원 ${t.arcChk}개 (호 길이 = π·R)` : '⚠️ 단면 원 없음'}`;
 }
 
-/** 그린 모델에 적용 — M.acc 를 바꾸거나 더함. C = { proj(N,E) → {s, d}, fmtS, esc, msg } */
+/** 그린 모델에 적용 — M.acc 를 바꾸거나 더함. C = { proj(N,E) → {s, d}, fmtS, esc, msg, toReal({N,E}), toModel({N,E}) }
+ *  toReal·toModel: 📈 종단 보기는 선형을 펴서 그리므로 모델 좌표 ≠ 실제 좌표 — 비교는 실제 좌표로, 그리는 자리(svC)는 모델 좌표로 */
 export function apply(M, list, C) {
   if (!M || !list.length) return;
+  const toReal = C.toReal || (p => p), toModel = C.toModel || (p => p);
   for (const x of list) {
     const t = x.shaft, nm = stem(x.name);
     let best = null;
     M.acc.forEach((a, i) => { if (!SHK.test((a.kind || '') + ' ' + (a.name || '')) || a.sv) return;
-      let c; try { c = M.accGeo(a).C; } catch { return; }
+      let c; try { c = toReal(M.accGeo(a).C); } catch { return; }
       const d = Math.hypot(c.N - t.N, c.E - t.E); if (d <= MATCH && (!best || d < best.d)) best = { i, a, d, c }; });
     const segs = (t.segs || []).slice().reverse().map(s => ({ pat: s.pat, len: s.len, z0: s.el0, z1: s.el1, Rex: s.Rex, Rin: s.Rin }));   // 위 → 아래
     const sv = { id: x.id, file: x.name, N: t.N, E: t.E, bot: t.bot, top: t.top, Din: t.Din, Dex: t.Dex, segs };
     if (best) {
       const a = best.a; let jn = null; try { jn = M.accGeo(a).jn; } catch { /* 접속부 없음 */ }
       sv.dwg = { N: best.c.N, E: best.c.E, bot: a.bot, top: a.top, D: a.D, Dex: jn && jn.Dex, dsegs: jn && jn.dsegs, d: best.d };
-      a.sv = sv; a.svC = { N: t.N, E: t.E };
+      a.sv = sv; a.svC = toModel({ N: t.N, E: t.E });
       a.bot = t.bot; a.top = t.top; if (t.Din) { a.D = t.Din; if (a.unk) a.unk.D = false; }
       const dif = (u, v) => isFinite(u) && isFinite(v) ? (Math.abs(u - v) < .0005 ? ' (같음)' : ` (도면 ${r3(v)} · 차 ${(u - v >= 0 ? '+' : '') + r3(u - v)})`) : '';
       C.msg.push(`<div class="o">🏗️ 수직구 측량데이터 적용: <b>${C.esc(a.name)}</b> ← ${C.esc(x.name)} — 중심이 도면과 ${r3(best.d)}m · 바닥 EL ${r3(t.bot)}${dif(t.bot, sv.dwg.bot)} · 상단 EL ${r3(t.top)}${dif(t.top, sv.dwg.top)}${t.Din ? ` · 내경 ${r3(t.Din)}${dif(t.Din, sv.dwg.D)}` : ''}</div>`);
@@ -49,7 +51,7 @@ export function apply(M, list, C) {
       if (p && isFinite(p.s) && isFinite(M.r0) && (p.s < M.r0 || p.s > M.r1)) continue;   // 보기 구간 밖 — 도면 수직구도 안 그리는 곳이므로 측량 것도 안 그림 (구간 밖이라 못 맞춘 것을 '도면 없음'으로 따로 그리던 것)
       if (!p || !isFinite(p.s) || p.d > 3000) { C.msg.push(`<div class="e">⚠️ 수직구 측량데이터 ${C.esc(x.name)}: 선형에서 너무 멀어(${p ? r3(p.d) + 'm' : '투영 실패'}) 적용하지 못했습니다.</div>`); continue; }
       M.acc.push({ name: `${nm} (측량)`, s: p.s, kind: '수직구', D: t.Din || NaN, Lh: 0, side: 0, sideTxt: '', aw: NaN, ah: NaN, bot: t.bot, top: t.top, bnd: NaN, pat: '',
-        unk: { D: !t.Din }, sv, svC: { N: t.N, E: t.E }, svOnly: true });
+        unk: { D: !t.Din }, sv, svC: toModel({ N: t.N, E: t.E }), svOnly: true });
       C.msg.push(`<div class="o">🏗️ 수직구 측량데이터 ${C.esc(x.name)}: ${MATCH}m 안에 도면 수직구가 없어 측량 값만으로 그렸습니다 (본선 ${C.fmtS(p.s, 1)}에서 ${r3(p.d)}m · 횡갱은 도면이 없어 안 그림).</div>`);
     }
   }

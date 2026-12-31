@@ -1,0 +1,28 @@
+[package]
+name = "tunnel-native-proto"
+version = "0.1.0"
+edition = "2021"
+description = "터널관리 — 웹뷰 없는 3D 보기 시험판 (egui + wgpu) · 지금 판과 속도·화면 비교용"
+authors = ["박순환"]
+publish = false
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "default_fonts", "accesskit"] }
+egui = "0.38"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+bytemuck = { version = "1", features = ["derive"] }
+glam = { version = "0.30", features = ["bytemuck"] }
+png = "0.18"   # 비교 캡처 저장
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "default_fonts", "x11"] }   # 리눅스(서버 화면 확인용)만

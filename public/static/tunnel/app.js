@@ -507,6 +507,15 @@ function drawBranches(BR, r0, r1, LY, usePat, isStd) {
 }
 /* ---------- 다른 선형 (상선·하선·다른 중심선): 본선 종단을 따라 중심선, 켜고 끄기 ---------- */
 const LNC = ['#1e88e5', '#43a047', '#f4511e', '#8e24aa', '#00acc1', '#7cb342', '#6d4c41', '#d81b60'];
+// 📈 종단(펼친) 보기 좌표 ↔ 실제 좌표 — 펼친 모델은 N = 시점 N − 옆 거리(왼쪽 +), E = 시점 E + (측점 − 시점) (build 의 at() 과 같은 규칙)
+function devXY(dev, plan, p00) {
+  if (!dev) return {};
+  const nrm = az => [Math.cos(az + Math.PI / 2), Math.sin(az + Math.PI / 2)];
+  return {
+    toReal: c => { const s = Math.max(plan.s0, Math.min(plan.s1, plan.s0 + (c.E - p00.E))), u = -(c.N - p00.N), q = A.planAt(plan, s), [nN, nE] = nrm(q.az); return { N: q.N + nN * u, E: q.E + nE * u }; },
+    toModel: P => { const b = projMain(plan, P), q = A.planAt(plan, b.s), [nN, nE] = nrm(q.az), u = (P.N - q.N) * nN + (P.E - q.E) * nE; return { N: p00.N - u, E: p00.E + (b.s - plan.s0) }; },
+  };
+}
 function projMain(plan, P) {   // 본선 중심선에서 가장 가까운 측점 (거칠게 → 촘촘히)
   const st = Math.max(2, (plan.s1 - plan.s0) / 3000); let best = null;
   for (let s = plan.s0; s <= plan.s1 + st; s += st) { const ss = Math.min(s, plan.s1), q = A.planAt(plan, ss), dd = Math.hypot(q.N - P.N, q.E - P.E); if (!best || dd < best.d) best = { s: ss, d: dd }; }
@@ -697,7 +706,7 @@ async function build0() {
   const CLC = tpfB ? TPF_COL : 0xff1744;   // 중심선 색: 도면 기준 = 빨강, TPF 기준 = 청록
   RGRADE = rockGrades(d.rock || []);
   M.accGeo = accGeo; M.extra = []; M.ZON = ZON; M.SSEC = d.structSec || {}; M.JN = d.junc || {}; M.ST = d.stations || []; M.AX = d.auxStd || {}; M.BLAST = BLAST; M.XR = XR;
-  try { const L = svShafts(); M.shSig = L.map(x => x.id).join(','); SHV.apply(M, L, { proj: (N, E) => projMain(plan, { N, E }), fmtS, esc, msg }); } catch (e) { console.warn('수직구 측량', e); }   // 🏗️ 측량 수직구
+  try { const L = svShafts(); M.shSig = L.map(x => x.id).join(','); SHV.apply(M, L, { proj: (N, E) => projMain(plan, { N, E }), fmtS, esc, msg, ...devXY(dev, plan, p00) }); } catch (e) { console.warn('수직구 측량', e); }   // 🏗️ 측량 수직구
   renderLegend();
 
   clearWorld();
