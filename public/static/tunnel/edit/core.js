@@ -22,6 +22,7 @@ const CSS = `
 #edDlg .edCv{flex:1;position:relative;overflow:hidden;background:repeating-conic-gradient(#2a333e 0 25%,#232b35 0 50%) 0 0/24px 24px}
 #edDlg .edCv svg{position:absolute;left:0;top:0;touch-action:none;user-select:none}
 #edDlg .edSide{width:300px;background:#232c36;border-left:1px solid #3a4756;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:10px}
+#edDlg .edSide>*{flex:none}   /* 줄어들지 않게 — 긴 안내 글이 아래 레이어 제목과 겹치던 것 */
 #edDlg .edSide h4{margin:0 0 4px;font-size:12.5px;color:#9fb3c8}
 #edDlg .lyr{display:grid;grid-template-columns:18px 18px 1fr auto;gap:4px;align-items:center;padding:3px 4px;border-radius:5px;font-size:12px}
 #edDlg .lyr.cur{background:#1e3a55;outline:1px solid #1e88e5}#edDlg .lyr i{width:12px;height:12px;border-radius:2px;display:inline-block}
@@ -127,8 +128,8 @@ export class Editor {
     box.innerHTML = this.doc.layers.map(l => `<div class="lyr${l.id === this.cur ? ' cur' : ''}" data-l="${esc(l.id)}"><input type="checkbox" data-v ${l.visible ? 'checked' : ''} title="보이기"><i style="background:${esc(l.color)}"></i><span title="${esc(l.name)} — 눌러서 선택">${esc(l.name)} <small style="color:#90a4ae">${l.kind === 'raster' ? '' : l.items.length}</small></span><button data-del title="이 레이어 지우기">🗑</button></div>`).join('');
   }
   renderMeas() {
-    const m = this.doc.layers.find(l => l.id === 'meas'), box = this.el.querySelector('.meas');
-    box.innerHTML = m && m.items.length ? m.items.map((it, i) => `<div>${i + 1}. <b>${esc(it.v)}</b>${it.note ? ` <small style="color:#90a4ae">${esc(it.note)}</small>` : ''}</div>`).join('') : '<span style="color:#90a4ae">📏 거리 재기 도구로 두 점을 찍으세요</span>';
+    const L = this.doc.layers.filter(l => (l.kind === 'meas' || l.id === 'meas') && l.items.length), box = this.el.querySelector('.meas');   // 📏 거리 재기 레이어마다 한 줄
+    box.innerHTML = L.length ? L.map(l => l.items.map(it => `<div style="${l.visible ? '' : 'opacity:.45'}"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${esc(l.color)}"></i> ${esc(l.name.replace(/ · .*$/, ''))} <b>${esc(it.v)}</b>${it.note ? ` <small style="color:#90a4ae">${esc(it.note)}</small>` : ''}</div>`).join('')).join('') : '<span style="color:#90a4ae">📏 거리 재기 도구로 두 점을 찍으세요 (잴 때마다 레이어가 하나씩 생김)</span>';
   }
   msg(t) { this.el.querySelector('.msg').textContent = t || ''; }
   preview(svg) { this.gTmp.innerHTML = svg || ''; }

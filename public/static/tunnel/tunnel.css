@@ -65,8 +65,8 @@ details.pmenu{position:relative}details.pmenu>summary{list-style:none;cursor:poi
 .pv #prtPbW{margin-top:6px}.pv #prtPbT{font-size:10.5px;font-weight:700;margin:0 0 2px}
 .pv #prtPb{width:100%;table-layout:fixed;border-collapse:collapse;font-size:8.5px;font-variant-numeric:tabular-nums;color:#111}.pv #prtPb th,.pv #prtPb td{border:1px solid #9aa5b3;padding:1px 2px;text-align:center;white-space:nowrap;overflow:hidden;background:#fff}.pv #prtPb th{width:52px;background:#eef2f7;text-align:left}.pv #prtPb tr.sta td{font-weight:700;background:#f4f6f9}
 .pv #prtPb .g{color:#2e6b22}.pv #prtPb .r{color:#c62828}.pv #prtPb .k{color:#8d5a3b}.pv #prtPb .pt{display:block;border-radius:2px;color:#fff;font-weight:700;text-shadow:0 0 2px #0008}
-.pv #prtHead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:12px;border-bottom:1.5px solid #333;padding:0 0 4px;margin-bottom:6px}.pv #prtHead b{font-size:15px}
-.pv #prtFoot{font-size:10px;color:#555;margin-top:4px;display:flex;justify-content:space-between}
+.pv #prtHead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:12px;border-bottom:1.5px solid #333;padding:0 0 4px;margin-bottom:6px;height:30px;box-sizing:border-box}.pv #prtHead b{font-size:15px}
+.pv #prtFoot{font-size:10px;color:#555;margin-top:6px;display:flex;justify-content:space-between;align-items:flex-end;height:30px;box-sizing:border-box}   /* 머리·발 높이를 같게 — 보기 화면 중심 = 인쇄 내용 가운데 */
 /* 🖼️ 인쇄 도곽 창 (frame.js) — 위 메뉴 고정 · 미리 보기는 남은 자리에 맞춤(스크롤 없음) · 오른쪽 ✏️ 도곽 글자 */
 dialog.fr-dlg{width:min(1320px,97vw);height:94vh;max-height:94vh;overflow:hidden;padding:10px 12px}dialog.fr-dlg[open]{display:flex}
 .fr-dlg form{display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;width:100%}.fr-dlg h3{margin:0}
@@ -412,3 +412,11 @@ dialog.msg-dlg{width:min(760px,calc(100vw - 24px))}.msg-list{max-height:min(64vh
 .svsh{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:600;color:#6a4b00;background:#fff3cd;border:1px solid #e6c870;border-radius:5px;padding:0 5px;margin-right:4px;cursor:pointer}
 html[data-theme=dark] .svsh{color:#ffd77a;background:#3a2f12;border-color:#7a6428}
 table.sv-cmp{border-collapse:collapse;margin-top:4px;font-size:11.5px}table.sv-cmp td,table.sv-cmp th{border:1px solid var(--line);padding:1px 6px;text-align:right!important}table.sv-cmp td:first-child,table.sv-cmp th:first-child{text-align:left!important}
+
+/* 🪟 PC 닫기 창 (closebox.js) */
+dialog.dk-close{width:min(440px,94vw);padding:0;border-radius:12px;overflow:hidden}
+.dk-cl-b{display:flex;gap:14px;align-items:flex-start;padding:20px 20px 10px}.dk-cl-b b{font-size:16px}.dk-cl-b .hint{margin:6px 0 0;line-height:1.5}
+.dk-cl-i{font-size:30px;line-height:1;flex:none;width:46px;height:46px;border-radius:12px;display:grid;place-items:center;background:var(--card2)}
+.dk-cl-f{display:flex;gap:6px;justify-content:flex-end;padding:12px 16px 16px}
+.dk-cl-f .dk-cl-x{color:#c62828;border-color:#e8b4b4}.dk-cl-f .dk-cl-x:hover{background:#fdecea}
+html[data-theme=dark] .dk-cl-f .dk-cl-x{color:#ff8a80;border-color:#7a3b3b}html[data-theme=dark] .dk-cl-f .dk-cl-x:hover{background:#3a2222}

@@ -22,7 +22,7 @@ gui = ["dep:tauri", "dep:tauri-build", "dep:rfd"]   # 끄면(--no-default-featur
 tauri-build = { version = "2", features = [], optional = true }
 
 [dependencies]
-tauri = { version = "2", features = [], optional = true }
+tauri = { version = "2", features = ["tray-icon"], optional = true }   # 🔔 트레이로 이동
 rfd = { version = "0.15", optional = true, default-features = false, features = ["common-controls-v6"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "process", "sync", "time", "io-util", "signal"] }
 axum = { version = "0.8", default-features = false, features = ["tokio", "http1", "json", "query"] }

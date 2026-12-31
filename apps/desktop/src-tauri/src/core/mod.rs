@@ -8,7 +8,7 @@ pub mod update;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-pub struct Cfg { pub www: PathBuf, pub engine: PathBuf, pub data: PathBuf, pub port: u16, pub picker: Option<api::Picker> }
+pub struct Cfg { pub www: PathBuf, pub engine: PathBuf, pub data: PathBuf, pub port: u16, pub picker: Option<api::Picker>, pub win: Option<api::WinCb> }
 pub struct Running { pub port: u16, pub app: Arc<api::App>, pub engine: engine::Engine }
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -17,7 +17,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub async fn start_updated(c: Cfg, check: bool, note: impl FnMut(&str)) -> (Result<Running, String>, update::Report) {
     let rep = if check { update::run(&c.www, &c.engine, &c.data, note).await } else { update::Report { state: "skip".into(), ..Default::default() } };
     let (www, engine, data) = (c.www.clone(), c.engine.clone(), c.data.clone());
-    let c2 = Cfg { www: c.www.clone(), engine: c.engine.clone(), data: c.data.clone(), port: c.port, picker: c.picker.clone() };
+    let c2 = Cfg { www: c.www.clone(), engine: c.engine.clone(), data: c.data.clone(), port: c.port, picker: c.picker.clone(), win: c.win.clone() };
     match start(c).await {
         Err(e) if rep.state == "updated" => {
             let n = update::rollback(&www, &engine, &data);
@@ -38,7 +38,7 @@ pub async fn start(c: Cfg) -> Result<Running, String> {
     let http = reqwest::Client::builder().no_proxy().pool_max_idle_per_host(16).build().map_err(|e| e.to_string())?;
     let app = Arc::new(api::App {
         db, eng: sync::Eng { base: format!("http://127.0.0.1:{}", eng.port), http }, www: c.www, port, version: VERSION.into(),
-        sync: Mutex::new(Default::default()), syncing: tokio::sync::Mutex::new(()), picker: c.picker,
+        sync: Mutex::new(Default::default()), syncing: tokio::sync::Mutex::new(()), picker: c.picker, win: c.win,
         web: reqwest::Client::builder().user_agent(concat!("tunnel-desktop/", env!("CARGO_PKG_VERSION"))).build().map_err(|e| e.to_string())?,
     });
     let r = api::router(app.clone());

@@ -77,7 +77,7 @@ export function captureView(ctx) {
     }
   }
   const layers = [{ id: 'bg', name: '배경 (터널 면·지형·지도 사진)', kind: 'raster', color: '#9e9e9e', visible: true, items: [] }, ...groups.values(), lead, T,
-    { id: 'draw', name: '그리기', kind: 'draw', color: '#e53935', visible: true, items: [] }, { id: 'meas', name: '거리 재기', kind: 'draw', color: '#1565c0', visible: true, items: [] }]
+    { id: 'draw', name: '그리기', kind: 'draw', color: '#e53935', visible: true, items: [] }]   // 📏 거리 재기 레이어는 잴 때마다 하나씩 생김 (tools/measure.js)
     .filter(l => l.kind !== 'vec' || l.items.length);
   return { w: W, h: H, bg, bgErase: [], layers, crop: null, geo, mode: ctx.mode, title: ctx.title || '', at: new Date().toISOString() };
 }

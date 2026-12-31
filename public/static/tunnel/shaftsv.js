@@ -2,7 +2,7 @@
    서버 tpf_shaft.py 가 읽은 값 x.shaft = { N, E, bot, top, depth, segs:[{pat, el0, el1, len, Rex, Rin}] (아래→위), Din, Dex, arcChk }
    맞추기: 도면 부속 중 수직구·작업구·환기구·연직갱의 중심(접속부 평면 경로 · 횡갱 길이·방향으로 계산)이 측량 중심에서 30m 안인 것 중 가장 가까운 것
            → 그 수직구의 중심·바닥 EL·상단 EL·내경·지보패턴 구간을 측량 값으로 (도면 값은 a.sv.dwg 에 남겨 정보창에서 비교)
-   없으면: 측량 값만으로 수직구 하나를 더함(본선 가장 가까운 측점 · 횡갱 없음) — 도면 근거 없는 값은 만들지 않음 */
+   없으면: 측량 값만으로 수직구 하나를 더함(본선 가장 가까운 측점 · 횡갱 없음) — 도면 근거 없는 값은 만들지 않음 · 보기 구간(M.r0~r1) 밖이면 안 그림 */
 export const isShaft = x => !!x && x.kind === 'shaft' && !!x.shaft;
 const SHK = /수직구|작업구|환기구|연직갱/;
 const MATCH = 30;   // m — 도면 수직구 중심과 측량 중심이 이 안이면 같은 수직구
@@ -46,6 +46,7 @@ export function apply(M, list, C) {
       C.msg.push(`<div class="o">🏗️ 수직구 측량데이터 적용: <b>${C.esc(a.name)}</b> ← ${C.esc(x.name)} — 중심이 도면과 ${r3(best.d)}m · 바닥 EL ${r3(t.bot)}${dif(t.bot, sv.dwg.bot)} · 상단 EL ${r3(t.top)}${dif(t.top, sv.dwg.top)}${t.Din ? ` · 내경 ${r3(t.Din)}${dif(t.Din, sv.dwg.D)}` : ''}</div>`);
     } else {
       const p = C.proj(t.N, t.E);
+      if (p && isFinite(p.s) && isFinite(M.r0) && (p.s < M.r0 || p.s > M.r1)) continue;   // 보기 구간 밖 — 도면 수직구도 안 그리는 곳이므로 측량 것도 안 그림 (구간 밖이라 못 맞춘 것을 '도면 없음'으로 따로 그리던 것)
       if (!p || !isFinite(p.s) || p.d > 3000) { C.msg.push(`<div class="e">⚠️ 수직구 측량데이터 ${C.esc(x.name)}: 선형에서 너무 멀어(${p ? r3(p.d) + 'm' : '투영 실패'}) 적용하지 못했습니다.</div>`); continue; }
       M.acc.push({ name: `${nm} (측량)`, s: p.s, kind: '수직구', D: t.Din || NaN, Lh: 0, side: 0, sideTxt: '', aw: NaN, ah: NaN, bot: t.bot, top: t.top, bnd: NaN, pat: '',
         unk: { D: !t.Din }, sv, svC: { N: t.N, E: t.E }, svOnly: true });

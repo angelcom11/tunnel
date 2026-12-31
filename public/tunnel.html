@@ -122,14 +122,14 @@
     <button class="btn" id="csv" hidden>⬇️ CSV 내보내기</button></div>
     <div class="tw"><table id="coTbl"></table></div></div>
 </dialog>
-<dialog id="vsDlg" class="dlg vs-dlg" aria-label="보기 설정"><div class="dlgH"><b>⚙️ 보기 설정</b><span class="hint">바꾸면 보기 화면에 바로 반영됩니다</span><span style="flex:1"></span><button class="btn" id="vsX" type="button">✖ 닫기</button></div>
+<dialog id="vsDlg" class="dlg vs-dlg" aria-label="보기 설정"><div class="dlgH"><b>⚙️ 보기 설정</b><span class="hint">바꾸면 바로 반영되고, 다음에 열 때도 그대로 적용됩니다</span><span style="flex:1"></span><button class="btn" id="vsX" type="button">✖ 닫기</button></div>
     <div class="vs-grid"><input type="checkbox" id="colRock" hidden><input type="checkbox" id="digLink" hidden>
       <fieldset class="vs-sec"><legend>🏷️ 표시</legend>
         <div class="vs-row"><label class="f" title="측점 라벨"><input type="checkbox" id="showLbl" checked> 측점</label></div>
         <div class="vs-row"><label class="f" title="작업구·환기구·정거장 등 부속 이름표(평면·3D 이름표와 종단 깃발)"><input type="checkbox" id="showAcc" checked> 부속 이름</label></div>
         <div class="vs-row"><label class="f" title="지표면(GL)"><input type="checkbox" id="showGnd" checked> 지표면</label><span class="vs-sl" title="지표면·지도·지적도를 얼마나 진하게 보일지 — 낮추면 밑의 터널·구조물이 비쳐 보입니다"><input type="range" id="gndOp" min="0" max="100" step="5" value="100" style="width:96px"><span id="gndOpV" style="font-size:11px;min-width:32px">100%</span></span></div>
         <div class="vs-row"><label class="f" title="보기 화면 아래 가운데의 돌리기 버튼(↶ ⤒ 🧭 ⤓ ↷)과 🔍 줌 막대를 보이거나 숨김 — 숨겨도 마우스 휠·키보드 화살표는 그대로"><input type="checkbox" id="showNav" checked> 🕹️ 네비 버튼</label></div>
-        <div class="vs-row"><label class="f" title="종단 자료(측점·지반고·계획고·토피·지보패턴·적용단면·경사·암반등급)를 보기창 안 아래에도 띠로 겹쳐 그림 — 같은 자료는 보기창 밑 📈 종단 자료 표에 늘 나오므로 기본은 끔"><input type="checkbox" id="showBand"> 종단 자료 띠(보기 안)</label></div>
+        <div class="vs-row"><label class="f" title="📈 종단 보기에서 종단 자료(측점·지반고·계획고·토피·지보패턴·적용단면·경사·암반등급)를 보기창 안 아래에 띠로 그리고, 보기 밑 종단 자료 표는 감춥니다 (같은 자료) — 끄면 보기 밑 표로"><input type="checkbox" id="showBand"> 🧭 종단자료 네비</label></div>
         <div class="vs-row"><label class="f" title="종단 보기 수직(측점)·수평(표고) 그리드"><input type="checkbox" id="showGrid" checked> 그리드</label></div>
         <div class="vs-row"><label class="f" title="보기 창 오른쪽 위 범례 (📈 종단 보기에서는 숨김 — 지보패턴·암반등급 색은 밑 종단 자료 표에)"><input type="checkbox" id="showLeg" checked> 범례</label></div>
         <div class="vs-row"><label class="f" title="📍 현장측량좌표 기준점을 보기 화면에 표시"><input type="checkbox" id="showCp" checked> 📍 기준점</label></div>

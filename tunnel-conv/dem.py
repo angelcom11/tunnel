@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """⛰️ 정밀 지형(수치표고) 만들기 — 올린 파일(압축 포함)이나 브이월드 DEM API → 선형 둘레 격자(Float32, 북→남 줄, 동쪽 x)
+GDAL: 서버(도커)는 gdalinfo·gdalwarp 명령 · PC 판(Windows)은 명령이 없어 rasterio(GDAL 을 품은 휠)로 같은 일 (_cli() 로 고름)
 
 파일: .zip(안의 zip도 풂) · GeoTIFF(.tif) · ERDAS(.img, 국토지리정보원 공개 DEM) · ESRI ASCII(.asc) · x y z 글자(.txt/.xyz/.csv) 등 GDAL이 읽는 것
   좌표계가 적힌 래스터는 도면 좌표계(EPSG:crs)로 바꿔 넣고, 좌표계가 없는 것(asc·xyz)은 도면과 같은 TM 좌표로 봄
@@ -44,7 +45,47 @@ def unpack(src, dst, depth=0, log=print):
     return [src]
 
 
+_CLI = None
+
+
+def _cli():
+    """GDAL 명령(gdalinfo·gdalwarp·gdal_translate)이 있는지 — 서버(도커)는 있음, PC 판(Windows)은 없어서 rasterio(GDAL 을 품은 휠)로 같은 일을 함"""
+    global _CLI
+    if _CLI is None:
+        _CLI = all(shutil.which(c) for c in ('gdalinfo', 'gdalwarp', 'gdal_translate'))
+    return _CLI
+
+
+def _rio():
+    try:
+        import rasterio, rasterio.warp  # noqa: F401  (PC 판 꾸러미)
+        return rasterio
+    except Exception:
+        return None
+
+
+def _info_rio(p):
+    rio = _rio()
+    if rio is None: return None
+    import warnings
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            with rio.open(p) as ds:
+                t, crs = ds.transform, ds.crs
+                gt = None if t.is_identity else [t.c, t.a, t.b, t.f, t.d, t.e]   # gdalinfo 도 좌표가 없으면 geoTransform 을 안 줌
+                return {'gt': gt, 'srs': bool(crs), 'geo': bool(crs and crs.is_geographic), 'size': [ds.width, ds.height], 'driver': ds.driver}
+    except Exception:
+        return None
+
+
+def has_engine():
+    """정밀 지형 파일을 읽을 수 있는지 (GDAL 명령 또는 rasterio)"""
+    return _cli() or _rio() is not None
+
+
 def _info(p):
+    if not _cli(): return _info_rio(p)
     try:
         j = json.loads(_run(['gdalinfo', '-json', p], 120))
     except Exception:
@@ -85,7 +126,31 @@ def _grid(bbox, cell, pad):
     return dict(x0=E0, y1=N0 + ny * c, cell=c, nx=nx, ny=ny)
 
 
+def _warp_rio(paths, crs, G, s_srs):
+    """gdalwarp 과 같은 일 (rasterio): 도면 좌표계 격자(G)로 겹선형 다시 뜨기 · 앞 파일이 채운 칸은 그대로(뒤 파일은 빈 칸만) — gdalwarp 은 뒤 파일이 덮지만 겹치는 곳은 같은 지형이라 값 차이는 다시 뜨기 오차 정도"""
+    rio = _rio()
+    if rio is None: raise RuntimeError('정밀 지형 파일을 읽을 GDAL(또는 rasterio)이 없습니다.')
+    from rasterio.warp import reproject, Resampling
+    from rasterio.transform import from_origin
+    from rasterio.crs import CRS
+    import warnings
+    dst_t, dst_c = from_origin(G['x0'], G['y1'], G['cell'], G['cell']), CRS.from_epsg(int(crs))
+    Z = np.full((G['ny'], G['nx']), np.nan, dtype=np.float32)
+    for p in paths:
+        a = np.full_like(Z, np.nan)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            with rio.open(p) as ds:
+                src_c = CRS.from_epsg(int(s_srs)) if s_srs else ds.crs
+                reproject(rio.band(ds, 1), a, src_transform=ds.transform, src_crs=src_c, src_nodata=ds.nodata, dst_transform=dst_t, dst_crs=dst_c, dst_nodata=np.nan,
+                          resampling=Resampling.bilinear, num_threads=2, warp_mem_limit=512)
+        a = np.where(a <= -9999, np.nan, a)
+        m = np.isfinite(a) & ~np.isfinite(Z); Z[m] = a[m]
+    return Z
+
+
 def _warp(paths, crs, G, s_srs, tmp, tag):
+    if not _cli(): return _warp_rio(paths, crs, G, s_srs)
     out = os.path.join(tmp, f'w_{tag}.tif')
     cmd = ['gdalwarp', '-q', '-overwrite', '-t_srs', f'EPSG:{crs}', '-te', str(G['x0']), str(G['y1'] - G['ny'] * G['cell']), str(G['x0'] + G['nx'] * G['cell']), str(G['y1']),
            '-ts', str(G['nx']), str(G['ny']), '-r', 'bilinear', '-ot', 'Float32', '-dstnodata', '-99999', '-of', 'GTiff', '-wm', '512', '-multi']

@@ -8,7 +8,8 @@ fn main() {
     if std::env::args().any(|a| a == "--headless") || cfg!(not(feature = "gui")) {
         let here = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
         let cfg = core::Cfg { www: arg("--www").map(Into::into).unwrap_or(here.join("www")), engine: arg("--engine").map(Into::into).unwrap_or(here.join("engine")),
-            data: arg("--data").map(Into::into).unwrap_or(here.join("data")), port: arg("--port").and_then(|p| p.parse().ok()).unwrap_or(0), picker: None };
+            data: arg("--data").map(Into::into).unwrap_or(here.join("data")), port: arg("--port").and_then(|p| p.parse().ok()).unwrap_or(0), picker: None,
+            win: Some(std::sync::Arc::new(|a: &str| println!("WINDOW {a}"))) };   // 창 없는 판: 닫기 창 단추는 기록만 (시험용)
         let rt = tokio::runtime::Runtime::new().expect("tokio");
         rt.block_on(async move {
             let check = std::env::var_os("TUNNEL_UPDATE_URL").is_some();   // 창 없는 판(시험·CI)은 주소를 줄 때만 업데이트 확인

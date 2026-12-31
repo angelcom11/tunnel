@@ -184,6 +184,24 @@ def main():
         s, f = req('/api/tunnel/files'); ck('목록 비었음', f['files'] == [])
         ck('원본 파일 그대로', sorted(os.path.join(r, x) for r, _, F in os.walk(SAMPLE) for x in F if not x.startswith(('.', '~$'))) == sorted(files))
         s, b = req('/api/tunnel-mapkeys'); ck('설정(DB) 읽기', s == 200 and b == {'vworld': False, 'domain': ''})
+        # ⛰️ 정밀 지형 파일 (PC 판 Windows = rasterio, 서버·리눅스 시험 = GDAL 명령) — ESRI ASCII 격자 하나 올려 만들기
+        nx_, ny_ = 40, 30; asc = f'ncols {nx_}\nnrows {ny_}\nxllcorner 200000\nyllcorner 550000\ncellsize 5\nNODATA_value -9999\n' + '\n'.join(' '.join(f'{50 + 0.1 * i + 0.05 * j:.2f}' for i in range(nx_)) for j in range(ny_)) + '\n'
+        ab = asc.encode()
+        r = urllib.request.Request(base + f'/api/tunnel/dem/up?name=t.asc&off=0&total={len(ab)}', data=ab, method='PUT', headers={'X-Requested-With': 'fetch', 'Content-Type': 'application/octet-stream'})
+        try:
+            with urllib.request.urlopen(r, timeout=60) as x: su = x.status
+        except urllib.error.HTTPError as e: su = e.code
+        s, b = req('/api/tunnel/dem/build', 'POST', {'crs': 5186, 'bbox': [200020, 550020, 200150, 550120], 'name': 't.asc'})
+        j = {}
+        for _ in range(240):
+            _, j = req('/api/tunnel/dem/job')
+            if j.get('state') in ('done', 'error'): break
+            time.sleep(0.5)
+        _, dm = req('/api/tunnel/dem')
+        ck('⛰️ 정밀 지형 파일(ASC) 읽어 만들기', su == 200 and s == 202 and j.get('state') == 'done' and dm.get('zmin') is not None and 49 < dm['zmin'] < 51, f"{su} {s} {j.get('state')} {j.get('msg')} z={dm.get('zmin')}~{dm.get('zmax')}")
+        # 🪟 닫기 창 단추 → 창 있는 판에 알림 (창 없는 판은 기록만)
+        s, b = req('/api/desktop/window', 'POST', {'act': 'cancel'}); s2, _ = req('/api/desktop/window', 'POST', {'act': 'rm -rf'})
+        ck('🪟 닫기 창 단추 받기 · 잘못된 값 거절', s == 200 and b.get('ok') and s2 == 400, (s, s2))
     finally:
         p.terminate()
         try: p.wait(10)

@@ -12,10 +12,8 @@ export async function openEditor(ctx) {
   if (!TOOLS.size) throw new Error('편집 기능을 읽지 못했습니다');
   const doc = captureView(ctx);
   const ed = new Editor(doc);
-  ed.pick3d = ctx.pick3dDoc || null;
+  ed.pick3d = ctx.pick3dDoc || null; ed.plane3d = ctx.plane3dDoc || null;   // 3D 거리 재기: 물체 위 · 수평면
   await ed.open();
-  window.__tunnelEditor = ed;   // 점검·확장용 (열린 편집 창)
-  ed.onclose = () => { if (window.__tunnelEditor === ed) window.__tunnelEditor = null; };
   return ed;
 }
 export { registerTool, registerExporter } from './core.js';

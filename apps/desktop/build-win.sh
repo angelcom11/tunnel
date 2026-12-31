@@ -17,6 +17,7 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) NATIVE=1 ;; *) NATIVE=0 ;; esac
 PY=${PY:-$(command -v python3 || command -v python)}
 PIPS="ezdxf==1.4.5 shapely==2.2.0 pyproj==3.8.0 trimesh==5.2.6 numpy==2.6.0 mapbox-earcut==2.1.0 openpyxl==3.1.5 xlrd==2.0.2 pdfplumber==0.11.11 olefile==0.47 defusedxml==0.7.1"   # tunnel-conv/Dockerfile 과 같은 판
 grep -q "pip install --no-cache-dir $PIPS" "$R/tunnel-conv/Dockerfile" || { echo "❌ 패키지 판이 tunnel-conv/Dockerfile 과 다릅니다 — 두 곳을 같이 고치세요"; exit 1; }
+PIPS_PC="rasterio==1.5.2"   # ⛰️ PC 판만: 정밀 지형(공공 DEM .img·GeoTIFF·ASC) 읽기·좌표 맞추기 — 서버는 GDAL 명령(gdalwarp)을 쓰고, Windows 에는 그 명령이 없어 GDAL 을 품은 휠로 같은 일 (tunnel-conv/dem.py _cli)
 mkdir -p "$DL"
 get() { [ -s "$DL/$2" ] || "$PY" -c "import sys,urllib.request,shutil;r=urllib.request.urlopen(sys.argv[1],timeout=300);shutil.copyfileobj(r,open(sys.argv[2],'wb'))" "$1" "$DL/$2"; }
 unz() { "$PY" -c "import zipfile,sys;zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$1" "$2"; }
@@ -31,7 +32,7 @@ printf 'python313.zip\r\n.\r\nLib\\site-packages\r\nimport site\r\n' > "$PTH"
 echo "② 패키지 (win_amd64 휠)"
 "$PY" -m pip --version >/dev/null 2>&1 || (apt-get -qq update && apt-get -qq install -y python3-pip >/dev/null)
 "$PY" -m pip install -q --disable-pip-version-check $([ $NATIVE = 0 ] && echo --break-system-packages) --platform win_amd64 --python-version 3.13 --implementation cp --only-binary=:all: \
-  --target "$E/python/Lib/site-packages" $PIPS
+  --target "$E/python/Lib/site-packages" $PIPS $PIPS_PC
 find "$E/python/Lib/site-packages" -name '__pycache__' -prune -exec rm -rf {} + ; find "$E/python/Lib/site-packages" -path '*/tests' -prune -exec rm -rf {} + 2>/dev/null || true
 
 echo "③ LibreDWG $LDWG (dwg2dxf.exe)"

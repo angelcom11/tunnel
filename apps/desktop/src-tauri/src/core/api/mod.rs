@@ -21,10 +21,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 pub type Picker = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+/// 🪟 창 다루기 (창 있는 판만): "exit" 종료 · "tray" 트레이로 · "cancel" 취소 · "shown" 화면이 닫기 창을 띄웠음
+pub type WinCb = Arc<dyn Fn(&str) + Send + Sync>;
 
 pub struct App {
     pub db: Db, pub eng: Eng, pub www: PathBuf, pub port: u16, pub version: String,
-    pub sync: Mutex<Status>, pub syncing: tokio::sync::Mutex<()>, pub picker: Option<Picker>, pub web: reqwest::Client,
+    pub sync: Mutex<Status>, pub syncing: tokio::sync::Mutex<()>, pub picker: Option<Picker>, pub win: Option<WinCb>, pub web: reqwest::Client,
 }
 pub(crate) type S = State<Arc<App>>;
 
@@ -49,6 +51,7 @@ pub fn router(a: Arc<App>) -> Router {
         .route("/api/desktop/folders", get(folders::folders).post(folders::folder_add))
         .route("/api/desktop/folders/pick", post(folders::folder_pick))
         .route("/api/desktop/folders/{id}", axum::routing::delete(folders::folder_del))
+        .route("/api/desktop/window", post(window))
         .route("/api/desktop/sync", get(|s: S| async move { Json(s.sync.lock().unwrap().clone()) }).post(folders::sync_all))
         .nest_service("/static", tower::ServiceBuilder::new().layer(tower_http::set_header::SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"))).service(st))
         .fallback(|| async { err(StatusCode::NOT_FOUND, "PC 판에는 없는 기능입니다.") })
@@ -64,6 +67,13 @@ async fn guard(State(a): S, req: Request, next: Next) -> Response {
         return err(StatusCode::FORBIDDEN, "잘못된 요청입니다.");
     }
     next.run(req).await
+}
+
+/// 🪟 닫기 창의 고른 단추 → 창 있는 판에 알림 {act: exit|tray|cancel|shown}
+async fn window(State(a): S, Json(b): Json<Value>) -> Response {
+    let act = b["act"].as_str().unwrap_or("");
+    if !["exit", "tray", "cancel", "shown"].contains(&act) { return err(StatusCode::BAD_REQUEST, "잘못된 요청입니다."); }
+    match &a.win { Some(f) => { f(act); Json(json!({ "ok": true })).into_response() } None => err(StatusCode::NOT_IMPLEMENTED, "창이 없는 판입니다.") }
 }
 
 pub(crate) async fn file(p: &std::path::Path, ct: &'static str) -> Response {

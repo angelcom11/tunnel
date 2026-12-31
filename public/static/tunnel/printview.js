@@ -16,7 +16,8 @@ export function mount(C) {
     // 종단 보기: 지금 화면에 보이는 구간의 종단 자료 표(아래 📈 종단 자료와 같은 칸)를 같이 인쇄
     let pbHtml = '';
     const maxC = Math.max(8, Math.floor((W - 56) / 40));
-    if (C.camMode === 'side' && $('pbTbl') && C.PBS.length) { try { bandOut(); } catch { /* 표 없음 */ }
+    if (C.camMode === 'side' && !$('showBand').checked && $('pbTbl') && C.PBS.length) {   // 🧭 종단자료 네비를 켰으면 보기 안 띠가 그대로 찍히므로 표는 안 붙임
+      try { bandOut(); } catch { /* 표 없음 */ }
       let sa = staAtX(-1), sb = staAtX(1); if (sa > sb) [sa, sb] = [sb, sa];
       let idx = C.PBS.map((s, i) => s >= sa - 1e-6 && s <= sb + 1e-6 ? i : -1).filter(i => i >= 0);
       if (idx.length > maxC) { const st = Math.ceil(idx.length / maxC); idx = idx.filter((_, j) => j % st === 0); }
@@ -32,7 +33,7 @@ export function mount(C) {
     const cl = view.cloneNode(true);
     els.forEach((e, i) => old[i] === null ? e.removeAttribute('style') : e.setAttribute('style', old[i]));
     [...cl.querySelectorAll('canvas')].forEach((c, i) => { const im = document.createElement('img'); im.alt = ''; im.src = cv[i] ? cv[i].u : ''; im.style.cssText = (cv[i] ? cv[i].css : '') + ';visibility:visible'; c.replaceWith(im); });
-    cl.querySelectorAll('#mouseInfo,#miniBtn,#pick,.vbtns,#prtImg').forEach(e => e.remove());
+    cl.querySelectorAll('#mouseInfo,#miniBtn,#pick,.vbtns,#prtImg,#rotPad,#navH,[hidden]').forEach(e => e.remove());   // 🕹️ 돌리기 버튼·줌 막대·숨은 것은 인쇄에서 뺌
     cl.style.width = W + 'px'; cl.style.height = H + 'px'; cl.style.position = 'relative'; cl.style.transform = 'none'; cl.style.translate = 'none';
     const mode = { '3d': '🧊 3D', top: '🗺️ 평면', side: '📈 종단', near: '🔍 가까이' }[C.camMode] || C.camMode;
     const where = [C.ME && C.ME.site ? C.ME.site.name : '', C.PROJ ? '프로젝트 ' + pjName(C.PROJ) : ''].filter(Boolean).join(' · ');

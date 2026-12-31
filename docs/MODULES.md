@@ -99,6 +99,7 @@
 | `align.js` | 선형 계산 (평면 IP·좌표표, 종단 VIP·종단곡선, DXF 읽기). 의존성 없음. | ✅ | ✅ | app.js |
 | `app.js` | 🚇 터널관리 — 화면 본체 (tunnel.html 에서 불러옴) | ✅ | ✅ | public/tunnel.html |
 | `auxstd.js` | 🧱 부속 구조물 표준도 — 도면(tunnel-conv dx_auxstd)에서 읽은 횡갱·수직구·부대터널·정거장 환기구·방향전환소 단면과 지보패턴 | ✅ | ✅ | app.js · station.js |
+| `closebox.js` | 🪟 PC 판 닫기 창 — 창의 ✕ 를 누르면 Rust 뼈대가 window.TunnelDesk.askClose() 를 부름 | ✅ | ✅ | desktop.js |
 | `desktop.js` | 💻 터널관리 PC(자체실행판) — /api/me 의 desktop 이 있으면 켜짐 (서버판에서는 아무것도 안 함) | — (켜지지 않음) | ✅ 로그인·현장 숨김 · 🔗 폴더 연결 | app.js |
 | `dragwin.js` | 🖐 창 끌어 옮기기 — 모든 <dialog> 의 머리(제목 줄)를 마우스·손가락으로 잡고 끌면 창이 따라 움직임 | ✅ | ✅ | app.js |
 | `edit/capture.js` | ✏️ 편집 — 보기 화면 뜨기(capture) | ✅ | ✅ | edit/index.js |
@@ -108,7 +109,7 @@
 | `edit/plugins.js` | ✏️ 편집 기능 목록 — 여기에 모듈 경로를 넣고 빼면 기능이 붙고 빠짐. | ✅ | ✅ | edit/index.js |
 | `edit/tools/draw.js` | ✏️ 편집 도구 — 이동·자르기·그리기(선·사각형·원·화살표·자유선·글자) | ✅ | ✅ | edit/plugins.js |
 | `edit/tools/erase.js` | ✏️ 편집 도구 — 지우기 | ✅ | ✅ | edit/export/files.js · edit/plugins.js |
-| `edit/tools/measure.js` | ✏️ 편집 도구 — 거리 재기 | ✅ | ✅ | edit/plugins.js |
+| `edit/tools/measure.js` | ✏️ 편집 도구 — 거리 재기 (잴 때마다 레이어 하나: 📏 거리 1, 📏 거리 2 … — 레이어마다 보이기·지우기 따로) | ✅ | ✅ | edit/plugins.js |
 | `export3d.js` | 🧊 3D·지도 파일 내보내기 — 도면 서비스 /export (Trimesh 메시 · pyproj 좌표계) | ✅ | ✅ | app.js |
 | `frame.js` | 🖼️ 인쇄 도곽 — 모든 🖨️ 인쇄가 이 모듈을 거침: 도곽 고르기 창(미리 보기 = 실제 인쇄 그대로) → 인쇄 | ✅ | ✅ | app.js · edit/export/files.js · gendraw.js · printview.js |
 | `gendraw.js` | 📄 터널 일반도: 시점~종점을 분할 간격으로 나눠 장마다 평면·종단·종단 자료·주요 구조물·터널 표준단면 | ✅ | ✅ | app.js |
@@ -121,6 +122,7 @@
 | `printview.js` | 🖨️ 보기 화면 그대로 인쇄 | ✅ | ✅ | app.js |
 | `progress.js` | ⏳ 진행률 창 — 도면 불러오기(올리기)와 ⚙️ 변환 및 추출 진행 상황 | ✅ 올리기 진행 | ✅ 폴더에서 불러온 뒤 변환 진행 | app.js |
 | `qty.js` | 📊 구간별 지보 수량 | ✅ | ✅ | app.js |
+| `resume.js` | ⏮️ 마지막 작업 자리에서 시작 — 현장·프로젝트마다 마지막 보기(3D·평면·종단·가까이) · 구간(vFrom~vTo) · 카메라 자리를 적어 두고, | ✅ | ✅ | app.js |
 | `rgpu.js` | 🖥️ 그리기 장치 고르기 — 이 기기 그래픽 카드(고성능·절전) 또는 서버 그래픽 카드(tunnel-render, NVIDIA) | ✅ | ✅ 이 기기 GPU 만 (서버 GPU 없음) | app.js |
 | `sdraw.js` | 🏗️ 구조물 도면 — 중심선형 없이 읽은 일반도·구조도 (tunnel-conv dx_sdraw) | ✅ | ✅ | app.js |
 | `shaftsv.js` | 🏗️ 측량데이터 수직구(TPF 종류 2) — 목록 글자 · 적용 켜고 끄기 · 도면 수직구에 맞춰 3D·정보창에 적용 | ✅ | ✅ | app.js |
@@ -130,6 +132,7 @@
 | `toast.js` | 🔔 알림 — 화면 아래 가운데에 잠깐 떴다 사라지는 글 (창을 막는 alert 대신) | ✅ | ✅ | app.js · frame.js · gendraw.js · iconpick.js · printview.js · unrec.js · xlimport.js |
 | `unrec.js` | 🚫 인식불가도면 — 불러온 도면 중 3D·표에 쓰는 값을 하나도 못 읽은 도면(완료인데 종류 없음)과 변환·읽기 오류 난 도면만 모아 | ✅ | ✅ | app.js |
 | `updcheck.js` | 🔄 켤 때 모듈 업데이트 확인 — 서버의 모듈 목록(modules.json)을 지난번 이 브라우저(또는 PC 창)가 본 목록과 비교 | ✅ | ✅ | app.js |
+| `viewprefs.js` | ⚙️ 보기 설정 기억 — 보기 설정 창(#vsDlg)의 체크·막대·고르기를 바꾸면 이 브라우저(PC 판은 이 PC)에 적어 두고, 다음에 열 때 그대로 되살림 | ✅ | ✅ | app.js |
 | `xlimport.js` | ⑤ 선형 추가: 올린 도면·문서에서 가져오기 | ✅ | ✅ | app.js |
 
 ### 🐍 도면 엔진 — `tunnel-conv/` (웹 Docker · PC 내장 파이썬 같은 파일)

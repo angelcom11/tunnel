@@ -2,6 +2,7 @@
 // · 로그인·로그아웃·관리자·현장 고르기·🔗 굴착관리 연동 숨김
 // · 🔗 폴더 연결: 이 PC 폴더(하위 폴더 포함)의 도면·문서·측량 파일을 불러옴 — 바뀐 것만 다시, 원본 파일은 건드리지 않음
 //   불러온 도면은 '올림 완료' → ⚙️ 변환 및 추출을 눌러 시작 (서버판과 같은 규칙)
+import * as CB from './closebox.js';
 const $ = id => document.getElementById(id);
 const H = { 'X-Requested-With': 'fetch' };
 let U = null, done = false, poll = null;
@@ -9,7 +10,7 @@ let U = null, done = false, poll = null;
 export function mark(ME) {
   const on = !!(ME && ME.desktop);
   document.documentElement.classList.toggle('desk', on);
-  if (on) document.title = '터널관리 PC';
+  if (on) { document.title = '터널관리 PC'; CB.mount(); }   // 🪟 닫기 창 (종료 · 트레이로 이동 · 취소)
 }
 
 const j = async (u, o = {}) => { const r = await fetch(u, { ...o, headers: { ...H, ...(U.project() ? { 'X-Project': U.project() } : {}), ...(o.headers || {}) } });

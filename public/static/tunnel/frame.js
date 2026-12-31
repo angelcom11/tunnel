@@ -109,15 +109,17 @@ async function build(ifr, job, fr, paper) {
   const P = job.pages || [], L = withBand(layout(fr, paper, landOf(job)), fr, job), doc = ifr.contentDocument;
   doc.open(); doc.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(job.title || '터널관리 인쇄')}</title>${(job.links || []).map(h => `<link rel="stylesheet" href="${esc(h)}">`).join('')}<style>${pageCss(L, paper)}${job.css || ''}</style></head><body></body></html>`); doc.close();
   const B = doc.body, bw = L.box.w * MM, bh = L.box.h * MM;
+  const ms = doc.createElement('style'); ms.textContent = '.pg{display:block!important}'; doc.head.appendChild(ms);   // 만드는 동안은 모든 쪽을 보이게 — 화면 미리 보기는 지금 쪽(.cur)만 보여서, 숨긴 채 재면 크기가 0 (맞춤·쪽 나누기가 안 되고 잘려 찍혔음)
   const newPage = () => { B.insertAdjacentHTML('beforeend', pageShell(L, fr, job)); return B.lastElementChild.querySelector('.bx'); };
   for (const p of P) {
     if (p.svg) { const bx = newPage(); bx.innerHTML = p.svg; const s = bx.querySelector('svg'); if (s) svgFit(s); continue; }
     if (p.img) { const bx = newPage(); const im = doc.createElement('img'); im.src = p.img; bx.appendChild(im); continue; }
     if (p.html == null) continue;
-    if (p.fit) {   // 통째로 한 쪽에 줄여 맞춤 · 가운데
+    if (p.fit) {   // 통째로 한 쪽에 줄여 맞춤 · 내용 가운데 = 내용 자리 가운데 (보기 인쇄 = 보기 화면 중심이 도곽 가운데)
       const bx = newPage(), fl = doc.createElement('div'); fl.className = 'frc'; fl.innerHTML = p.html; bx.appendChild(fl);
       await loaded(doc);
-      const w = p.w || fl.scrollWidth, h = p.h || fl.scrollHeight, k = Math.min(bw / w, bh / h);
+      const w = p.w || fl.offsetWidth || fl.scrollWidth, h = p.h || fl.offsetHeight || fl.scrollHeight;
+      const k = w > 0 && h > 0 ? Math.min(bw / w, bh / h) : 1;
       fl.style.transform = `translate(${((bw - w * k) / 2).toFixed(1)}px,${((bh - h * k) / 2).toFixed(1)}px) scale(${k.toFixed(5)})`; continue;
     }
     // 이어 찍기: 폭이 넘치면 줄이고, 높이가 넘치면 다음 쪽 (표는 줄 단위, 머리 되풀이)
@@ -141,6 +143,7 @@ async function build(ifr, job, fr, paper) {
     }
   }
   await loaded(doc);
+  ms.remove();
   return B.children.length;
 }
 

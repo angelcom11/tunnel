@@ -22,7 +22,9 @@ import * as FRM from './frame.js';
 import * as LF from './listfit.js';
 import * as MSG from './msgbox.js';
 import * as SHV from './shaftsv.js';   // 🏗️ 측량데이터 수직구(TPF 종류 2) 적용
-import * as UPD from './updcheck.js';   // 🔄 켤 때 모듈 업데이트 확인   // ⚠️ 긴 오류 목록 → '오류 메시지를 확인하세요' 한 줄 + 창   // 📋 도면 파일·측량데이터 목록 = 2개씩 보이는 높이   // 🖼️ 인쇄 도곽 (모든 인쇄: 도곽 고르기·미리 보기)
+import * as UPD from './updcheck.js';   // 🔄 켤 때 모듈 업데이트 확인
+import * as VSP from './viewprefs.js';   // ⚙️ 보기 설정 기억
+import * as RSM from './resume.js';   // ⏮️ 마지막 작업 자리에서 시작   // ⚠️ 긴 오류 목록 → '오류 메시지를 확인하세요' 한 줄 + 창   // 📋 도면 파일·측량데이터 목록 = 2개씩 보이는 높이   // 🖼️ 인쇄 도곽 (모든 인쇄: 도곽 고르기·미리 보기)
 import * as ICO from './iconpick.js';   // 🎨 터널관리 아이콘 고르기
 import * as QTY from './qty.js';   // 📊 구간별 지보 수량
 import * as GDR from './gendraw.js';   // 📄 터널 일반도 (시점~종점을 장마다 평면·종단·자료·구조물·표준단면)
@@ -222,6 +224,8 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-1, 2, 1.2); scene.add(sun);
 const world = new THREE.Group(); scene.add(world);
 let moved = false;   // 사용자가 화면을 돌리기 전에는 창 크기가 바뀌면 다시 맞춤
+const RES = RSM.create({ $, camera, controls, getMode: () => camMode, setMode: m => { if (['3d', 'top', 'side', 'near'].includes(m)) camMode = m; },
+  key: () => (ME && ME.site ? ME.site.id : '') + '|' + PROJ, sig: () => M && M.plan ? `${M.plan.s0.toFixed(3)}~${M.plan.s1.toFixed(3)}` : '' });
 controls.addEventListener('start', () => { moved = true; });
 function resize() { const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return; inval(3); renderer.setSize(w, h); lr.setSize(w, h); if (M && M.thick) M.thick.material.resolution.set(w, h); if (M && M.gline) for (const l of M.gline.children) l.material.resolution.set(w, h); if (M && M.halo) M.halo.material.resolution.set(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); if (M && !moved) setCam(camMode); }
 new ResizeObserver(resize).observe(view); resize(); setTimeout(() => { try { viewFit(); } catch { /* 무시 */ } }, 0);
@@ -409,7 +413,7 @@ async function demLoad(force) { const k = String(PROJ || '') + '|' + (ME && ME.s
   try { const m = await API('/dem'); if (m && m.nx) { const r = await fetch('/api/tunnel/dem/bin', { headers: { 'X-Requested-With': 'fetch', ...(PROJ ? { 'X-Project': PROJ } : {}) } }); if (r.ok) DEMG = { ...m, z: new Float32Array(await r.arrayBuffer()) }; } } catch { /* 무시 */ }
   demUi(); }
 function demUi() { $('demInfo').textContent = DEMG ? `정밀 지형: ${DEMG.name || ''} · ${(+DEMG.cell).toFixed(1)}m 격자${DEMG.srcCell ? ' (원본 ' + DEMG.srcCell + 'm)' : ''}` : '';
-  $('demBtn').textContent = DEMG ? '🗑 정밀 지형' : '📥 정밀 지형'; $('demBtn').hidden = !canMgr() && !DEMG; $('demApi').hidden = !canMgr() || !MAPKEY.vworld; }
+  $('demBtn').textContent = DEMG ? '🗑 정밀 지형' : '📥 정밀 지형'; $('demBtn').hidden = !canMgr() && !DEMG; $('demApi').hidden = !canMgr() || (!MAPKEY.vworld && !(ME && ME.desktop)); }   // PC 판은 키가 없어도 단추를 보이고 누르면 🔑 키 넣기로
 function demAt(N, E) { const G = DEMG; if (!G) return NaN; const a = G.axis === 'ne' ? N : E, b = G.axis === 'ne' ? E : N, fx = (a - G.x0) / G.cell - .5, fy = (G.y1 - b) / G.cell - .5;
   const x0 = Math.floor(fx), y0 = Math.floor(fy); if (x0 < 0 || y0 < 0 || x0 + 1 >= G.nx || y0 + 1 >= G.ny) return NaN; const u = fx - x0, v = fy - y0, z = G.z, i = y0 * G.nx + x0;
   const p = z[i], q = z[i + 1], r = z[i + G.nx], s = z[i + G.nx + 1]; if (![p, q, r, s].every(Number.isFinite)) { const w = [p, q, r, s].filter(Number.isFinite); return w.length ? w[0] : NaN; }
@@ -444,7 +448,9 @@ $('demFile').onchange = async () => { const F = [...$('demFile').files]; if (!F.
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || '만들지 못했습니다');
     await demWait(name);
   } catch (e) { $('demInfo').textContent = '⚠️ ' + e.message; } finally { demBusy = false; } };
-$('demApi').onclick = async () => { if (demBusy) return; demBusy = true;
+$('demApi').onclick = async () => { if (demBusy) return;
+  if (!MAPKEY.vworld) { toastMsg('🔑 공공 DEM(브이월드)을 받으려면 먼저 브이월드 인증키를 넣어 주세요 (활용 API: 3D 지도 · WMS)'); if (!$('gmKey').hidden) $('gmKey').click(); return; }
+  demBusy = true;
   try { const a = demArea(); if (DEMG && !confirm(`지금 정밀 지형 '${DEMG.name}'을(를) 공공 DEM(브이월드)으로 바꿀까요?`)) return;
     $('demInfo').textContent = '⏳ 공공 DEM 요청 중…';
     const r = await fetch('/api/tunnel/dem/vworld', { method: 'POST', headers: { ...demH(), 'Content-Type': 'application/json' }, body: JSON.stringify(a) });
@@ -610,6 +616,7 @@ function drawGrid(fine, r0, r1, RL, px) {   // 종단 보기 그리드: 수직(�
 var building = false;   // var: 함수 선언보다 먼저 불려도 됨
 async function build() { building = true; try { return await build0(); } finally { building = false; } }
 async function build0() {
+  RES.pre();   // ⏮️ 이 프로젝트를 이번에 처음 그리면 지난번 구간·보기로
   const fromDrw = isDrwSet($('dataSet').value) && DRW, msg = [];
   try { SDW.mountCard($('sdCard'), fromDrw && DRW.model ? DRW.model.sdraws : null, { esc, API: (...a) => API(...a), proj: () => PROJ }); } catch (e) { console.warn('sdraw', e); }   // 선형이 없어도 보임
   let d = fromDrw ? DRW.model : getIn();
@@ -905,7 +912,7 @@ async function build0() {
   if (EQ) msg.push(`<div class="o">📏 파정 ${EQ.E.length}곳 — ` + EQ.E.map(e => `${A.fmtSta(e.bk, 3)} = ${A.fmtSta(e.ah, 3)} (${e.d > 0 ? '단절' : '중복'} ${f3(Math.abs(e.d), 3)}m, BP부터 ${f3(e.p - plan.s0, 3)}m)`).join(' · ') +
     ` · 실제 연장 ${f3(plan.s1 - plan.s0, 3)}m = 측점 차 ${f3(EQ.disp(plan.s1) - EQ.disp(plan.s0), 3)}m ${EQ.E.reduce((t, e) => t - e.d, 0) >= 0 ? '+' : '−'} ${f3(Math.abs(EQ.E.reduce((t, e) => t - e.d, 0)), 3)}m</div>`);
   if (RL <= 6000) plan.key.forEach(k => { if (!k.name || k.s < r0 || k.s > r1) return; const q = at(k.s); world.add(label(`${k.name} ${fmtS(k.s, 3)}`, 'key', P3(q.N, q.E, q.B - 3))); });
-  applyEx(); applyShow(); setCam(camMode);
+  applyEx(); applyShow(); setCam(camMode);   // ⏮️ 같은 선형이면 setCam 끝에서 지난번 카메라 자리
   $('landFill').onchange = () => { if (M.landFill) M.landFill.visible = $('landFill').checked && camMode !== 'side'; };
   // 범례
   const used = [...new Set(fine.map(q => q.pat).filter(Boolean))].sort();
@@ -1591,6 +1598,8 @@ function setCam(mode) {
       const shy = 2 * dist * Math.tan(vf) * (B / 2) / h; camera.position.y -= shy; controls.target.y -= shy; }
   }
   camera.near = dist / 1000; camera.far = dist * 20; camera.updateProjectionMatrix(); controls.update(); bandKey = '';
+  if (RES.post()) moved = true;   // ⏮️ 켤 때 되살린 카메라 자리 (사용자가 움직이기 전까지)
+  RES.soon();
 }
 /* ---------- 🏗️ 작업구 일반도: 평면도·단면도 그림 글자를 화면에서 아래 표 글자(12.5px)와 같은 크기로 (두 그림의 축척이 달라 글자 크기가 달라 보이던 것) ---------- */
 function wsFont() {
@@ -1685,10 +1694,13 @@ function edCtx() {
   } : null;
   const pick3dDoc = p => { const r = ray(p[0], p[1]); rc.ray.copy(r); const hit = rc.intersectObjects(world.children, true).find(h => h.object.isMesh && h.object.visible); if (!hit) return null;
     const l = world.worldToLocal(hit.point.clone()); return { x: l.x + O.E, y: l.y + M.base, z: O.N - l.z }; };
+  const midW = world.localToWorld(P3(mid.N, mid.E, mid.B + M.vc));
+  const plane3dDoc = (p, el) => { const r = ray(p[0], p[1]), y0 = el == null ? midW.y : world.localToWorld(new THREE.Vector3(0, el - M.base, 0)).y;   // 📏 물체 밖: 수평면 (EL 또는 터널 중심 높이)
+    const w = r.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y0), new THREE.Vector3()); if (!w) return null; const l = world.worldToLocal(w); return { x: l.x + O.E, y: l.y + M.base, z: O.N - l.z }; };
   const mode = { '3d': '🧊 3D', top: '🗺️ 평면', side: '📈 종단', near: '🔍 가까이' }[camMode] || camMode;
   return { THREE, renderer, scene, camera, world, lr, view, mode: camMode, title: `${mode} · ${fmtS(M.r0, 0)} ~ ${fmtS(M.r1, 0)}`,
     render: () => { controls.update(); renderer.render(scene, camera); lr.render(scene, camera); lblKey = ''; flagKey = ''; try { lblLayout(); flagLayout(); } catch { /* 무시 */ } },
-    toModel, pick3dDoc, layerName: edLayerName };
+    toModel, pick3dDoc, plane3dDoc, layerName: edLayerName };
 }
 $('edBtn').onclick = async () => {
   if (!M) { toast('먼저 선형을 그려 주세요.'); return; }
@@ -1787,7 +1799,7 @@ $('pbWrap').addEventListener('scroll', () => {
 }, { passive: true });
 function bandOut() {
   const box = $('pbOut');
-  if (!M || camMode !== 'side') { if (!box.hidden) { box.hidden = true; pbKey = ''; } return; }
+  if (!M || camMode !== 'side' || $('showBand').checked) { if (!box.hidden) { box.hidden = true; pbKey = ''; } return; }   // 🧭 종단자료 네비(보기 안 띠)를 켜면 밑 표는 감춤 — 같은 자료
   const lo = M.r0, hi = M.r1, R = hi - lo, us = +$('pbStep').value;
   const step = us || [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find(v => R / v <= 60) || 10000;
   const rows = bandRows();
@@ -2140,7 +2152,7 @@ function drawBand() {
 }
 $('showGrid').onchange = () => { localStorage.setItem(KEY + '.grid', $('showGrid').checked ? '1' : '0'); if (camMode === 'side') build(); };
 if (localStorage.getItem(KEY + '.grid') === '0') $('showGrid').checked = false;
-$('showBand').onchange = () => { localStorage.setItem(KEY + '.bandIn', $('showBand').checked ? '1' : '0'); if (camMode === 'side') setCam('side'); drawBand(); };
+$('showBand').onchange = () => { localStorage.setItem(KEY + '.bandIn', $('showBand').checked ? '1' : '0'); if (camMode === 'side') { setCam('side'); resize(); } drawBand(); };   // 밑 표가 숨거나 나오면 보기창 높이도 다시
 $('showBand').checked = localStorage.getItem(KEY + '.bandIn') === '1';   // 기본 끔 — 보기창 밑 표와 겹침
 document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => { if (b.dataset.cam === 'near' && ex !== 1) { ex = 1; applyEx(); }
   const was = camMode === 'side', will = b.dataset.cam === 'side';
@@ -2263,9 +2275,11 @@ async function loadMe() {
   const sel2 = $('drwSite'); if (sel2) sel2.onchange = async () => { if (!sel2.value) return; await API('/admin/select-site', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ siteId: +sel2.value }) }, '/api'); upl = {}; closePick(); drwInit = false; drwAt = null; DRW = null; EXST = null; await loadMe(); };
   $('drwAdd').hidden = !ME.site;
   const want = pjWant || localStorage.getItem(KEY + '.set') || ''; pjWant = ''; await loadProjects();
-  if (/^p:/.test(want) && PJS.some(x => 'p:' + x.id === want) && PROJ !== want.slice(2)) { await loadSet(want); await build(); }
-  else if (PROJ && !PJS.some(x => x.id === PROJ)) { await loadSet('drw'); await build(); }   // 현장이 바뀌어 프로젝트가 없음
-  loadFiles(); loadSv();
+  let need = false;
+  if (/^p:/.test(want) && PJS.some(x => 'p:' + x.id === want) && PROJ !== want.slice(2)) { await loadSet(want); need = true; }
+  else if (PROJ && !PJS.some(x => x.id === PROJ)) { await loadSet('drw'); need = true; }   // 현장이 바뀌어 프로젝트가 없음
+  loadFiles(); const svP = loadSv();
+  if (need) { await Promise.resolve(svP).catch(() => 0); await build(); }   // ⚡ 측량 목록(수직구 TPF 적용)을 받은 뒤 한 번만 그림 — 먼저 그리고 측량 목록이 오면 또 그리던 것
   if (ME.desktop) DK.mount({ API, reload: () => { loadFiles(); loadSv(); }, toast: toastMsg, esc, project: () => PROJ, version: ME.desktop.version });
 }
 const MB = n => (n / 1048576).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + ' MB';
@@ -3316,6 +3330,7 @@ const MODC = { $, A, API, area, bandOut, build, camera, controls, esc, f3, flagL
   get navKey() { return navKey; }, set navKey(v) { navKey = v; },
 };
 PRT.mount(MODC);
+VSP.restore($('vsDlg')); VSP.seed($('vsDlg')); VSP.watch($('vsDlg'));   // ⚙️ 지난번 보기 설정으로 (버튼을 모두 연결한 뒤)
 LF.fit($('drwList'), 2); LF.fit($('svList'), 2);
 ICO.mount(MODC);
 QTY.mount(MODC);
