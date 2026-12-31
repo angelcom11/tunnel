@@ -53,6 +53,8 @@ jobs:
         with: { python-version: "3.13" }
       - name: 버전 번호·모듈 목록 점검
         run: python scripts/version.py && python scripts/modules.py --check
+      - name: 도면 엔진 규칙 점검 (표준 라이브러리만 — 평면 고르기·수직구 TPF·표 칸)
+        run: python tunnel-conv/tests/test_pick.py && python tunnel-conv/tests/test_shaft.py && python tunnel-conv/tests/test_dx.py
       - id: b
         name: 빌드 (apps/desktop/build-win.sh — Windows 그대로)
         run: |

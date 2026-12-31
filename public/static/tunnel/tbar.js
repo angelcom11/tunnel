@@ -10,7 +10,7 @@ export function mount(bar) {
   const save = () => localStorage.setItem(KEY, JSON.stringify(groups().map(g => g.dataset.g)));
   const apply = order => { const by = Object.fromEntries(groups().map(g => [g.dataset.g, g]));
     order.filter(k => by[k]).concat(first.filter(k => !order.includes(k))).forEach(k => bar.appendChild(by[k])); };
-  try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (Array.isArray(o)) apply(o); } catch (e) { /* 저장값이 깨지면 처음 순서 */ }
+  try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (Array.isArray(o)) apply(o); } catch { /* 저장값이 깨지면 처음 순서 */ }
 
   let drag = null;
   bar.addEventListener('pointerdown', e => {

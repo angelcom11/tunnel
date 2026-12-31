@@ -68,7 +68,7 @@ def _plan_from_cl(cl, K, sta0, L, copies, log, iptab=None, notes0=None):
     for a, b in zip(cl, cl[1:]):
         ch.append(ch[-1] + math.dist(a, b))
     sta = [sta0 + c for c in ch]
-    rows, notes = [], list(notes0 or [])
+    notes = list(notes0 or [])
     pts = [k for k in K if k[0] in ('SP', 'PC', 'CP', 'PS')]
     # 완화곡선 없는 곡선(BC/EC)도 받음 → (BC, BC, EC, EC)
     for k in K:
@@ -208,7 +208,7 @@ def plan_from_bulge(P, layer, sta0=0.0, note=''):
         if abs(b) < 1e-9: continue
         th = 4 * math.atan(b); c = math.hypot(x2 - x1, y2 - y1); R = c / (2 * math.sin(abs(th) / 2))
         az = math.atan2(y2 - y1, x2 - x1)
-        t1 = az - th / 2; t2 = az + th / 2          # 호 시작·끝 접선 방향
+        t1 = az - th / 2          # 호 시작 접선 방향
         T = R * math.tan(abs(th) / 2)
         ips.append((x1 + T * math.cos(t1), y1 + T * math.sin(t1), R))
     # 꺾인 직선(호 없이) 꼭짓점도 IP(R 0)

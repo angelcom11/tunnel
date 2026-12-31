@@ -3,7 +3,7 @@
 
 (extract.py에서 나눈 도면 변환 모듈 — 바깥에서는 `import extract`로 모두 씀)
 """
-import math, re, statistics, collections
+import math, re, collections
 
 
 STA_RE = re.compile(r'(-?)(\d+)\s*km\s*(\d+(?:\.\d+)?)')

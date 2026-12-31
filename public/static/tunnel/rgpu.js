@@ -4,7 +4,7 @@
    보기 막대·왼쪽 칸의 설정을 바꾸면 서버 화면에도 같은 값을 넣음. 자료를 다시 받으면(REV) 서버 화면을 새로 엶.
    (innerHTML 에 넣는 글자는 모두 esc() 거침) */
 const LSK = 'tunnel.v1.gpu';
-const lsSnap = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('tunnel.') && k !== LSK) o[k] = localStorage.getItem(k); } } catch (e) { } return o; };
+const lsSnap = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('tunnel.') && k !== LSK) o[k] = localStorage.getItem(k); } } catch { /* 무시 */ } return o; };
 function ctlSnap() {
   const o = {}; document.querySelectorAll('#vbar input[id], #vbar select[id], aside input[id], aside select[id]').forEach(el => {
     if (el.type === 'file' || el.type === 'password' || el.type === 'button') return; o[el.id] = el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value; });
@@ -14,7 +14,7 @@ const camNow = () => { const b = document.querySelector('[data-cam].on'); return
 
 export function mount(U) {
   const { esc, view, T } = U;   // T = window.TUNNEL
-  const mode = () => { try { return localStorage.getItem(LSK) || 'high'; } catch (e) { return 'high'; } };
+  const mode = () => { try { return localStorage.getItem(LSK) || 'high'; } catch { return 'high'; } };
   if (new URLSearchParams(location.search).get('render') === '1') {   // 서버 렌더링 창 쪽: 처음 보기 설정 넣기
     const st = window.__RENDER_STATE; if (st) { const go = () => T.model ? T.applyState(null, st) : setTimeout(go, 300); setTimeout(go, 500); }
     return;
@@ -32,17 +32,17 @@ export function mount(U) {
   let srv = null;
   const info = async () => {
     let p = T.perf();
-    if (RS) try { const r = await fetch('/api/render/session/' + RS.id + '/info?page=1', { headers: { 'X-Requested-With': 'fetch' } }); const j = await r.json(); if (j.page && !j.page.error) p = { ...j.page, gpu: p.gpu, soft: p.soft, pref: p.pref }; } catch (e) { }   // 서버 창의 삼각형 수·해상도
+    if (RS) try { const r = await fetch('/api/render/session/' + RS.id + '/info?page=1', { headers: { 'X-Requested-With': 'fetch' } }); const j = await r.json(); if (j.page && !j.page.error) p = { ...j.page, gpu: p.gpu, soft: p.soft, pref: p.pref }; } catch { /* 무시 */ }   // 서버 창의 삼각형 수·해상도
     $('gpuNow').innerHTML = `이 기기: <b>${esc(p.gpu || '알 수 없음')}</b>${p.soft ? ' — ⚠️ 그래픽 카드 없이 CPU로 그리는 중입니다 (브라우저 설정에서 <b>하드웨어 가속</b>을 켜면 빨라집니다)' : ''}<br>` +
       `지금: ${RS ? '🖥️ 서버 그래픽 카드' : p.pref === 'low-power' ? '🔋 절전 그래픽 카드' : '💻 고성능 그래픽 카드'} · ${RS ? `서버 화면 초당 ${RS.fps.toFixed(0)}장` : `초당 ${p.fps}장 · 한 장 ${p.ms}ms`} · 삼각형 ${(p.tris || 0).toLocaleString()}개 · 해상도 ×${p.pr}${p.low ? ' · ⚡ 빠른 보기' : ''}`;
-    try { const r = await fetch('/api/render/status', { headers: { 'X-Requested-With': 'fetch' } }); srv = r.ok ? await r.json() : null; } catch (e) { srv = null; }
+    try { const r = await fetch('/api/render/status', { headers: { 'X-Requested-With': 'fetch' } }); srv = r.ok ? await r.json() : null; } catch { srv = null; }
     $('gpuSrv').textContent = srv && srv.ok ? `(${srv.gpu.replace(/^ANGLE \((.*?), (.*?)\/.*$/, '$2')} · ${srv.sessions.length}/${srv.max}명 사용 중)` : '(⚠️ 지금 쓸 수 없음)';
     dlg.querySelector('input[value=server]').disabled = !(srv && srv.ok);
   };
   U.btn.onclick = () => { dlg.querySelectorAll('input[name=gpuM]').forEach(r => r.checked = r.value === mode()); dlg.showModal(); info(); };
   $('gpuOk').onclick = async () => {
     const v = (dlg.querySelector('input[name=gpuM]:checked') || {}).value || 'high', was = mode();
-    try { localStorage.setItem(LSK, v); } catch (e) { }
+    try { localStorage.setItem(LSK, v); } catch { /* 무시 */ }
     dlg.close(); badge();
     if (v === 'server') { if (!RS) start(); return; }
     if (RS) stop();
@@ -63,7 +63,7 @@ export function mount(U) {
       const r = await fetch('/api/render/session', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' }, body: JSON.stringify({ ...z, ls: lsSnap(), state: { ctl: ctlSnap(), cam: camNow() } }) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
       RS = { id: j.id, rev: T.rev, fps: 0, n: 0, t: performance.now(), q: [], sending: false, gpu: j.gpu };
-    } catch (e) { U.toast && U.toast('⚠️ 🖥️ 서버 그래픽 카드를 쓰지 못했습니다: ' + esc(e.message) + ' — 이 기기 그래픽 카드로 그립니다.'); try { localStorage.setItem(LSK, 'high'); } catch (x) { } badge(); return; }
+    } catch (e) { U.toast && U.toast('⚠️ 🖥️ 서버 그래픽 카드를 쓰지 못했습니다: ' + esc(e.message) + ' — 이 기기 그래픽 카드로 그립니다.'); try { localStorage.setItem(LSK, 'high'); } catch { /* 저장 공간 없음 */ } badge(); return; }
     const img = document.createElement('img'); img.id = 'rsImg'; img.alt = '서버 그래픽 카드 화면'; img.draggable = false;
     img.src = '/api/render/session/' + RS.id + '/stream';
     const bd = document.createElement('div'); bd.id = 'rsBadge'; bd.textContent = '🖥️ 서버 그래픽 카드 · 연결 중…';
@@ -72,10 +72,10 @@ export function mount(U) {
     img.onerror = () => { if (RS && RS.img === img && !document.hidden && img.getAttribute('src')) { bd.textContent = '⚠️ 서버 화면이 끊겼습니다 — 다시 연결 중'; setTimeout(() => { if (RS && RS.img === img) img.src = '/api/render/session/' + RS.id + '/stream?r=' + Date.now(); }, 1500); } };
     // 초당 장 수: 서버가 보낸 화면 번호로 (MJPEG 그림은 장마다 onload 가 오지 않음) · 화면이 안 바뀌면 서버도 안 보냄(0장 = 멈춰 있음)
     RS.f0 = 0; RS.tick = setInterval(async () => { if (!RS || document.hidden) return; try { const r = await fetch('/api/render/session/' + RS.id + '/info', { headers: { 'X-Requested-With': 'fetch' } }); if (r.status === 404) return lost(); const j = await r.json();
-      const t = performance.now(); if (RS.f0) RS.fps = (j.f - RS.f0) * 1000 / (t - RS.t); RS.f0 = j.f; RS.t = t; bd.textContent = `🖥️ 서버 그래픽 카드 · ${RS.fps >= 1 ? `초당 ${RS.fps.toFixed(0)}장` : '멈춤(움직이면 그림)'}`; } catch (e) { } }, 2000);
+      const t = performance.now(); if (RS.f0) RS.fps = (j.f - RS.f0) * 1000 / (t - RS.t); RS.f0 = j.f; RS.t = t; bd.textContent = `🖥️ 서버 그래픽 카드 · ${RS.fps >= 1 ? `초당 ${RS.fps.toFixed(0)}장` : '멈춤(움직이면 그림)'}`; } catch { /* 무시 */ } }, 2000);
     // 입력 → 서버 (마우스 움직임은 한 장마다 묶어서)
     const xy = e => { const r = img.getBoundingClientRect(); return { x: Math.round(e.clientX - r.left), y: Math.round(e.clientY - r.top), alt: e.altKey, ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey }; };
-    const flush = async () => { if (!RS || RS.sending || !RS.q.length) return; RS.sending = true; const ev = RS.q.splice(0); try { const r = await post('/input', { ev }); if (r.status === 404) return lost(); } catch (e) { } RS.sending = false; if (RS && RS.q.length) requestAnimationFrame(flush); };
+    const flush = async () => { if (!RS || RS.sending || !RS.q.length) return; RS.sending = true; const ev = RS.q.splice(0); try { const r = await post('/input', { ev }); if (r.status === 404) return lost(); } catch { /* 무시 */ } RS.sending = false; if (RS && RS.q.length) requestAnimationFrame(flush); };
     const add = e => { RS.q.push(e); requestAnimationFrame(flush); };
     let lastMove = null;
     img.addEventListener('pointerdown', e => { e.preventDefault(); img.setPointerCapture(e.pointerId); add({ t: 'm', type: 'mousePressed', b: e.button, buttons: e.buttons, c: 1, ...xy(e) }); });
@@ -87,11 +87,11 @@ export function mount(U) {
     img.addEventListener('contextmenu', e => e.preventDefault());
   }
   function lost() { if (!RS) return; stop(); if (mode() === 'server') start(); }
-  function stop() { if (!RS) return; const id = RS.id; clearInterval(RS.tick); try { RS.img.remove(); RS.bd.remove(); } catch (e) { } RS = null; window.__rsPause = false; fetch('/api/render/session/' + id, { method: 'DELETE', headers: { 'X-Requested-With': 'fetch' }, keepalive: true }).catch(() => {}); T.applyState(null, null); }
+  function stop() { if (!RS) return; const id = RS.id; clearInterval(RS.tick); try { RS.img.remove(); RS.bd.remove(); } catch { /* 무시 */ } RS = null; window.__rsPause = false; fetch('/api/render/session/' + id, { method: 'DELETE', headers: { 'X-Requested-With': 'fetch' }, keepalive: true }).catch(() => {}); T.applyState(null, null); }
   // 설정 바뀜 → 서버 화면에도 (0.4초 모아서) · 자료를 다시 받았으면 새로 엶
   let tm = 0;
   const sync = () => { if (!RS) return; clearTimeout(tm); tm = setTimeout(async () => { if (!RS) return; if (T.rev !== RS.rev) { stop(); start(); return; }
-    try { const r = await post('/state', { ls: lsSnap(), state: { ctl: ctlSnap(), cam: camNow() }, ...size() }); if (r.status === 404) lost(); } catch (e) { } }, 400); };
+    try { const r = await post('/state', { ls: lsSnap(), state: { ctl: ctlSnap(), cam: camNow() }, ...size() }); if (r.status === 404) lost(); } catch { /* 무시 */ } }, 400); };
   ['change', 'click'].forEach(t => document.addEventListener(t, e => { if (RS && !(e.target && e.target.closest && e.target.closest('#rsImg, #gpuDlg'))) sync(); }, true));
   new ResizeObserver(() => sync()).observe(view);
   addEventListener('pagehide', () => { if (RS) fetch('/api/render/session/' + RS.id, { method: 'DELETE', keepalive: true, headers: { 'X-Requested-With': 'fetch' } }).catch(() => {}); });

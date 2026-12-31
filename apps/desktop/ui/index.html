@@ -1,5 +1,11 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><title>터널관리 PC</title>
 <style>html,body{height:100%;margin:0;background:#0f1720;color:#dfe7ef;font:15px "Malgun Gothic",sans-serif;display:flex;align-items:center;justify-content:center}
 .b{text-align:center}.s{width:38px;height:38px;border:4px solid #2b3a4a;border-top-color:#4fc3f7;border-radius:50%;margin:0 auto 18px;animation:r 1s linear infinite}
-@keyframes r{to{transform:rotate(360deg)}}body.err .s{display:none}body.err #st{color:#ff8a80;max-width:640px;white-space:pre-wrap}small{color:#7d8c9b}</style></head>
-<body><div class="b"><div class="s"></div><div id="st">🚇 터널관리 PC 를 켜는 중… (도면 엔진 준비)</div><p><small>만든이 : 박순환</small></p></div></body></html>
+@keyframes r{to{transform:rotate(360deg)}}body.err .s{display:none}body.err #st{color:#ff8a80;max-width:640px;white-space:pre-wrap}small{color:#7d8c9b}#up{text-align:left;max-width:560px;margin:10px auto 0;font-size:13px;color:#b8c7d6;padding-left:20px}#up:empty{display:none}</style></head>
+<body><div class="b"><div class="s"></div><div id="st">🚇 터널관리 PC 를 켜는 중… (모듈 업데이트 확인 · 도면 엔진 준비)</div><ul id="up"></ul><p><small>만든이 : 박순환</small></p></div>
+<script>/* 🔄 모듈 업데이트 결과 (Rust core/update.rs 가 부름) — 바뀐 부분 목록을 잠깐 보여 준 뒤 프로그램 화면으로 */
+window.UPD = function (state, text, list, more) { var st = document.getElementById('st'), up = document.getElementById('up');
+  if (state === 'skip' || state === 'latest') return; st.textContent = text; up.textContent = '';
+  (list || []).forEach(function (t) { var li = document.createElement('li'); li.textContent = t; up.appendChild(li); });
+  if (more) { var li = document.createElement('li'); li.textContent = '… 외 ' + more + '개'; up.appendChild(li); }
+  if (state === 'setup' || state === 'fail' || state === 'rollback') st.style.color = '#ffcc80'; };</script></body></html>

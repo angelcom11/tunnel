@@ -336,7 +336,6 @@ def g_profile(doc, T, log, ax):
     D.sort(key=lambda P: -abs(P[-1][0] - P[0][0]))
     main = D[0]
     xs = [p[0] for p in main]; xa, xb = min(xs), max(xs)
-    mid = (xa + xb) / 2
     def gap_to(P, Q):
         v = [(yat(P, x), yat(Q, x)) for x in [xa + (xb - xa) * k / 10 for k in range(1, 10)]]
         v = [b - a for a, b in v if a is not None and b is not None]
@@ -350,7 +349,6 @@ def g_profile(doc, T, log, ax):
     H = None
     if lo and hi:
         H = round((statistics.median([gap_to(main, P) for P in hi]) + statistics.median([-gap_to(main, P) for P in lo])) / ax['ey'][1], 3)
-    pts = []
     s0, s1 = _sta(ax, xa), _sta(ax, xb)
     S = sorted(set([round(s0, 3), round(s1, 3)] + [float(s) for s in range(math.ceil(s0 / 20) * 20, int(s1 // 20) * 20 + 1, 20)]))
     el = {}
@@ -359,7 +357,6 @@ def g_profile(doc, T, log, ax):
         if y is not None: el[round(s, 3)] = round(_el(ax, y), 3)
     gl = {}
     if G:
-        Gm = max(G, key=lambda P: abs(P[-1][0] - P[0][0]))
         GG = sorted(p for P in G for p in P)
         for s in S:
             y = yat(GG, ax['sx'][0] + ax['sx'][1] * s)

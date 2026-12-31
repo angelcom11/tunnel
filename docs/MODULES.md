@@ -123,11 +123,13 @@
 | `qty.js` | 📊 구간별 지보 수량 | ✅ | ✅ | app.js |
 | `rgpu.js` | 🖥️ 그리기 장치 고르기 — 이 기기 그래픽 카드(고성능·절전) 또는 서버 그래픽 카드(tunnel-render, NVIDIA) | ✅ | ✅ 이 기기 GPU 만 (서버 GPU 없음) | app.js |
 | `sdraw.js` | 🏗️ 구조물 도면 — 중심선형 없이 읽은 일반도·구조도 (tunnel-conv dx_sdraw) | ✅ | ✅ | app.js |
+| `shaftsv.js` | 🏗️ 측량데이터 수직구(TPF 종류 2) — 목록 글자 · 적용 켜고 끄기 · 도면 수직구에 맞춰 3D·정보창에 적용 | ✅ | ✅ | app.js |
 | `station.js` | 🚉 정거장 — 도면(tunnel-conv dx_station)에서 읽은 터널 정거장·층·수직구(외부 구조물)·상부·연결통로를 3D와 구조물 일반도로 | ✅ | ✅ | app.js |
 | `survey.js` | 현장측량좌표(기준점) 읽기와 트래버스 검산. 의존성 없음. | ✅ | ✅ | app.js |
 | `tbar.js` | 🧩 보기 도구막 묶음 옮기기 — 메뉴를 묶음(.tgrp)으로 나누고, ⠿ 손잡이를 끌어 순서를 바꿈 (마우스·터치 모두) | ✅ | ✅ | app.js |
 | `toast.js` | 🔔 알림 — 화면 아래 가운데에 잠깐 떴다 사라지는 글 (창을 막는 alert 대신) | ✅ | ✅ | app.js · frame.js · gendraw.js · iconpick.js · printview.js · unrec.js · xlimport.js |
 | `unrec.js` | 🚫 인식불가도면 — 불러온 도면 중 3D·표에 쓰는 값을 하나도 못 읽은 도면(완료인데 종류 없음)과 변환·읽기 오류 난 도면만 모아 | ✅ | ✅ | app.js |
+| `updcheck.js` | 🔄 켤 때 모듈 업데이트 확인 — 서버의 모듈 목록(modules.json)을 지난번 이 브라우저(또는 PC 창)가 본 목록과 비교 | ✅ | ✅ | app.js |
 | `xlimport.js` | ⑤ 선형 추가: 올린 도면·문서에서 가져오기 | ✅ | ✅ | app.js |
 
 ### 🐍 도면 엔진 — `tunnel-conv/` (웹 Docker · PC 내장 파이썬 같은 파일)
@@ -169,6 +171,7 @@
 | `structs.py` | 구조물 도면 인식 — 기재갱 · 경사갱 · 연결통로(연결터널·횡갱) · 연직갱 · 수직구(작업구) · 환기구 · 정거장 · 가시설 · 호이스트 · 카리프트 | ✅ | ✅ | dx_merge.py · extract.py |
 | `tmf.py` | 터널 단면 측량 파일(.tmf, 머리 'T_V1.x') 읽기 — 측점 한 곳의 단면 측정점들 | ✅ | ✅ | server.py |
 | `tpf.py` | 터널 설정 파일(.tpf, 머리 'V1.5') 읽기 — 평면 선형(요소 여러 개) + 종단 + 설계 단면 | ✅ | ✅ | server.py |
+| `tpf_shaft.py` | 🏗️ 수직구 측량 설정 파일(.tpf, 머리 'V1.5' · 종류 2) 읽기 — 수직구 중심 좌표 · 지보패턴 구간(EL) · 굴착·내공 원 반지름 | ✅ | ✅ | server.py |
 
 ### 🦀 Rust 가속 — `tunnel-conv/rust/tunnel_core/` (웹 .so · PC .pyd 같은 코드)
 
@@ -203,8 +206,9 @@
 | `core/engine.rs` | 🐍 도면 엔진(파이썬 tunnel-conv) 띄우기 — 프로그램 안에 든 파이썬(engine/python)으로 127.0.0.1 빈 포트에 엶 | — | ✅ | core/mod.rs |
 | `core/mod.rs` | 💻 터널관리 PC 뼈대 — 도면 엔진 띄우기 → 자체 DB 열기 → 127.0.0.1 빈 포트에 화면·API 열기 | — | ✅ | lib.rs |
 | `core/sync.rs` | 🔗 폴더 연결 — 연결한 폴더(하위 폴더 포함)의 도면·문서·측량 파일을 도면 엔진에 불러옴 | — | ✅ | core/mod.rs |
+| `core/update.rs` | 🔄 모듈 업데이트 (PC 판) — 켤 때 GitHub 의 모듈 목록(public/static/tunnel/modules.json)과 이 PC 의 화면(www)·도면 엔진(engine/conv) 파일을 비교해 | — | ✅ | core/mod.rs |
 | `lib.rs` | 💻 터널관리 PC (자체실행판) — Rust 뼈대 + 프로그램 안 파이썬 도면 엔진 + 서버판과 같은 화면 | — | ✅ | main.rs |
-| `main.rs` | 💻 터널관리 PC — 그냥 켜면 창 · `--headless --www DIR --engine DIR --data DIR [--port N]` 이면 창 없이 주소만 (시험·CI) | — | ✅ | tunnel-desktop.exe (설치 파일 · CI --headless) |
+| `main.rs` | 💻 터널관리 PC — 그냥 켜면 창(켤 때 🔄 모듈 업데이트 확인) · `--headless --www DIR --engine DIR --data DIR [--port N]` 이면 창 없이 주소만 (시험·CI, TUNNEL_UPDATE_URL 을 주면 업데이트도 시험) | — | ✅ | tunnel-desktop.exe (설치 파일 · CI --headless) |
 
 ### 🔁 같은 규칙을 두 벌로 둔 곳 (서버판 Node ↔ PC 판 Rust) — 한쪽을 바꾸면 다른 쪽도 고칠 것
 

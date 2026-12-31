@@ -5,7 +5,7 @@
   좌표계가 적힌 래스터는 도면 좌표계(EPSG:crs)로 바꿔 넣고, 좌표계가 없는 것(asc·xyz)은 도면과 같은 TM 좌표로 봄
 API: 브이월드 DEM 타일(Layer=dem, 65×65 float32 little-endian, 첫 줄 = 북쪽, 서→동) — 인증키는 우리 서버가 머리글로만 넘김
 """
-import os, re, json, math, zipfile, shutil, subprocess, struct, tempfile, urllib.request, urllib.parse, concurrent.futures
+import os, re, json, math, zipfile, shutil, subprocess, tempfile, urllib.request, urllib.parse, concurrent.futures
 import numpy as np
 
 RASTER = ('.tif', '.tiff', '.img', '.asc', '.dem', '.bil', '.flt', '.hgt', '.adf', '.grd', '.nc', '.dt0', '.dt1', '.dt2')

@@ -18,7 +18,7 @@ export function createProgress({ onReport } = {}) {
   let S = null, hidden = false, tick = null;
 
   const host = () => {   // 모달 창(도면 폴더·프로젝트)이 열려 있으면 그 안으로 옮겨야 눌림 (모달 밖은 inert)
-    let h = document.body; try { const m = [...document.querySelectorAll('dialog[open]')].filter(d => d !== dlg && d.matches(':modal')).pop(); if (m) h = m; } catch (e) { }
+    let h = document.body; try { const m = [...document.querySelectorAll('dialog[open]')].filter(d => d !== dlg && d.matches(':modal')).pop(); if (m) h = m; } catch { /* 무시 */ }
     if (dlg.parentNode !== h) h.append(dlg); if (pill.parentNode !== h) h.append(pill); };
   const open = () => { hidden = false; pill.hidden = true; host(); if (!dlg.open) dlg.show(); };
   const close = () => { if (dlg.open) dlg.close(); };

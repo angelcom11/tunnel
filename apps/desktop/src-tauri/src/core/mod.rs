@@ -3,6 +3,7 @@ pub mod api;
 pub mod db;
 pub mod engine;
 pub mod sync;
+pub mod update;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -11,6 +12,21 @@ pub struct Cfg { pub www: PathBuf, pub engine: PathBuf, pub data: PathBuf, pub p
 pub struct Running { pub port: u16, pub app: Arc<api::App>, pub engine: engine::Engine }
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// 🔄 모듈 업데이트 확인·적용 뒤 시작 — 바꾼 뒤 못 켜지면 되돌리고 한 번 더
+pub async fn start_updated(c: Cfg, check: bool, note: impl FnMut(&str)) -> (Result<Running, String>, update::Report) {
+    let rep = if check { update::run(&c.www, &c.engine, &c.data, note).await } else { update::Report { state: "skip".into(), ..Default::default() } };
+    let (www, engine, data) = (c.www.clone(), c.engine.clone(), c.data.clone());
+    let c2 = Cfg { www: c.www.clone(), engine: c.engine.clone(), data: c.data.clone(), port: c.port, picker: c.picker.clone() };
+    match start(c).await {
+        Err(e) if rep.state == "updated" => {
+            let n = update::rollback(&www, &engine, &data);
+            let mut r2 = rep.clone(); r2.state = "rollback".into(); r2.text = format!("⚠️ 업데이트한 뒤 켜지지 않아 모듈 {n}개를 되돌렸습니다 ({e})");
+            (start(c2).await, r2)
+        }
+        r => (r, rep),
+    }
+}
 
 pub async fn start(c: Cfg) -> Result<Running, String> {
     std::fs::create_dir_all(&c.data).map_err(|e| format!("데이터 폴더를 못 만들었습니다 ({}): {e}", c.data.display()))?;

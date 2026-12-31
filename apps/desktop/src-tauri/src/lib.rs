@@ -14,7 +14,16 @@ pub fn run() {
             let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into())).title("터널관리 PC").inner_size(1600.0, 960.0).min_inner_size(900.0, 600.0).maximized(true).build()?;
             let h = app.handle().clone();
             rt.spawn(async move {
-                match core::start(cfg).await {
+                // 🔄 켤 때 모듈 업데이트 확인 → 진행·결과를 시작 화면에 보여 줌 (바뀐 부분 자세히는 화면(updcheck.js)이 다시 보여 줌)
+                let w2 = w.clone();
+                let note = move |t: &str| { let _ = w2.eval(&format!("document.getElementById('st').textContent = {}", serde_json::to_string(t).unwrap_or_default())); };
+                let (res, rep) = core::start_updated(cfg, true, note).await;
+                let list = rep.changed.iter().take(12).map(|(k, p, _)| if p.is_empty() { k.clone() } else { p.clone() }).collect::<Vec<_>>();
+                let more = rep.changed.len().saturating_sub(list.len());
+                let _ = w.eval(&format!("window.UPD && window.UPD({}, {}, {}, {})", serde_json::to_string(&rep.state).unwrap_or_default(), serde_json::to_string(&rep.text).unwrap_or_default(), serde_json::to_string(&list).unwrap_or_default(), more));
+                let wait = match rep.state.as_str() { "updated" => 1800, "setup" | "fail" | "rollback" => 5000, "offline" => 1200, _ => 0 };
+                if wait > 0 { tokio::time::sleep(std::time::Duration::from_millis(wait)).await; }
+                match res {
                     Ok(r) => { let u = format!("http://127.0.0.1:{}/tunnel", r.port);
                         let _ = w.navigate(u.parse().unwrap());
                         h.manage(std::sync::Mutex::new(Some(r))); }

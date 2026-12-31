@@ -1,0 +1,761 @@
+{
+"files": {
+"conv/alignpy.py": [
+"c17ce58b7d5ec4b2c7b0671eb072ecab549c904d9b690dd12da9ad2a34244fed",
+"평면 선형 계산 (align.js buildPlan·planAt 그대로 옮김) + 점 → 측점·이격 투영",
+"🐍 도면 엔진"
+],
+"conv/cad_convert.py": [
+"1344cd7bc8dfa557804faba1371128a19314c06a107bf53655a9e3d8ce0e32d4",
+"🔁 DWG → DXF 변환기 묶음 (tunnel-conv) — LibreDWG(dwg2dxf) + ODA File Converter",
+"🐍 도면 엔진"
+],
+"conv/cpts.py": [
+"10ba46009d3df4bf32a90b8d1360cb1240ce6db1d008854da09c23a5df23e114",
+"📍 현장측량좌표 — DXF(DWG는 서버가 DXF로 바꿈)에서 기준점 뽑기",
+"🐍 도면 엔진"
+],
+"conv/dem.py": [
+"f456eee92137b2dd0e595d3fcca46d6621363f022ff1e72a0d2ee53936f859ec",
+"⛰️ 정밀 지형(수치표고) 만들기 — 올린 파일(압축 포함)이나 브이월드 DEM API → 선형 둘레 격자(Float32, 북→남 줄, 동쪽 x)",
+"🐍 도면 엔진"
+],
+"conv/desktop_engine.py": [
+"bbfc44d2c3a75301c06cdbc5e5e867fc2819d8d2db1c04844cb2782fc4bc6654",
+"💻 터널관리 PC(자체실행판) 도면 엔진 시작 — Rust 껍데기(apps/desktop)가 띄움",
+"🐍 도면 엔진"
+],
+"conv/docs.py": [
+"795ea9d569daa290e168f8c1c80972752ee41f517fee70d1f4c9a75d8c45c0ab",
+"문서 파일(엑셀·CSV·PDF·HWP·HWPX)에서 선형 제원 읽기.",
+"🐍 도면 엔진"
+],
+"conv/dx_auxstd.py": [
+"d6d59e7b897c1df97e096638d8f62a568a7a6474fc9b9b2839f7df4e9fdc8728",
+"🧱 부속 구조물 표준도 읽기 — 횡갱 · 수직구(작업구·연직갱) · 터널정거장 부대터널 · 정거장 환기구 · 경사갱 방향전환소",
+"🐍 도면 엔진"
+],
+"conv/dx_base.py": [
+"057ef345ca3e98926dfa7079de8e785c3b1c3806038abe5f3a70813d0d403706",
+"공통 도구 — 측점 글자·숫자·글자 모으기·선 점·광선 단면·장 제목·패턴 이름",
+"🐍 도면 엔진"
+],
+"conv/dx_cache.py": [
+"f0c5fd7c5dc69787ac24d3812b72b2b07104021eda6a5ff8112dc0cc5684457d",
+"⚡ 읽은 도면 보관 (tunnel-conv) — ezdxf 읽기(순수 파이썬)가 큰 DXF에서 처리 시간의 대부분(351MB 45초).",
+"🐍 도면 엔진"
+],
+"conv/dx_fast.py": [
+"c0ff16849ab9fc6f30b3e75f086fbbeb4d31f790c48b7b43b7885e9006c77f28",
+"⚡ 빠른 DXF 읽기 — ezdxf.readfile 과 결과가 같고, 글자 읽기·분해만 Rust(tunnel_core)로.",
+"🐍 도면 엔진"
+],
+"conv/dx_flat.py": [
+"10340abbe423c95e34499782c4d24b50ea92d5fb36329ebbab821bfbd9356dfd",
+"⚡ 블록(INSERT) 빠르게 풀기 — ezdxf virtual_entities() 는 개체마다 깊은 복사(deepcopy)를 해서",
+"🐍 도면 엔진"
+],
+"conv/dx_frame.py": [
+"5e084516cd5d01b6559e16d2b2ce95fb609205a05e1a5b547454cf1ecb035532",
+"🖼️ 인쇄 도곽 — 현장 도면에서 도곽(도면 테두리 + 표제란)을 찾아 인쇄용 그림(SVG)과 '내용이 들어갈 자리'를 만듦",
+"🐍 도면 엔진"
+],
+"conv/dx_junction.py": [
+"21aaa207120020844d066ecc54c5a1daf0dbcf2dd05f4042a145f81cb1da636b",
+"🔗 접속부(수직구·작업구·환기구 ↔ 횡갱 ↔ 본선) 일반도 읽기 — 도면 근거만",
+"🐍 도면 엔진"
+],
+"conv/dx_kinds.py": [
+"89f055145805356452acfa8b5bd8ddf1ff736ef9f05ad5a5a4319580dfeabb11",
+"도면 종류 판별 — 레이어·글자 규칙(classify) + 파일 이름 종류표(무엇을 읽어야 하는 도면인지)",
+"🐍 도면 엔진"
+],
+"conv/dx_land.py": [
+"cfcd6244441dedc7a133fe7505883297d946127623dc57e219272e88292c8f7d",
+"용지도·지적 편입 필지",
+"🐍 도면 엔진"
+],
+"conv/dx_merge.py": [
+"a3dd4c7bf748772221807bb4425aecffba6c1d9abde8700bf0ca69274efdd5a4",
+"여러 도면 합치기 — 본선·갈래, 평면·종단·지보패턴·부속·표준단면·용지·파정",
+"🐍 도면 엔진"
+],
+"conv/dx_pattern.py": [
+"a0f89bd45b1257dfc997fb6d7a294214dcb29fd2ec308acfcf180295f758b110",
+"지보패턴개요도 — 지보패턴·적용단면·발파 띠, 부속(작업구·환기구), 공구·도엽, 암반분류표",
+"🐍 도면 엔진"
+],
+"conv/dx_plan.py": [
+"8000dd94c17f5e4efd444b1268aab712be5b06dcc98f2ca546216133ceccbf30",
+"평면 선형 — 선형중심선·IP 제원·완화곡선·bulge 평면·다른 선형(상·하선)·선 후보",
+"🐍 도면 엔진"
+],
+"conv/dx_profile.py": [
+"9ca3ca92d3529dfe008ce473f30759c56376eb71b749b5467a11e3f59242d36b",
+"종단 선형 — 계획고/지반고 레이어·종단 표(줄 머리)·범례표·수직 그리드",
+"🐍 도면 엔진"
+],
+"conv/dx_sdraw.py": [
+"7d1a9801b40c93dc1bbfccdcbb2ef21ae7056ef1abe54c0912eea6fbbb9235d3",
+"🏗️ 구조물 도면·일반도 (중심선형 없이도 읽음)",
+"🐍 도면 엔진"
+],
+"conv/dx_section.py": [
+"d7381cd191e510c64e8897f9481e062d6ea8705663b44332fccf7a125620b857",
+"표준단면도(굴착선·내공·배수관·부속)·표준지보패턴표·패턴별 단면·작업구 일반도",
+"🐍 도면 엔진"
+],
+"conv/dx_station.py": [
+"f8375b210ed6b0145a61b949ed7c6c5ecf481ab9c2aa3af43aaf2c442e72ecd5",
+"🚉 정거장 도면 읽기 — 터널 정거장(대공동·층) · 외부 정거장 구조물(수직구·개착 구간) · 상부(지표 위) · 연결통로",
+"🐍 도면 엔진"
+],
+"conv/extract.py": [
+"0548e0cd6a4c238af687f5e6cfaf1bb614ca8f42a4624f17740549c27e4b2615",
+"도면(DXF)에서 선형·종단·지보패턴·부속·공구를 뽑는 모듈.",
+"🐍 도면 엔진"
+],
+"conv/generic.py": [
+"bee1b30099fb86f5d3b57fffe1cc4bcd36e8492e2ffb583430856f064b916da3",
+"다른 설계사·다른 현장 도면을 위한 일반 규칙 (레이어 이름에 덜 기대고 글자·도형 배치로 알아냄).",
+"🐍 도면 엔진"
+],
+"conv/geo_crs.py": [
+"4c91d456e31bf94df61632283d9cfcc5adf3251a0404a87be84049b0e458a9fe",
+"🌐 좌표계 (pyproj) — 도면 TM 좌표(X = 북, Y = 동) ↔ 경위도(WGS84)",
+"🐍 도면 엔진"
+],
+"conv/jobs.py": [
+"1cb2b602a51a41dcfb4b002fbfd54d5cda7921a121ac8fc119cfc039f262d4d7",
+"⚙️ 도면 처리 차례·일꾼 (tunnel-conv) — server.py 가 씀",
+"🐍 도면 엔진"
+],
+"conv/mesh_build.py": [
+"eb994852586d19974ea76aefcaa8370b0a7e1815d8dddd46c73b1b080c301f29",
+"🧊 3D 파일 작성 (Trimesh) — 도면에서 뽑은 선형(평면·종단)·적용단면·지보패턴·표준단면으로 본선 굴착 터널 솔리드를 만들어 내보냄",
+"🐍 도면 엔진"
+],
+"conv/routes_frame.py": [
+"ef3c6d24dbf9c617d91dad60b038ead5eaaaa0e98159d57f412ccdbc11f63f1f",
+"🖼️ 인쇄 도곽 주소(라우트) 모듈 — server.py 의 요청 처리기(H)에 붙음 (routes_frame.attach)",
+"🐍 도면 엔진"
+],
+"conv/routes_sdraw.py": [
+"8ef730a94d22b9794478ec39a23d90609ef48d46ce689b20fa202d50f55a015a",
+"🏗️ 구조물 도면 주소(라우트) 모듈 — server.py 의 요청 처리기(H)에 붙음 (routes_sdraw.attach)",
+"🐍 도면 엔진"
+],
+"conv/sd_render.py": [
+"36a646aff12c96b9bb25df46f01f7c6ece0faedf0d7207c224d2f3a6d0ce640d",
+"🖼️ 구조물 도면 원본 그림 — 보기(그림) 범위를 원래 도면 그대로(모든 층·글자·치수·해치, CAD 색) SVG 로 그림",
+"🐍 도면 엔진"
+],
+"conv/sec_geom.py": [
+"a99194227cb6954ee555e7a9ae444e8d1cb5b5cb45f5cbdf8b24109f67bd1b0e",
+"📐 단면 기하 (Shapely) — 앱 3D(app.js stdSheet·offsetShape)와 같은 규칙으로 측점의 굴착 단면을 고르고, 면적·둘레를 잼",
+"🐍 도면 엔진"
+],
+"conv/server.py": [
+"6f3bd9820e3fb2d47153bd7d2aa36d611e04cc228ab7d5e7dafa9625472e0a15",
+"터널관리 도면 서비스 (굴착관리도 server.js 가 로그인·현장 확인 뒤 /api/tunnel/* 로 넘겨 줌)",
+"🐍 도면 엔진"
+],
+"conv/structs.py": [
+"73f24d11426ff2eae2afbd6c631747b7d1ac0de969ba67488b8cd7635ada01db",
+"구조물 도면 인식 — 기재갱 · 경사갱 · 연결통로(연결터널·횡갱) · 연직갱 · 수직구(작업구) · 환기구 · 정거장 · 가시설 · 호이스트 · 카리프트",
+"🐍 도면 엔진"
+],
+"conv/tmf.py": [
+"4711491d0054610949b9fd9429548bf52b4f7e62fac10d7c8f12ce1083344424",
+"터널 단면 측량 파일(.tmf, 머리 'T_V1.x') 읽기 — 측점 한 곳의 단면 측정점들",
+"🐍 도면 엔진"
+],
+"conv/tpf.py": [
+"9c7b6a3a4e64a93e592afc8d38b64424e228d5395a6dddc7a56742b17623e250",
+"터널 설정 파일(.tpf, 머리 'V1.5') 읽기 — 평면 선형(요소 여러 개) + 종단 + 설계 단면",
+"🐍 도면 엔진"
+],
+"conv/tpf_shaft.py": [
+"9785f3e0e8f88e0f4b6ec992e1d87560b2af78aa8595d9c24b41c85398e250c4",
+"🏗️ 수직구 측량 설정 파일(.tpf, 머리 'V1.5' · 종류 2) 읽기 — 수직구 중심 좌표 · 지보패턴 구간(EL) · 굴착·내공 원 반지름",
+"🐍 도면 엔진"
+],
+"www/admin.html": [
+"aeff75391cca7d6fa4131449eb5ec041c3aa791656b7d5a49a6e3fb93c715cb1",
+"화면 틀 (HTML)",
+"🖥️ 화면"
+],
+"www/login.html": [
+"dc3565caf4a03ff8755c03c2915311110ebe22a18e70693f6431ed82e2827257",
+"화면 틀 (HTML)",
+"🖥️ 화면"
+],
+"www/static/admin-pages.css": [
+"eb61e4464cd1bf7f7edb24956be30577d951e07ff62b8fbc11fc3e6b7d12a0b2",
+"화면 모양 (CSS)",
+"🖥️ 화면"
+],
+"www/static/common.js": [
+"92ff8ad052c5b243792dec666508829232d8236b56b6ffdc6d2c3cc22c438502",
+"공통: API 호출 · 비밀번호 변경 · 로그아웃",
+"🖥️ 화면"
+],
+"www/static/icons/apple-touch-icon.png": [
+"2b071f9ea82dee6bfed46ee785814f5c6b98ec077563162243065e41ce20355c",
+"",
+"🖥️ 화면"
+],
+"www/static/icons/favicon.ico": [
+"fb72c2e7388118b59c804792b73ad1624074cb37c00a7697158a8d695869344d",
+"",
+"🖥️ 화면"
+],
+"www/static/icons/favicon.svg": [
+"973d81f743d5a48b4f098b7abc583fa056a5a95cf4d50fe1e0379b0a0f19601b",
+"",
+"🖥️ 화면"
+],
+"www/static/icons/icon-192.png": [
+"46d38622d1ee19a6bb2d8811dd183443e5c6eb43c83280c313243df2147156df",
+"",
+"🖥️ 화면"
+],
+"www/static/icons/icon-512.png": [
+"d9e8a4b02266e17f17d6142eb5b045e6a2872ea57324724d0481b348898ad324",
+"",
+"🖥️ 화면"
+],
+"www/static/tunnel/align.js": [
+"5585f4c4dec37e0a03d1051821be8970c0e1f0b4341dd29f6ca1430deecfa9f2",
+"선형 계산 (평면 IP·좌표표, 종단 VIP·종단곡선, DXF 읽기). 의존성 없음.",
+"🖥️ 화면"
+],
+"www/static/tunnel/app.js": [
+"09e2edefb470e65fa277c7fe6f52042887b2089575fb6e060252e92094ecefaf",
+"🚇 터널관리 — 화면 본체 (tunnel.html 에서 불러옴)",
+"🖥️ 화면"
+],
+"www/static/tunnel/auxstd.js": [
+"5b0bd6324d1e2bb6d189a04e2c65d1e6ddf454d3e2314597fe8b9c0156da6c65",
+"🧱 부속 구조물 표준도 — 도면(tunnel-conv dx_auxstd)에서 읽은 횡갱·수직구·부대터널·정거장 환기구·방향전환소 단면과 지보패턴",
+"🖥️ 화면"
+],
+"www/static/tunnel/desktop.js": [
+"0ec84f5fbb8db0e5286232fa0ecfbb645f22631101df49814fe3d49a47026e6d",
+"💻 터널관리 PC(자체실행판) — /api/me 의 desktop 이 있으면 켜짐 (서버판에서는 아무것도 안 함)",
+"🖥️ 화면"
+],
+"www/static/tunnel/dragwin.js": [
+"b81c246a85b7507dec59f2ec9cd3364071d153c4d14edca210c77595f5e993df",
+"🖐 창 끌어 옮기기 — 모든 <dialog> 의 머리(제목 줄)를 마우스·손가락으로 잡고 끌면 창이 따라 움직임",
+"🖥️ 화면"
+],
+"www/static/tunnel/edit/capture.js": [
+"acb5771fd081d01969fe3a9e6277ca9e5caefacb3bc70c4be72b69229de91c19",
+"✏️ 편집 — 보기 화면 뜨기(capture)",
+"✏️ 편집"
+],
+"www/static/tunnel/edit/core.js": [
+"8709ead36e0c62385ab1b7ad5bd4b8a4c20a027d572600d4f5076648a31b16f0",
+"✏️ 편집 — 바탕(core)",
+"✏️ 편집"
+],
+"www/static/tunnel/edit/export/files.js": [
+"9474a679fc883bb4c544611923e4c309e66c8785fd6e3a3af01db879bca60c1c",
+"✏️ 편집 저장 — DXF(도면 파일) · PDF · PNG",
+"✏️ 편집"
+],
+"www/static/tunnel/edit/index.js": [
+"5b7fd10ae04d37c3e4f5d8f3ae3ca7cee58dd47e453c7f6e4b340a5a8193a715",
+"✏️ 편집 들머리 — app.js는 이것만 부름: openEditor(ctx)",
+"✏️ 편집"
+],
+"www/static/tunnel/edit/plugins.js": [
+"78408a2fa2d9324a3cbec8ae52a2903415d1bf4210a44ac53bc0a7f08cfc0e3e",
+"✏️ 편집 기능 목록 — 여기에 모듈 경로를 넣고 빼면 기능이 붙고 빠짐.",
+"✏️ 편집"
+],
+"www/static/tunnel/edit/tools/draw.js": [
+"d9711dc3ae37809fc6351702eaf6f1c466d6b1031d48a9b9627cfd6607184560",
+"✏️ 편집 도구 — 이동·자르기·그리기(선·사각형·원·화살표·자유선·글자)",
+"✏️ 편집"
+],
+"www/static/tunnel/edit/tools/erase.js": [
+"1067c32e7ee4bd9e9513ed3a177aed7a963d4c4b6face07cb79b3326d5a2a975",
+"✏️ 편집 도구 — 지우기",
+"✏️ 편집"
+],
+"www/static/tunnel/edit/tools/measure.js": [
+"7385c2ab5011c347c41d3ef31312597a3ffddcf0c29c133a4df70f966a43fae0",
+"✏️ 편집 도구 — 거리 재기",
+"✏️ 편집"
+],
+"www/static/tunnel/export3d.js": [
+"b28e89629dab7640ca86e891a0dfca40cffb36cc6d7f8739ae1c66c166915321",
+"🧊 3D·지도 파일 내보내기 — 도면 서비스 /export (Trimesh 메시 · pyproj 좌표계)",
+"🖥️ 화면"
+],
+"www/static/tunnel/frame.js": [
+"36707207f698c6688fa2a3444a6019d47f705b836db7ad3e459869c3ab354c09",
+"🖼️ 인쇄 도곽 — 모든 🖨️ 인쇄가 이 모듈을 거침: 도곽 고르기 창(미리 보기 = 실제 인쇄 그대로) → 인쇄",
+"🖥️ 화면"
+],
+"www/static/tunnel/gendraw.js": [
+"cc3de3a75f02e0a00e954faff342c17cc934d64c2b0545c797fcb282f89a053e",
+"📄 터널 일반도: 시점~종점을 분할 간격으로 나눠 장마다 평면·종단·종단 자료·주요 구조물·터널 표준단면",
+"🖥️ 화면"
+],
+"www/static/tunnel/geo.js": [
+"22e1471226ff9375647f493f2dcae14ea3804217cb609cf352241c2f9f49afd6",
+"좌표 변환(GRS80 TM ↔ 경위도)과 웹 지도 조각 번호. 의존성 없는 순수 함수 (pyproj와 1mm 안 일치)",
+"🖥️ 화면"
+],
+"www/static/tunnel/help/align.webp": [
+"2936f29f7fc4ef6e75ca54a8b236beab58d311e75891352bf676f83b49d95e1c",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/coords.webp": [
+"0adfdb2771cdee1fdb44265b949de50de7a24a934a9785db520a5af2adbfee67",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/files.webp": [
+"6b3fa973dd7294635fa88d872e8811d4218e3b8ef256bc96246e946ec7252923",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/folder.webp": [
+"33d1a6c250772aafacfcd14636ec87bafd80ea1dc97e26b73169bc46652f06b5",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/gd.webp": [
+"29ec151b9939b7f908508ef02a863fb46abaac4c70a7c3cac1cf5a8443c3d6cb",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/header.webp": [
+"e99731deeb9855b7b75c2441653e9d2a8d1c630ad013238b291761a2844f2929",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/icon.webp": [
+"ae43b2d9a1fa2f30377a3b6ff2a6e3e3307ae7db7092bd0b1f8b01d18e9427dd",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/layers.webp": [
+"6030fdb554d235447333112c8b6e62c5840edd2c52695e6579ea1d1cc892b1e5",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/m_top.webp": [
+"60eac5b673e183e1c7af3ac8e8d947a8b048604031b483c21fdb218fe584ce5d",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/m_view.webp": [
+"ca74797a54387b2ff4e94893cfccc6fe79375d654d379601ee0cd10ccec6afa1",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/manual.webp": [
+"736ebfd7afa609e267114c5be4904a5b2bc52ebc007e35cadf7ae9dbaa1062c9",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/overview.webp": [
+"4f1a5c772d064c6b1de5bc11ce402b797e9de4648c731b484f574e7acacc3313",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/patlen.webp": [
+"08ad4c53a6c132fba777c7479acb85812cce2080295038e828206ffa416f39c8",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/pattern.webp": [
+"ba7fcfc34dac7960c1a39125b78ae4d3d8de3b9ccdaea66b5e332c152f2af264",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/pbtable.webp": [
+"204f1b92bddd858e58b922c6386650a3bb42d14a2c32306bd94686de7a139d7f",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/project.webp": [
+"a1a79362931af726f6732b428945397cba6486b3d92251ca0d44842ddd50ca70",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/report.webp": [
+"2a1be62891384b359a93a509c28952510896ff41cd6b9ff5f277b753b9190b31",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/s1_empty.webp": [
+"ef12812d21502e7c512c46db877d13401686d6f18394a283d2712b58a454f9bc",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/s2_newpj.webp": [
+"507727c719e3c3425eb5bb85cd09a075d6a732252fd2eee7378807f200f27b4c",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/s3_uploaded.webp": [
+"48a3357b6321c992552bc34633188c42d45b816bcc900bdce6228014dd9ae668",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/s4_done.webp": [
+"fc9ada6a80e280d636e23071b86ef891636ebaa1829f2bffd047a6482dd0e696",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/site.webp": [
+"b46c0e64df13c89f6a2a8e499650fa9cdd43ef01663e523cdc7278e72e453fc5",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/survey.webp": [
+"39322fe48d2045578549fc0b7939aeaf436ddc97b4187e38f389c0e315705617",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/svfolder.webp": [
+"88a2be8308ccd30500d1d665eb0853792ed9067ed62e74c0f60f5a7f692dc652",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/svview.webp": [
+"dc262e4727f3307791ec6c94dc9e08a6c110ad4ce21bbd1604897651315d518c",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/vbar.webp": [
+"2e3c783aa5d6159eff6d6db9d759abc84628857e1ce4a2ccb36f91dd3032bede",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/view3d.webp": [
+"f36a578380993af27d6da799a7a59cbc893e986e1ff7f6ebde0a462e31b453bc",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/viewside.webp": [
+"b6a0fd2906e5d53f7370650e52d0d2c1ff2ace72799ad9a5a41b14549c384086",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/viewtop.webp": [
+"b4dd2644e244115e0bf2a80312c6b4cf41b1f2bd180a468905a5a715830c0945",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/help/worksite.webp": [
+"655f8f9868002371158187fc4c042c67024b828792ece696cf084957e0b0e8bb",
+"",
+"📖 사용법"
+],
+"www/static/tunnel/iconpick.js": [
+"5dae330c0cf065c1b29089e1c1483a52e92fbd2663e0acc8b25ceec3c453eaf8",
+"🎨 터널관리 아이콘 고르기 (서버에 저장 — 전체 관리자만 바꿈, 모든 사용자에게 같은 아이콘)",
+"🖥️ 화면"
+],
+"www/static/tunnel/icons/A/apple-touch-icon.png": [
+"6cdcf2f5139847c044c432c51a3730f3bfa91268594718ac036735f140f0c82f",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/A/favicon.ico": [
+"056473b3259eeb36909050ecba6ee7daa865a51b4ca352662656612243e07a3c",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/A/favicon.svg": [
+"50f2b6a15b3cdc4472aa97366ed4d35f7e3ecce13b3c03171aa2b9cee510bd16",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/A/icon-192.png": [
+"d9dcd725c6c9b75bbe0e5eb81fc70b6f61a3dc8f39eb463a809e58c5b1563ff2",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/A/icon-512.png": [
+"1adf791d593ffcd3299fe6ba5a63a64ab9cd62cd08b59f166b9fd62dbb9d5498",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/B/apple-touch-icon.png": [
+"c735b54c7e44152dfa28583c4938c5b3ced7b37500fd7da257d4d41e51b69fb2",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/B/favicon.ico": [
+"705a5423c33cc54ca9dbdb0ef9cf1edaf03e29f953c51b4416083b03210e2340",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/B/favicon.svg": [
+"c6cd917fe820d52c7fc302b495036bc9cc34223ae9b1af826f32bf3c0cd507cd",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/B/icon-192.png": [
+"e736f8d6c2fa3418fc28adb881814cabe9962bd7dec3be579cdce7440d6a39ae",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/B/icon-512.png": [
+"953da317719c2c2fa086005e1192af90905fa9e2f199531dab795c0631059ff1",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/C/apple-touch-icon.png": [
+"8fc9ec3bdb55619cea4740586091356b8944746e49e09e921f956f09ea69a15a",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/C/favicon.ico": [
+"73db4f6ccbcb949815c9e0e9c3579f89b37e44cdbc8d0d4ff967c2ee9e1f50f7",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/C/favicon.svg": [
+"1eef62df29c061df02af912547ce384de410aeee95e165c1196a09f11668449a",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/C/icon-192.png": [
+"4edfc6cc8f2536569505eaa8f53d8e00fdc29c8dd95ae899dfa31cbba8db3465",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/C/icon-512.png": [
+"702fa8e48a35fa7732d37b46495fd2225ec53deb3feead560dbf0616bab132cf",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/D/apple-touch-icon.png": [
+"efb1ff8ff173374e452d9820fa89dd17c3de29ef118610df1e561cbf6507ed1e",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/D/favicon.ico": [
+"c5038da0e657e513ede7c9555feaadad3df331c55c2253017348314a0752267d",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/D/favicon.svg": [
+"b875a7e95cdcc0e2fa02ccff41fc78870eb74b6999bb7a3475796205937bcfce",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/D/icon-192.png": [
+"f01c404d6c2bbb55d02a9cb5a2ec42d22c4aec933b8cd74524b1b793a9b80f0b",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/D/icon-512.png": [
+"67b79af602864ba6d5e81a0081c61a706e85805c1590923932d3579332dbbd48",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/E/apple-touch-icon.png": [
+"d5416d16f346ed8d101799991aeaad041c63afc9dc65e5a54df26fb2acd4683c",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/E/favicon.ico": [
+"053cdd62b64daad15f3338bd9a4982f88376ab677b7e7141e3be54e03fffdbfe",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/E/favicon.svg": [
+"463f7a552dfc6eed26d7b5c70b7dca4dc68a91e4ff17dbde9fe9d7a4ae20a7fd",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/E/icon-192.png": [
+"a4d0eca0f2f204023304f37076038258d37b1a979dfbbd1dc6084ffdfe5a0aa1",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/E/icon-512.png": [
+"90f675e175d16cac490f9aa84135062e34ae25c5867fe281a11d77bc099a88d6",
+"",
+"🎨 아이콘"
+],
+"www/static/tunnel/icons/sets.json": [
+"17fe93fad3a7ac2f6331cc5404a215c4320e28b9770279782ad0045fd7da4e71",
+"설정·목록",
+"🎨 아이콘"
+],
+"www/static/tunnel/junction.js": [
+"12cb70a1c76d66af7be7ded9d0be3566abac00d2e4382d69681c4f4f5333a007",
+"🔗 접속부(수직구·작업구·연직갱 ↔ 횡갱 ↔ 본선) — 도면(tunnel-conv dx_junction)에서 읽은 평면 경로를 세계 좌표로",
+"🖥️ 화면"
+],
+"www/static/tunnel/listfit.js": [
+"6ea0a1a45546c265a0eb847479ff5ba0985750a6e33a377a2ad1d42921b2bb5d",
+"📋 목록 높이 맞추기 — 메인 화면 📁 도면 파일 · 📏 측량데이터 목록을 '항목 n개'가 보이는 높이로 (나머지는 목록 안 스크롤)",
+"🖥️ 화면"
+],
+"www/static/tunnel/msgbox.js": [
+"71da9b16bcc6716712c81fc25219ea4943b7c544f02cb61aa2cfc3aafe650dcb",
+"⚠️ 메인 화면 알림(#msg) 줄이기 — 오류·경고 줄(⚠️·❌)이 있으면 '⚠️ 오류 메시지를 확인하세요 (n건)' 한 줄로 바꾸고, 누르면 창에서 모두 봄",
+"🖥️ 화면"
+],
+"www/static/tunnel/panels.js": [
+"efa3d358b3e7ccf3765469ea16a586066f545e459b7f39de84297b7e660b5ecd",
+"🪟 도구막 창들 — ⚙️ 보기 설정 · 📐 좌표 및 선형(탭·CSV·인쇄) · 🏗️ 구조물(탭) · 🧱 지보패턴 연장",
+"🖥️ 화면"
+],
+"www/static/tunnel/printview.js": [
+"12c6b2f2136749d7938fa7a8d7254040b829ea7aeb1c4f5c599289d7809e801c",
+"🖨️ 보기 화면 그대로 인쇄",
+"🖥️ 화면"
+],
+"www/static/tunnel/progress.js": [
+"7171b7c17e3c9a4eb85de89c843cc204dbf31ee8ee77b3351debd043cc93823c",
+"⏳ 진행률 창 — 도면 불러오기(올리기)와 ⚙️ 변환 및 추출 진행 상황",
+"🖥️ 화면"
+],
+"www/static/tunnel/qty.js": [
+"0d6e904f5e2f14ff0b6eb58c0d33c4b41ca29bf80b60036e1434d2130f5a008c",
+"📊 구간별 지보 수량",
+"🖥️ 화면"
+],
+"www/static/tunnel/rgpu.js": [
+"dfad0f6a6913084949a870b5103e5c36b1dc81542f8ed9365c135ed092497279",
+"🖥️ 그리기 장치 고르기 — 이 기기 그래픽 카드(고성능·절전) 또는 서버 그래픽 카드(tunnel-render, NVIDIA)",
+"🖥️ 화면"
+],
+"www/static/tunnel/sdraw.js": [
+"f56fcc140428dd0d382754776cfe2204b11948f9b02609fd230ad60a32130a18",
+"🏗️ 구조물 도면 — 중심선형 없이 읽은 일반도·구조도 (tunnel-conv dx_sdraw)",
+"🖥️ 화면"
+],
+"www/static/tunnel/shaftsv.js": [
+"9d472ab1478c9f8786c8e1bc97fe69a4799434482ff26e7654a9b5d573934bde",
+"🏗️ 측량데이터 수직구(TPF 종류 2) — 목록 글자 · 적용 켜고 끄기 · 도면 수직구에 맞춰 3D·정보창에 적용",
+"🖥️ 화면"
+],
+"www/static/tunnel/station.js": [
+"764d9c4cf9a720a40082fde3747f26cf35a692148853c14bec66d4d0b5b1b782",
+"🚉 정거장 — 도면(tunnel-conv dx_station)에서 읽은 터널 정거장·층·수직구(외부 구조물)·상부·연결통로를 3D와 구조물 일반도로",
+"🖥️ 화면"
+],
+"www/static/tunnel/survey.js": [
+"becd3306ed0d75110fc9f8e92552e47e9d621b22b49f49db4dac3d0f7f7fead5",
+"현장측량좌표(기준점) 읽기와 트래버스 검산. 의존성 없음.",
+"🖥️ 화면"
+],
+"www/static/tunnel/tbar.js": [
+"69a250e602fb56c25c13c58453c0ab858eb54fa4ca2c027899d74776e97f1bb0",
+"🧩 보기 도구막 묶음 옮기기 — 메뉴를 묶음(.tgrp)으로 나누고, ⠿ 손잡이를 끌어 순서를 바꿈 (마우스·터치 모두)",
+"🖥️ 화면"
+],
+"www/static/tunnel/toast.js": [
+"6da110ae6dd2908559ea82da543f451a736e15a4d4d59501b7edce05edb00c7c",
+"🔔 알림 — 화면 아래 가운데에 잠깐 떴다 사라지는 글 (창을 막는 alert 대신)",
+"🖥️ 화면"
+],
+"www/static/tunnel/tunnel.css": [
+"8edfd376ec563876364047d5be8612f1e8454f49db11381a32de01377b6f049a",
+"화면 모양 (CSS)",
+"🖥️ 화면"
+],
+"www/static/tunnel/unrec.js": [
+"0ee0fc187f90bd35596b26e76f8799e502498d546037421b88022c125cd0f9d7",
+"🚫 인식불가도면 — 불러온 도면 중 3D·표에 쓰는 값을 하나도 못 읽은 도면(완료인데 종류 없음)과 변환·읽기 오류 난 도면만 모아",
+"🖥️ 화면"
+],
+"www/static/tunnel/updcheck.js": [
+"38ff2a719011c7ee298d21832a80735b59b577262c7faf68bf3ed86ee454ffe6",
+"🔄 켤 때 모듈 업데이트 확인 — 서버의 모듈 목록(modules.json)을 지난번 이 브라우저(또는 PC 창)가 본 목록과 비교",
+"🖥️ 화면"
+],
+"www/static/tunnel/xlimport.js": [
+"f6975d2cad17a6dab41f5e389d19493d7d48d4c4f715f008917920ed9c20e35d",
+"⑤ 선형 추가: 올린 도면·문서에서 가져오기",
+"🖥️ 화면"
+],
+"www/static/vendor/three/LICENSE.txt": [
+"852e0e8699169bf9f6fdc6bda3e682d078dcbc738b5d33e74df594721bff271d",
+"",
+"📦 3D 라이브러리"
+],
+"www/static/vendor/three/addons/controls/OrbitControls.js": [
+"5a44a9e86a2a0fb11933eed69bc2cd33c76a496854c1aed6ed776efa87d7b064",
+"OrbitControls performs orbiting, dollying (zooming), and panning.",
+"📦 3D 라이브러리"
+],
+"www/static/vendor/three/addons/lines/Line2.js": [
+"f926f3c903983abbf10e7a30dc5908df71dc6a20117eb67f0f758344d4a76f93",
+"",
+"📦 3D 라이브러리"
+],
+"www/static/vendor/three/addons/lines/LineGeometry.js": [
+"b7e1952c8891dc7840a9119ce03eeb547825663c831851bd73baf305d4c61c46",
+"",
+"📦 3D 라이브러리"
+],
+"www/static/vendor/three/addons/lines/LineMaterial.js": [
+"eed69bd471547ca0d15e0e87722530317d5d514f533585948086515c5f308234",
+"parameters = {",
+"📦 3D 라이브러리"
+],
+"www/static/vendor/three/addons/lines/LineSegments2.js": [
+"5009e85ffbd09e86003509f7d1001642cfe7594d42192facdde516fcd4418d24",
+"",
+"📦 3D 라이브러리"
+],
+"www/static/vendor/three/addons/lines/LineSegmentsGeometry.js": [
+"59419cee5eccbaacfab5939871308ee262a63761815f72ff49cbd217fd84fdb7",
+"",
+"📦 3D 라이브러리"
+],
+"www/static/vendor/three/addons/renderers/CSS2DRenderer.js": [
+"a4f0f79184c043f6b9d2654d8ba051e49a7d631d34e8f437c1804798a68c379f",
+"",
+"📦 3D 라이브러리"
+],
+"www/static/vendor/three/three.module.min.js": [
+"3e690ac7d180b0aadf0891bea39eec643e29e2d3e75c99b18689518665f69ba6",
+"@license",
+"📦 3D 라이브러리"
+],
+"www/sw.js": [
+"f7b69cb22d66bd0405b8af5ec1ef781c2a1d03953595c5928c9721b38195ed20",
+"📲 터널관리 서비스 워커 — 앱처럼 설치(웹·Windows·Android·iOS 홈 화면)하고 다시 열 때 빠르게",
+"🖥️ 화면"
+],
+"www/tunnel-help.html": [
+"acc1820c19c4b73065336b111a4d11213a6836481469524e37a70b2efc8d3aed",
+"화면 틀 (HTML)",
+"🖥️ 화면"
+],
+"www/tunnel.html": [
+"336a875960c82f89d3637c56035ab6f8c9bc62f19a08351ac8104d9c5972bbea",
+"화면 틀 (HTML)",
+"🖥️ 화면"
+]
+},
+"notes": {
+"id": "2026-12-31 · 측량 수직구 · 시작할 때 업데이트 확인",
+"items": [
+"🔄 켤 때 모듈 업데이트를 확인합니다 — 바뀐 부분을 보여 주고 프로그램을 시작합니다 (PC 판은 GitHub에서 바뀐 화면·도면 엔진 파일만 받아 바꿈)",
+"🏗️ 측량데이터에서 수직구 TPF 파일을 읽어 도면 수직구에 적용합니다 (중심·바닥/상단 EL·내경·굴착경·지보패턴 구간, 도면 값과 비교)",
+"🛤️ 선형 창에 ☑ 전체 선택 · ☐ 전체 해제 버튼",
+"🐛 선형 창 체크와 🚇 상·하선 터널 설정이 반영되지 않던 것을 고쳤습니다"
+]
+},
+"shell": "8b204e4fd2226fc6b91cc0153bc25ec5270d8b75084e7545393b883bc522b90e",
+"v": 1,
+"version": "1.0.0"
+}

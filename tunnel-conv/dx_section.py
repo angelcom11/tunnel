@@ -3,7 +3,7 @@
 
 (extract.py에서 나눈 도면 변환 모듈 — 바깥에서는 `import extract`로 모두 씀)
 """
-import math, re, statistics, collections
+import math, re, collections
 from dx_base import AUX_KEYS, PAT_RE, _flrl, _generic, _leader_texts, _ray_shape, _resample, _title_of, _titles, fill_rays, num, one_key, pat_norm, poly_pts
 
 

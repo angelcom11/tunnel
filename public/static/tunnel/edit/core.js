@@ -218,7 +218,7 @@ export class Editor {
     x.restore();
   }
   async toCanvas(scale = 2) {   // 자르기 반영 그림 → canvas (PDF·PNG)
-    try { await document.fonts.ready; } catch (e) { /* 글꼴 읽기 기다림 실패는 무시 */ }
+    try { await document.fonts.ready; } catch { /* 글꼴 읽기 기다림 실패는 무시 */ }
     const a = this.area(), svg = this.docSvg(true, true), c = document.createElement('canvas'); c.width = Math.round(a.w * scale); c.height = Math.round(a.h * scale);
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     try {

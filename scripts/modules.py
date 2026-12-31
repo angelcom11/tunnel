@@ -1,18 +1,24 @@
 #!/usr/bin/env python3
 """🧩 모듈 목록 만들기 — 웹(서버)판·💻 PC(Windows 자체실행)판에서 쓰는 모든 모듈을 docs/MODULES.md 아래쪽 표로
 
-  python3 scripts/modules.py           표를 다시 써 넣음
-  python3 scripts/modules.py --check   표가 낡았거나 설명(파일 머리 주석) 없는 모듈이 있으면 끝 코드 1 (tests·CI)
+  python3 scripts/modules.py           표를 다시 써 넣음 + 🔄 모듈 목록 public/static/tunnel/modules.json 다시 만듦
+  python3 scripts/modules.py --check   표·modules.json 이 낡았거나 설명(파일 머리 주석) 없는 모듈이 있으면 끝 코드 1 (tests·CI)
+
+· modules.json = 켤 때 업데이트 확인용 목록 (웹: updcheck.js 가 지난번 본 목록과 비교 · PC: core/update.rs 가 GitHub 목록과 이 PC 파일 비교)
+  files {'www/<public 아래 경로>' | 'conv/<엔진 파일>': [sha256(줄 끝 LF 로 맞춤), 하는 일, 묶음]} · shell = PC 본체(Rust 뼈대·Rust 가속·파이썬 꾸러미 판) 해시
+  — shell 이 바뀌면 모듈만 바꿔서는 안 되고 새 설치 파일이 필요 · notes = docs/UPDATES.md 맨 위 '## ' 묶음 (이번 업데이트 내용, 손으로 씀)
 
 · 설명 = 파일 첫 머리 주석/docstring 첫 줄 → 모듈을 고치면 그 파일 머리만 고치면 표도 따라 바뀜
 · 부르는 곳 = import 관계를 코드에서 읽음 (JS import · 파이썬 import · Rust mod)
 · 웹/PC = 아래 PLAT 표 (어느 판에 들어가는지 · 다른 점)
 """
-import glob, os, re, sys
+import glob, hashlib, json, os, re, subprocess, sys
 for _s in (sys.stdout, sys.stderr): _s.reconfigure(encoding="utf-8") if hasattr(_s, "reconfigure") else None   # Windows 콘솔(cp1252)에서도 한글 출력
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOC = os.path.join(ROOT, 'docs', 'MODULES.md')
+MAN = os.path.join(ROOT, 'public', 'static', 'tunnel', 'modules.json')
+UPD = os.path.join(ROOT, 'docs', 'UPDATES.md')
 A, B = '<!-- modules:start (scripts/modules.py 가 만듦 — 손으로 고치지 말 것) -->', '<!-- modules:end -->'
 
 GROUPS = [   # (제목, glob, 언어)
@@ -171,16 +177,56 @@ def render():
     return '\n'.join(out), miss
 
 
+def nhash(p):
+    """줄 끝을 LF 로 맞춘 sha256 — Windows 받기(CRLF)와 리눅스가 같은 값 (PC core/update.rs 도 같은 규칙)"""
+    return hashlib.sha256(open(p, 'rb').read().replace(b'\r\n', b'\n')).hexdigest()
+
+
+def tracked(*pats):
+    try:
+        out = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', *pats], cwd=ROOT, capture_output=True, check=True).stdout
+        return sorted({x.decode('utf-8') for x in out.split(b'\0') if x and os.path.isfile(os.path.join(ROOT, x.decode('utf-8')))})
+    except Exception:   # git 없음 → 폴더 그대로
+        return sorted({rel(f) for pat in pats for f in glob.glob(os.path.join(ROOT, pat), recursive=True) if os.path.isfile(f)})
+
+
+GRP = [('public/static/tunnel/help/', '📖 사용법'), ('public/static/tunnel/icons/', '🎨 아이콘'), ('public/static/vendor/', '📦 3D 라이브러리'), ('public/static/tunnel/edit/', '✏️ 편집'),
+       ('public/static/tunnel/', '🖥️ 화면'), ('public/', '🖥️ 화면'), ('tunnel-conv/', '🐍 도면 엔진')]
+SHELL = ['apps/desktop/src-tauri/src/**/*.rs', 'apps/desktop/src-tauri/Cargo.toml', 'apps/desktop/src-tauri/Cargo.lock', 'apps/desktop/build-win.sh',
+         'tunnel-conv/rust/tunnel_core/src/**/*.rs', 'tunnel-conv/rust/tunnel_core/Cargo.toml']
+
+
+def manifest():
+    files = {}
+    for r in tracked('public', 'tunnel-conv/*.py'):
+        if r == rel(MAN) or (r.startswith('tunnel-conv/') and '/' in r[len('tunnel-conv/'):]): continue
+        key = 'www/' + r[len('public/'):] if r.startswith('public/') else 'conv/' + r[len('tunnel-conv/'):]
+        ext = r.rsplit('.', 1)[-1]
+        part = head(os.path.join(ROOT, r), 'py' if ext == 'py' else 'js') if ext in ('js', 'py') else {'css': '화면 모양 (CSS)', 'html': '화면 틀 (HTML)', 'json': '설정·목록'}.get(ext, '')
+        files[key] = [nhash(os.path.join(ROOT, r)), part.replace('\\|', '|'), next(g for p, g in GRP if r.startswith(p))]
+    sh = hashlib.sha256()
+    for r in tracked(*SHELL): sh.update(r.encode() + b'\0' + nhash(os.path.join(ROOT, r)).encode())
+    ver = json.load(open(os.path.join(ROOT, 'package.json'), encoding='utf-8')).get('version', '')
+    notes = {'id': '', 'items': []}
+    if os.path.exists(UPD):
+        sec = re.split(r'^## ', open(UPD, encoding='utf-8').read(), flags=re.M)
+        if len(sec) > 1:
+            lines = sec[1].splitlines(); notes = {'id': lines[0].strip(), 'items': [l[2:].strip() for l in lines[1:] if l.startswith('- ')]}
+    return json.dumps({'v': 1, 'version': ver, 'shell': sh.hexdigest(), 'notes': notes, 'files': files}, ensure_ascii=False, indent=0, sort_keys=True) + '\n'
+
+
 def main():
+    man = manifest(); old_man = open(MAN, encoding='utf-8').read() if os.path.exists(MAN) else ''
     txt, miss = render()
     doc = open(DOC, encoding='utf-8').read()
     new = doc[:doc.index(A)] + txt + doc[doc.index(B) + len(B):] if A in doc else doc.rstrip('\n') + '\n\n' + txt + '\n'
     if '--check' in sys.argv:
-        ok = new == doc and not miss
-        print('모듈 목록 ✅ 최신' if ok else '모듈 목록 ❌ ' + ('낡음 — python3 scripts/modules.py 로 다시 만드세요' if new != doc else '') + (f' · 설명 없는 모듈: {miss}' if miss else ''))
+        ok = new == doc and not miss and man == old_man
+        print('모듈 목록 ✅ 최신' if ok else '모듈 목록 ❌ ' + ('낡음 — python3 scripts/modules.py 로 다시 만드세요' if new != doc else '') + (' · modules.json 낡음 — python3 scripts/modules.py' if man != old_man else '') + (f' · 설명 없는 모듈: {miss}' if miss else ''))
         sys.exit(0 if ok else 1)
     open(DOC, 'w', encoding='utf-8').write(new)
-    print('docs/MODULES.md 표 다시 씀', '· 설명 없는 모듈:', miss if miss else '없음')
+    with open(MAN, 'w', encoding='utf-8', newline='\n') as f: f.write(man)
+    print('docs/MODULES.md 표 · modules.json 다시 씀', '· 설명 없는 모듈:', miss if miss else '없음')
 
 
 if __name__ == '__main__':

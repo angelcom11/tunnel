@@ -41,6 +41,7 @@ import dx_cache   # ⚡ 읽은 도면 보관(pickle) — 다시 처리 때 DXF �
 import dx_fast    # ⚡ DXF 글자 읽기만 Rust(tunnel_core) — 결과는 ezdxf 와 같음, 없으면 ezdxf 그대로
 import jobs as JOBSM   # ⚙️ 처리 차례·일꾼(우선순위·여러 프로세스·메모리 예산)
 import tpf
+import tpf_shaft   # 🏗️ 수직구 TPF (종류 2)
 import cpts
 try:
     import dem as DEMM   # GDAL·numpy (정밀 지형 파일·브이월드 DEM)
@@ -640,7 +641,12 @@ class H(BaseHTTPRequestHandler):
                 mp = os.path.join(d, i, 'meta.json')
                 with open(mp, encoding='utf-8') as f:
                     x = json.load(f)
-                if x.get('kind') == 'tpf' and x.get('tfmt') != TPF_FMT:   # TPF 읽기 규칙이 바뀌면(여러 요소·종단) 다시 셈
+                if x.get('kind') == 'shaft' and x.get('tfmt') != TPF_FMT:   # 🏗️ 수직구 TPF
+                    with open(os.path.join(d, i, 'src.tpf'), 'rb') as f:
+                        x.update(self._shaft_sum(tpf_shaft.read_shaft(f.read())))
+                    with open(mp, 'w', encoding='utf-8') as f:
+                        json.dump(x, f, ensure_ascii=False)
+                elif x.get('kind') == 'tpf' and x.get('tfmt') != TPF_FMT:   # TPF 읽기 규칙이 바뀌면(여러 요소·종단) 다시 셈
                     with open(os.path.join(d, i, 'src.tpf'), 'rb') as f:
                         x.update(self._tpf_sum(tpf.read_tpf(f.read())))
                     with open(mp, 'w', encoding='utf-8') as f:
@@ -651,7 +657,7 @@ class H(BaseHTTPRequestHandler):
                     with open(mp, 'w', encoding='utf-8') as f:
                         json.dump(x, f, ensure_ascii=False)
                 if not x.get('size'):
-                    fp = os.path.join(d, i, 'src.' + ('tpf' if x.get('kind') == 'tpf' else 'tmf'))
+                    fp = os.path.join(d, i, 'src.' + ('tpf' if x.get('kind') in ('tpf', 'shaft') else 'tmf'))
                     x['size'] = os.path.getsize(fp) if os.path.exists(fp) else 0
                 out.append(x)
             except Exception:
@@ -661,6 +667,10 @@ class H(BaseHTTPRequestHandler):
     @staticmethod
     def _tpf_sum(t):
         return dict(kind='tpf', tfmt=TPF_FMT, sta=-1, tpf={k: t[k] for k in ('name', 'ver', 's0', 's1', 'L', 'start', 'end', 'az', 'azDeg', 'grade', 'sec', 'secs', 'nEl', 'elCnt', 'nV', 'vRange', 'closure', 'kink', 'spLen')})
+
+    @staticmethod
+    def _shaft_sum(t):   # 🏗️ 수직구 TPF — 목록에 전부 둠 (작음: 중심·구간·반지름)
+        return dict(kind='shaft', tfmt=TPF_FMT, sta=-2, shaft=t)
 
     @staticmethod
     def _sv_sum(h):
@@ -677,7 +687,7 @@ class H(BaseHTTPRequestHandler):
         with open(os.path.join(self._sv_dir(sid, i), 'meta.json'), encoding='utf-8') as f:
             meta = json.load(f)
         if len(self._P) > 2 and self._P[2] == 'src':   # 📁 측량폴더 — 원본 파일 내려받기
-            ext = 'tpf' if meta.get('kind') == 'tpf' else 'tmf'
+            ext = 'tpf' if meta.get('kind') in ('tpf', 'shaft') else 'tmf'
             fp = os.path.join(self._sv_dir(sid, i), 'src.' + ext)
             self.send_response(200)
             self.send_header('Content-Type', 'application/octet-stream')
@@ -687,7 +697,10 @@ class H(BaseHTTPRequestHandler):
             with open(fp, 'rb') as f:
                 shutil.copyfileobj(f, self.wfile, 1 << 20)
             return
-        if meta.get('kind') == 'tpf':
+        if meta.get('kind') == 'shaft':
+            with open(os.path.join(self._sv_dir(sid, i), 'src.tpf'), 'rb') as f:
+                r = dict(kind='shaft', shaft=tpf_shaft.read_shaft(f.read()))
+        elif meta.get('kind') == 'tpf':
             with open(os.path.join(self._sv_dir(sid, i), 'src.tpf'), 'rb') as f:
                 t = tpf.read_tpf(f.read())
                 r = dict(kind='tpf', tpf={k: v for k, v in t.items() if k != '_els'}, pts=[[round(v, 4) for v in p] for p in tpf.sample(t)])
@@ -713,7 +726,9 @@ class H(BaseHTTPRequestHandler):
             raise Bad(400, f'측량데이터 전체 용량({SV_MAX >> 20:,} MB)을 넘습니다. 쓰지 않는 측량데이터를 지운 뒤 올려 주세요.')
         data = self.rfile.read(n); self._read = True
         try:
-            if ext == 'tpf':
+            if ext == 'tpf' and tpf_shaft.is_shaft(data):   # 🏗️ 수직구 TPF (종류 2 · 평면 요소 없음)
+                summ = self._shaft_sum(tpf_shaft.read_shaft(data))
+            elif ext == 'tpf':
                 t = tpf.read_tpf(data)   # 선형·설계 단면 요약을 목록에 같이 둠(3D 작은 화면·성과표 단면에 바로 씀)
                 summ = self._tpf_sum(t)
             else:
@@ -882,7 +897,7 @@ class H(BaseHTTPRequestHandler):
                 d = self._sv_dir(sid, i); mp = os.path.join(d, 'meta.json')
                 if not os.path.exists(mp): raise Bad(404, '없는 측량 파일이 섞여 있습니다. 목록을 새로 고친 뒤 다시 고르세요.')
                 with open(mp, encoding='utf-8') as f: mm = json.load(f)
-                ext = 'tpf' if mm.get('kind') == 'tpf' else 'tmf'
+                ext = 'tpf' if mm.get('kind') in ('tpf', 'shaft') else 'tmf'
                 fp, nm = os.path.join(d, 'src.' + ext), mm.get('name') or (i + '.' + ext)
             if not os.path.exists(fp): raise Bad(404, f'원본이 없는 파일이 있습니다: {nm}')
             items.append((fp, os.path.basename(nm) or i))

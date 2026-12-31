@@ -44,7 +44,7 @@ export function captureView(ctx) {
   // ---- 배경 사진: 선·이름표를 잠깐 숨기고 한 장
   const hid = lines.filter(o => o.visible); hid.forEach(o => { o.visible = false; });
   renderer.render(scene, camera);
-  let bg = ''; try { bg = renderer.domElement.toDataURL('image/png'); } catch (e) { bg = ''; }
+  let bg = ''; try { bg = renderer.domElement.toDataURL('image/png'); } catch { bg = ''; }
   hid.forEach(o => { o.visible = true; }); ctx.render();
   // ---- 이름표·깃발 (CSS2D) · 지시선(#lead)
   const vr = view.getBoundingClientRect(), T = { id: 't0', name: '이름표·깃발', kind: 'vec', color: '#37474f', visible: true, items: [] };
@@ -64,7 +64,7 @@ export function captureView(ctx) {
   if (sv) sv.querySelectorAll('line, path, polyline').forEach(e => { const st = getComputedStyle(e); if (st.display === 'none') return;
     let P = [];
     if (e.tagName === 'line') P = [[+e.getAttribute('x1'), +e.getAttribute('y1')], [+e.getAttribute('x2'), +e.getAttribute('y2')]];
-    else { try { const n = e.getTotalLength(), k = Math.max(1, Math.min(20, Math.ceil(n / 30))); for (let i = 0; i <= k; i++) { const q = e.getPointAtLength(n * i / k); P.push([q.x, q.y]); } } catch (x) { } }
+    else { try { const n = e.getTotalLength(), k = Math.max(1, Math.min(20, Math.ceil(n / 30))); for (let i = 0; i <= k; i++) { const q = e.getPointAtLength(n * i / k); P.push([q.x, q.y]); } } catch { /* 무시 */ } }
     if (P.length > 1) lead.items.push({ t: 'pl', p: P, c: st.stroke && st.stroke !== 'none' ? st.stroke : '#607d8b', w: parseFloat(st.strokeWidth) || 1 }); });
   // ---- 화면 → 도면 좌표 아핀 (세 점) — 평면·종단만
   let geo = null;

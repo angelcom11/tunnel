@@ -7,7 +7,7 @@
   - 지보패턴 구간 (시점, 종점, 패턴[, 적용단면])  또는 (시점, 연장, 패턴)
   - 부속 시설 (이름, STA[, 종류, 지름])  ·  파정 (뒤 STA = 앞 STA)
 """
-import collections, csv, io, math, re, struct, zipfile, zlib
+import collections, csv, math, re, struct, zipfile, zlib
 try:   # 올린 문서의 XML(HWPX) — 엔티티 폭탄 막기
     from defusedxml import ElementTree as ET
 except ImportError:

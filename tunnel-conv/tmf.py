@@ -21,7 +21,6 @@ def read_tmf(data):
     if len(data) < START + 0xB0:
         raise ValueError('측정점이 없는 파일입니다.')
     d = lambda o: struct.unpack_from('<d', data, o)[0]
-    q = lambda o: struct.unpack_from('<q', data, o)[0]
     hdr = dict(ver=data[:8].split(b'\0')[0].decode('ascii', 'replace'),
                inst=dict(N=d(0x14), E=d(0x1C), H=d(0x24)), sta=d(0x34),
                cl=dict(N=d(0xDC), E=d(0xE4), EL=d(0x10C)))
