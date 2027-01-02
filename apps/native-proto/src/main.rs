@@ -4,7 +4,9 @@
 //!   [--at 23+845] [--mode 3d|top|side] [--dark] [--shot 그림.png]  — 그 측점·보기로 열고 화면을 PNG 로 찍고 끝냄 (비교 캡처)
 //!   --bench: 3D 한 바퀴(600프레임) → 평면(300) → 종단(300)을 수직동기 없이 돌려 프레임 시간을 적고 끝냄
 //! 만든이 : 박순환
+mod error;
 mod gpu;
+mod io;
 mod scene;
 
 use eframe::egui;
@@ -113,9 +115,10 @@ impl App {
     ) -> Self {
         fonts(&cc.egui_ctx);
         let t0 = Instant::now();
-        let txt = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("장면 파일을 읽지 못했습니다 ({path}): {e}"));
-        let sc: scene::Scene = serde_json::from_str(&txt).expect("장면 파일 형식이 다릅니다");
+        let sc = io::load_scene(&path).unwrap_or_else(|error| {
+            eprintln!("{error}");
+            std::process::exit(2);
+        });
         let parse_ms = t0.elapsed().as_secs_f64() * 1000.0;
         let t1 = Instant::now();
         let b = scene::build(&sc, all_rings, 1.0);
