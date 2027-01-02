@@ -1,13 +1,15 @@
 use eframe::egui;
 
-use crate::{mem_mb, pct, view::Mode};
+use crate::{mem_mb, pct, view::Mode, workspace::Workspace};
 
 #[derive(Default)]
 pub struct Actions {
     pub fit: bool,
     pub go_station: bool,
     pub rebuild: bool,
+    pub workspace: Workspace,
     pub mode: Option<Mode>,
+    pub goto: String,
 }
 
 pub struct Shell<'a> {
@@ -29,6 +31,7 @@ pub struct Shell<'a> {
 pub fn top_bar(
     root: &mut egui::Ui,
     mode: Mode,
+    workspace: Workspace,
     show_gnd: &mut bool,
     show_lbl: &mut bool,
     show_acc: &mut bool,
@@ -38,10 +41,25 @@ pub fn top_bar(
     dark: &mut bool,
     goto: &mut String,
 ) -> Actions {
-    let mut actions = Actions::default();
+    let mut actions = Actions {
+        workspace,
+        ..Default::default()
+    };
     egui::Panel::top("bar").show(root, |ui| {
         ui.horizontal_wrapped(|ui| {
-            ui.heading("터널관리 · Native");
+            ui.heading(format!("터널관리 · {}", workspace.label()));
+            ui.separator();
+            for item in Workspace::ALL {
+                if ui
+                    .selectable_label(
+                        workspace == item,
+                        format!("{} {}", item.icon(), item.label()),
+                    )
+                    .clicked()
+                {
+                    actions.workspace = item;
+                }
+            }
             ui.separator();
             for (candidate, label) in [(Mode::D3, "3D"), (Mode::Top, "평면"), (Mode::Side, "종단")]
             {
@@ -85,6 +103,7 @@ pub fn top_bar(
             if ui.button("가기").clicked() {
                 actions.go_station = true;
             }
+            actions.goto = goto.clone();
         });
     });
     actions

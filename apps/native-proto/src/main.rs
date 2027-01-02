@@ -10,6 +10,7 @@ mod io;
 mod scene;
 mod ui;
 mod view;
+mod workspace;
 
 use eframe::egui;
 use eframe::egui_wgpu::wgpu;
@@ -36,7 +37,8 @@ struct App {
     gpu: Option<(gpu::Renderer, Vec<Option<gpu::Gpu>>)>,
     tex: Option<egui::TextureId>,
     view: ViewState,
-    goto: String,
+    workspace: workspace::WorkspaceState,
+    station_input: String,
     show_gnd: bool,
     show_lbl: bool,
     show_acc: bool,
@@ -118,7 +120,8 @@ impl App {
             gpu: None,
             tex: None,
             view: ViewState::default(),
-            goto: String::new(),
+            workspace: workspace::WorkspaceState::default(),
+            station_input: String::new(),
             show_gnd: true,
             show_lbl: true,
             show_acc: true,
@@ -174,7 +177,9 @@ impl App {
     }
     /// 측점(23+845 또는 23845)으로 가서 400m 범위를 보여 줌 (3D·평면·종단 모두)
     fn go_sta(&mut self) {
-        let t = self.goto.replace(' ', "");
+        let t = self.workspace.project_name.clone();
+        let _ = t;
+        let t = self.station_input.replace(' ', "");
         let s: Option<f64> = match t.split_once('+') {
             Some((k, m)) => k
                 .parse::<f64>()
@@ -517,6 +522,7 @@ impl eframe::App for App {
         let actions = ui::top_bar(
             root,
             self.view.mode,
+            self.workspace.active,
             &mut self.show_gnd,
             &mut self.show_lbl,
             &mut self.show_acc,
@@ -524,13 +530,16 @@ impl eframe::App for App {
             &mut self.ex,
             &mut self.all_rings,
             &mut self.dark,
-            &mut self.goto,
+            &mut self.station_input,
         );
         if let Some(mode) = actions.mode {
             self.view.mode = mode;
         }
         if actions.fit {
             self.fit();
+        }
+        if actions.workspace != self.workspace.active {
+            self.workspace.active = actions.workspace;
         }
         if actions.go_station {
             self.go_sta();
@@ -781,7 +790,7 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             let mut app = App::new(cc, path, bench, all);
             if let Some(s) = at {
-                app.goto = s;
+                app.station_input = s;
                 app.go_sta();
             }
             app.view.mode = match mode.as_deref() {
