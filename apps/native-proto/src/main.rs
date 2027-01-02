@@ -8,25 +8,14 @@ mod error;
 mod gpu;
 mod io;
 mod scene;
+mod view;
 
 use eframe::egui;
 use eframe::egui_wgpu::wgpu;
 use glam::{Mat4, Vec3};
 use std::time::Instant;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Mode {
-    D3,
-    Top,
-    Side,
-}
-
-struct Cam {
-    yaw: f32,
-    pitch: f32,
-    dist: f32,
-    target: Vec3,
-}
+use view::{Mode, ViewState};
 
 struct Stats {
     parse_ms: f64,
@@ -45,10 +34,7 @@ struct App {
     all_rings: bool,
     gpu: Option<(gpu::Renderer, Vec<Option<gpu::Gpu>>)>,
     tex: Option<egui::TextureId>,
-    mode: Mode,
-    cam: Cam,
-    side_cam: (f32, f32, f32),
-    top_cam: (f32, f32, f32),
+    view: ViewState,
     goto: String,
     show_gnd: bool,
     show_lbl: bool,
@@ -130,15 +116,7 @@ impl App {
             all_rings,
             gpu: None,
             tex: None,
-            mode: Mode::D3,
-            cam: Cam {
-                yaw: 0.6,
-                pitch: 0.55,
-                dist: 1.0,
-                target: Vec3::ZERO,
-            },
-            side_cam: (1.0, 0.0, 0.0),
-            top_cam: (1.0, 0.0, 0.0),
+            view: ViewState::default(),
             goto: String::new(),
             show_gnd: true,
             show_lbl: true,
@@ -190,24 +168,8 @@ impl App {
         self.st.upload_ms = t.elapsed().as_secs_f64() * 1000.0;
     }
     fn fit(&mut self) {
-        // 처음 보기: 전체가 들어오게
-        let (mn, mx) = (self.b.bmin, self.b.bmax);
-        let c = (mn + mx) * 0.5;
-        let r = (mx - mn).length() * 0.5;
-        self.cam = Cam {
-            yaw: 0.6,
-            pitch: 0.55,
-            dist: r * 2.5,
-            target: c,
-        };
-        let w = (mx.x - mn.x).max(mx.z - mn.z);
-        self.top_cam = (w * 0.55, c.x, c.z);
-        let (smn, smx) = (self.b.smin, self.b.smax);
-        self.side_cam = (
-            (smx.x - smn.x) * 0.52,
-            (smn.x + smx.x) / 2.0,
-            (smn.y + smx.y) / 2.0,
-        );
+        self.view
+            .fit(self.b.bmin, self.b.bmax, self.b.smin, self.b.smax);
     }
     /// 측점(23+845 또는 23845)으로 가서 400m 범위를 보여 줌 (3D·평면·종단 모두)
     fn go_sta(&mut self) {
@@ -225,98 +187,29 @@ impl App {
         let k = f.partition_point(|q| q.0 < s).min(f.len() - 1);
         let q = &f[k];
         let p = Vec3::new((q.2 - f[0].2) as f32, q.3 as f32, -((q.1 - f[0].1) as f32));
-        self.cam.target = p;
-        self.cam.dist = 420.0;
-        self.top_cam = (260.0, p.x, p.z);
-        self.side_cam = (260.0, (q.0 - f[0].0) as f32, q.3 as f32 * self.ex + 20.0);
+        self.view.camera.target = p;
+        self.view.camera.dist = 420.0;
+        self.view.top = view::OrthoCamera {
+            height: 260.0,
+            x: p.x,
+            y: p.z,
+        };
+        self.view.side = view::OrthoCamera {
+            height: 260.0,
+            x: (q.0 - f[0].0) as f32,
+            y: q.3 as f32 * self.ex + 20.0,
+        };
     }
     fn vp(&self, aspect: f32) -> Mat4 {
-        match self.mode {
-            Mode::D3 => {
-                let c = &self.cam;
-                let dir = Vec3::new(
-                    c.yaw.cos() * c.pitch.cos(),
-                    c.pitch.sin(),
-                    c.yaw.sin() * c.pitch.cos(),
-                );
-                let eye = c.target + dir * c.dist;
-                Mat4::perspective_rh(45f32.to_radians(), aspect, c.dist / 2000.0, c.dist * 40.0)
-                    * Mat4::look_at_rh(eye, c.target, Vec3::Y)
-            }
-            Mode::Top => {
-                let (h, x, z) = self.top_cam;
-                Mat4::orthographic_rh(-h * aspect, h * aspect, -h, h, -50000.0, 50000.0)
-                    * Mat4::look_at_rh(Vec3::new(x, 10000.0, z), Vec3::new(x, 0.0, z), Vec3::NEG_Z)
-            }
-            Mode::Side => {
-                let (h, x, y) = self.side_cam;
-                Mat4::orthographic_rh(-h, h, -h / aspect, h / aspect, -50000.0, 50000.0)
-                    * Mat4::look_at_rh(Vec3::new(x, y, 5000.0), Vec3::new(x, y, 0.0), Vec3::Y)
-            }
-        }
+        self.view.projection(aspect)
     }
-    fn input(&mut self, ui: &egui::Ui, r: &egui::Response, rect: egui::Rect) {
-        let d = r.drag_delta();
-        let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-        let hov = r.hovered();
-        match self.mode {
-            Mode::D3 => {
-                let c = &mut self.cam;
-                if r.dragged_by(egui::PointerButton::Primary) {
-                    c.yaw += d.x * 0.006;
-                    c.pitch = (c.pitch + d.y * 0.006).clamp(0.02, 1.55);
-                }
-                if r.dragged_by(egui::PointerButton::Secondary)
-                    || r.dragged_by(egui::PointerButton::Middle)
-                {
-                    let right = Vec3::new(-c.yaw.sin(), 0.0, c.yaw.cos());
-                    let fwd = Vec3::new(-c.yaw.cos(), 0.0, -c.yaw.sin());
-                    let k = c.dist / rect.height() * 1.2;
-                    c.target += right * (-d.x * k) + fwd * (d.y * k);
-                }
-                if hov && scroll != 0.0 {
-                    let k = (1.0 - scroll * 0.0015).clamp(0.5, 1.5); // 마우스 자리 쪽으로 확대 (웹판 zoomToCursor 와 같게)
-                    if let Some(mp) = r.hover_pos() {
-                        let right = Vec3::new(-c.yaw.sin(), 0.0, c.yaw.cos());
-                        let fwd = Vec3::new(-c.yaw.cos(), 0.0, -c.yaw.sin());
-                        let (dx, dy) = (
-                            (mp.x - rect.center().x) / rect.height(),
-                            (mp.y - rect.center().y) / rect.height(),
-                        );
-                        let s = c.dist * 0.83 * (1.0 - k);
-                        c.target += right * (dx * s) + fwd * (-dy * s / c.pitch.sin().max(0.2));
-                    }
-                    c.dist = (c.dist * k).clamp(5.0, 200000.0);
-                }
-            }
-            Mode::Top => {
-                let (h, x, z) = &mut self.top_cam;
-                let k = *h * 2.0 / rect.height();
-                if r.dragged() {
-                    *x -= d.x * k;
-                    *z -= d.y * k;
-                }
-                if hov && scroll != 0.0 {
-                    *h = (*h * (1.0 - scroll * 0.0015)).clamp(5.0, 100000.0);
-                }
-            }
-            Mode::Side => {
-                let (h, x, y) = &mut self.side_cam;
-                let k = *h * 2.0 / rect.width();
-                if r.dragged() {
-                    *x -= d.x * k;
-                    *y += d.y * k;
-                }
-                if hov && scroll != 0.0 {
-                    *h = (*h * (1.0 - scroll * 0.0015)).clamp(5.0, 100000.0);
-                }
-            }
-        }
+    fn input(&mut self, ui: &egui::Ui, response: &egui::Response, rect: egui::Rect) {
+        self.view.apply_pointer(ui, response, rect);
     }
     /// 화면 위에 그리는 것: 붉은 중심선 · 측점 눈금(확대에 따라 1km→20m) · 지보패턴 깃발 · 부속 이름표 — 3D 점을 화면에 투영, 글자끼리 겹치면 건너뜀
     fn overlay(&self, ui: &egui::Ui, rect: egui::Rect, vp: Mat4) {
         let p = ui.painter_at(rect);
-        let side = self.mode == Mode::Side;
+        let side = self.view.mode == Mode::Side;
         let proj = |w: Vec3| -> Option<egui::Pos2> {
             let c = vp * w.extend(1.0);
             if c.w <= 1e-6 {
@@ -520,7 +413,7 @@ impl App {
             bn.loads = serde_json::json!({ "parse_ms": self.st.parse_ms, "build_ms": self.st.build_ms, "upload_ms": self.st.upload_ms, "first_frame_ms": self.st.first_frame_ms, "mem_mb_loaded": mem_mb() });
             bn.rec.push((PLAN[0].0, vec![]));
             bn.t = Some(now);
-            self.mode = Mode::D3;
+            self.view.mode = Mode::D3;
             return;
         }
         let i = bn.rec.len() - 1;
@@ -529,19 +422,19 @@ impl App {
         bn.rec[i].1.push(dt);
         let k = bn.rec[i].1.len();
         match i {
-            0 => self.cam.yaw += std::f32::consts::TAU / 600.0,
+            0 => self.view.camera.yaw += std::f32::consts::TAU / 600.0,
             1 => {
-                self.top_cam.0 *= if k < 150 { 0.99 } else { 1.0 / 0.99 };
-                self.top_cam.1 += 3.0;
+                self.view.top.height *= if k < 150 { 0.99 } else { 1.0 / 0.99 };
+                self.view.top.x += 3.0;
             }
             _ => {
-                self.side_cam.1 += self.side_cam.0 * 0.004;
+                self.view.side.x += self.view.side.height * 0.004;
             }
         }
         if k >= PLAN[i].1 {
             if i + 1 < PLAN.len() {
                 bn.rec.push((PLAN[i + 1].0, vec![]));
-                self.mode = if i == 0 { Mode::Top } else { Mode::Side };
+                self.view.mode = if i == 0 { Mode::Top } else { Mode::Side };
             } else {
                 let segs: Vec<_> = bn.rec.iter().map(|(n, v)| { let avg = v.iter().sum::<f64>() / v.len() as f64;
                     serde_json::json!({ "name": n, "frames": v.len(), "avg_ms": avg, "fps": 1000.0 / avg, "p95_ms": pct(v, 0.95), "max_ms": pct(v, 1.0) }) }).collect();
@@ -625,8 +518,8 @@ impl eframe::App for App {
                 ui.heading("터널관리 · 3D 시험판");
                 ui.separator();
                 for (m, t) in [(Mode::D3, "3D"), (Mode::Top, "평면"), (Mode::Side, "종단")] {
-                    if ui.selectable_label(self.mode == m, t).clicked() {
-                        self.mode = m;
+                    if ui.selectable_label(self.view.mode == m, t).clicked() {
+                        self.view.mode = m;
                     }
                 }
                 ui.separator();
@@ -638,7 +531,7 @@ impl eframe::App for App {
                         .text("지표면 진하기")
                         .show_value(false),
                 );
-                if self.mode == Mode::Side {
+                if self.view.mode == Mode::Side {
                     let old = self.ex;
                     ui.add(egui::Slider::new(&mut self.ex, 1.0..=10.0).text("높이 배율"));
                     if (old - self.ex).abs() > 1e-3 {
@@ -725,7 +618,7 @@ impl eframe::App for App {
                             }
                         }
                     }
-                    let o = if self.mode == Mode::Side { 3 } else { 0 };
+                    let o = if self.view.mode == Mode::Side { 3 } else { 0 };
                     let solid: Vec<&gpu::Gpu> = [gm[o].as_ref(), gm[o + 1].as_ref()]
                         .into_iter()
                         .flatten()
@@ -845,7 +738,7 @@ fn main() -> eframe::Result {
                 app.goto = s;
                 app.go_sta();
             }
-            app.mode = match mode.as_deref() {
+            app.view.mode = match mode.as_deref() {
                 Some("top") => Mode::Top,
                 Some("side") => Mode::Side,
                 _ => Mode::D3,
