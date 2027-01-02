@@ -8,6 +8,7 @@ mod error;
 mod gpu;
 mod io;
 mod scene;
+mod ui;
 mod view;
 
 use eframe::egui;
@@ -513,7 +514,51 @@ impl eframe::App for App {
             self.fit();
         }
 
-        egui::Panel::top("bar").show(root, |ui| {
+        let actions = ui::top_bar(
+            root,
+            self.view.mode,
+            &mut self.show_gnd,
+            &mut self.show_lbl,
+            &mut self.show_acc,
+            &mut self.gnd_alpha,
+            &mut self.ex,
+            &mut self.all_rings,
+            &mut self.dark,
+            &mut self.goto,
+        );
+        if let Some(mode) = actions.mode {
+            self.view.mode = mode;
+        }
+        if actions.fit {
+            self.fit();
+        }
+        if actions.go_station {
+            self.go_sta();
+        }
+        if actions.rebuild {
+            self.rebuild = true;
+        }
+        ui::diagnostics(
+            root,
+            ui::Shell {
+                site: &self.sc.site,
+                range: self.sc.r1 - self.sc.r0,
+                rings: self.b.rings,
+                rings_all: self.b.rings_all,
+                triangles: self.b.tube3d.tris() + self.b.shafts3d.tris() + self.b.ground3d.tris(),
+                parse_ms: self.st.parse_ms,
+                build_ms: self.st.build_ms,
+                upload_ms: self.st.upload_ms,
+                first_frame_ms: self.st.first_frame_ms,
+                frames: &self.st.frames,
+                adapter: ctx
+                    .data(|d| d.get_temp::<String>(egui::Id::unique("adapter")))
+                    .unwrap_or_default(),
+                bench: self.bench.is_some(),
+            },
+        );
+        /* legacy UI retained in history; new shell is above.
+        if false { egui::Panel::top("legacy-bar").show(root, |ui| {
             ui.horizontal(|ui| {
                 ui.heading("터널관리 · 3D 시험판");
                 ui.separator();
@@ -588,6 +633,7 @@ impl eframe::App for App {
             if self.bench.is_some() { ui.colored_label(egui::Color32::from_rgb(200, 120, 0), "자동 비교 시험 중…"); }
             ui.add_space(8.0); ui.small("만든이 : 박순환");
         });
+        */
 
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
