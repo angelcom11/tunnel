@@ -4,6 +4,7 @@
 //!   [--at 23+845] [--mode 3d|top|side] [--dark] [--shot 그림.png]  — 그 측점·보기로 열고 화면을 PNG 로 찍고 끝냄 (비교 캡처)
 //!   --bench: 3D 한 바퀴(600프레임) → 평면(300) → 종단(300)을 수직동기 없이 돌려 프레임 시간을 적고 끝냄
 //! 만든이 : 박순환
+mod drawings;
 mod error;
 mod gpu;
 mod io;
